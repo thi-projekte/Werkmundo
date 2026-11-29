@@ -5,13 +5,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useVoiceInput } from "../../../ViewModel/voice/legacy/useVoiceInput";
 import { createOffer, saveOfferDraft } from "../../../infrastructure/api/offerApi";
 import { getCustomers, type CustomerProfile } from "../../../infrastructure/api/userApi";
-import {
-  ArrowRight,
-  ChevronDown,
-  RotateCcw,
-  UserPlus,
-  UserRound,
-} from "lucide-react";
+import { ArrowRight, RotateCcw, UserPlus } from "lucide-react";
+import { CustomerPicker } from "./CustomerPicker";
 
 export const HomeView = () => {
   const location = useLocation();
@@ -110,7 +105,7 @@ export const HomeView = () => {
     const offer = await createOffer({
       customerId: String(customerId),
       speechSnippet,
-      ...(draftTitle.trim() ? { title: draftTitle.trim() } : {}),
+      title: draftTitle.trim(),
     });
     navigate(`/angebote/${encodeURIComponent(offer.businessKey)}/bearbeiten`, {
       state: {
@@ -134,8 +129,8 @@ export const HomeView = () => {
     const hasDestination = !!selectedCustomer || saveAsDraft;
     const hasTitle = !!draftTitle.trim();
     setCustomerError(!hasDestination);
-    setTitleError(saveAsDraft && !hasTitle);
-    if (!hasDestination || (saveAsDraft && !hasTitle)) return;
+    setTitleError(!hasTitle);
+    if (!hasDestination || !hasTitle) return;
 
     finalizeRecording();
     setTranscribeError(null);
@@ -162,8 +157,8 @@ export const HomeView = () => {
     const hasTitle = !!draftTitle.trim();
     setCustomerError(!hasDestination);
     setTextError(!hasText);
-    setTitleError(saveAsDraft && !hasTitle);
-    if (!hasDestination || !hasText || (saveAsDraft && !hasTitle)) return;
+    setTitleError(!hasTitle);
+    if (!hasDestination || !hasText || !hasTitle) return;
 
     setTranscribeError(null);
     setIsTranscribing(true);
@@ -183,23 +178,20 @@ export const HomeView = () => {
   };
 
   const titleField = (
-    <div className="wm-draft-title-field">
+    <div className="wm-field">
       <label htmlFor="wm-draft-title">
         Titel Entwurf
-        {saveAsDraft && (
-          <span className="wm-required" aria-hidden="true">
-            *
-          </span>
-        )}
+        <span className="wm-required" aria-hidden="true">*</span>
       </label>
       <input
         id="wm-draft-title"
-        className="wm-draft-title"
+        className="wm-input"
         type="text"
-        required={saveAsDraft}
-        aria-required={saveAsDraft}
+        required
+        aria-required="true"
         aria-invalid={titleError}
-        placeholder={saveAsDraft ? "z. B. Badsanierung Familie Müller" : "Optional, z. B. Badsanierung Familie Müller"}
+        aria-describedby={titleError ? "wm-draft-title-error" : undefined}
+        placeholder="z. B. Badsanierung Familie Müller"
         maxLength={255}
         value={draftTitle}
         onChange={(event) => {
@@ -207,6 +199,11 @@ export const HomeView = () => {
           if (event.target.value.trim()) setTitleError(false);
         }}
       />
+      {titleError && (
+        <p id="wm-draft-title-error" className="wm-field-error" role="alert">
+          Bitte gib einen Titel ein.
+        </p>
+      )}
     </div>
   );
 
@@ -229,44 +226,24 @@ export const HomeView = () => {
           </div>
         </div>
 
-        <div className="wm-customer-select-row">
-          <label htmlFor="wm-customer-select">Wähle einen Kunden aus</label>
+        <div className="wm-field wm-customer-field">
+          <label htmlFor="wm-customer-select">
+            Kunde
+            <span className="wm-required" aria-hidden="true">*</span>
+          </label>
           <div className="wm-customer-select-controls">
-            <div
-              className={`wm-customer-select-box${
-                selectedCustomer !== null || saveAsDraft ? " has-value" : ""
-              }`}
-            >
-              <UserRound className="wm-customer-select-icon" size={18} aria-hidden="true" />
-              <select
-                id="wm-customer-select"
-                value={saveAsDraft ? "draft" : selectedCustomer ?? ""}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setSaveAsDraft(value === "draft");
-                  setSelectedCustomer(value && value !== "draft" ? Number(value) : null);
-                  setCustomerError(false);
-                }}
-                aria-invalid={customerError}
-              >
-                <option value="" disabled>
-                  {customersLoading ? "Kunden werden geladen …" : "Kunde auswählen"}
-                </option>
-                <option value="draft">Ohne Kunde als Entwurf speichern</option>
-                {customers.length > 0 && (
-                  <optgroup label="Deine Kunden">
-                    {customers.map((customer) => (
-                      <option key={customer.id} value={customer.id}>
-                        {[customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() ||
-                          customer.email}
-                        {customer.companyName ? ` · ${customer.companyName}` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-              <ChevronDown className="wm-customer-select-chevron" size={18} aria-hidden="true" />
-            </div>
+            <CustomerPicker
+              id="wm-customer-select"
+              customers={customers}
+              loading={customersLoading}
+              invalid={customerError}
+              value={saveAsDraft ? "draft" : selectedCustomer}
+              onChange={(value) => {
+                setSaveAsDraft(value === "draft");
+                setSelectedCustomer(typeof value === "number" ? value : null);
+                setCustomerError(false);
+              }}
+            />
             <button
               className="wm-add-customer"
               type="button"
@@ -276,22 +253,17 @@ export const HomeView = () => {
               Kunde anlegen
             </button>
           </div>
+          {customersError && (
+            <p className="wm-field-error" role="alert">
+              {customersError}
+            </p>
+          )}
+          {customerError && (
+            <p className="wm-field-error" role="alert">
+              Bitte wähle einen Kunden aus oder speichere ohne Kunden als Entwurf.
+            </p>
+          )}
         </div>
-        {customersError && (
-          <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
-            {customersError}
-          </p>
-        )}
-        {customerError && (
-          <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
-            Bitte wähle einen Kunden aus oder speichere ohne Kunden als Entwurf.
-          </p>
-        )}
-        {titleError && (
-          <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
-            Bitte gib für den Entwurf einen Titel ein.
-          </p>
-        )}
 
         <div className="wm-offer-mode" role="group" aria-label="Eingabemethode">
           <button
@@ -402,27 +374,37 @@ export const HomeView = () => {
         {mode === "text" && (
           <div className="wm-dashboard-text">
             {titleField}
-            <textarea
-              aria-label="Auftrag beschreiben"
-              aria-invalid={textError}
-              placeholder="Gib hier deinen Text ein und die KI wird dir ein passendes Angebot erstellen."
-              value={transcript}
-              onChange={(event) => {
-                setTranscript(event.target.value);
-                if (event.target.value.trim()) setTextError(false);
-              }}
-            />
+            <div className="wm-field">
+              <label htmlFor="wm-offer-text">
+                Auftrag beschreiben
+                <span className="wm-required" aria-hidden="true">*</span>
+              </label>
+              <textarea
+                id="wm-offer-text"
+                className="wm-input wm-textarea"
+                required
+                aria-required="true"
+                aria-invalid={textError}
+                placeholder="Was soll gemacht werden? z. B. Bad 8 m² fliesen, alte Fliesen entfernen, Material inklusive."
+                value={transcript}
+                onChange={(event) => {
+                  setTranscript(event.target.value);
+                  if (event.target.value.trim()) setTextError(false);
+                }}
+              />
+              {textError && (
+                <p className="wm-field-error" role="alert">
+                  Bitte beschreibe den Auftrag zuerst.
+                </p>
+              )}
+            </div>
             {transcribeError && (
-              <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
+              <p className="wm-field-error" role="alert">
                 {transcribeError}
               </p>
             )}
-            {textError && (
-              <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
-                Bitte beschreibe den Auftrag zuerst.
-              </p>
-            )}
             <button
+              className="wm-submit"
               type="button"
               disabled={isTranscribing}
               onClick={handleTextWeiter}
