@@ -116,6 +116,110 @@
 .wm-recording-dashboard .wm-customer-select-row {
   width: min(100%, 720px);
   align-self: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.wm-recording-dashboard .wm-customer-select-row > label {
+  font-size: 12px;
+}
+
+.wm-recording-dashboard .wm-customer-select-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.wm-recording-dashboard .wm-customer-select-icon,
+.wm-recording-dashboard .wm-customer-select-chevron {
+  position: absolute;
+  pointer-events: none;
+  color: #99989c;
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.wm-recording-dashboard .wm-customer-select-icon {
+  left: 14px;
+}
+
+.wm-recording-dashboard .wm-customer-select-chevron {
+  right: 14px;
+}
+
+.wm-recording-dashboard .wm-customer-select-box.has-value .wm-customer-select-icon {
+  color: #291741;
+}
+
+.wm-recording-dashboard .wm-customer-select-row select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
+  padding: 0 42px 0 44px;
+  border: 1px solid #d5d4d8;
+  border-radius: 8px;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  color: #99989c;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(41, 23, 65, .05);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.wm-recording-dashboard .wm-customer-select-box.has-value select {
+  color: #291741;
+  font-weight: 500;
+}
+
+.wm-recording-dashboard .wm-customer-select-row select option,
+.wm-recording-dashboard .wm-customer-select-row select optgroup {
+  color: #291741;
+}
+
+.wm-recording-dashboard .wm-customer-select-row select:hover {
+  border-color: #b9b7be;
+}
+
+.wm-recording-dashboard .wm-customer-select-row select:focus {
+  border-color: #8bd344;
+  box-shadow: 0 0 0 3px rgba(139, 211, 68, .22);
+}
+
+.wm-recording-dashboard .wm-customer-select-box:focus-within .wm-customer-select-chevron {
+  color: #291741;
+  transform: rotate(180deg);
+}
+
+.wm-recording-dashboard .wm-customer-select-row select[aria-invalid="true"] {
+  border-color: #a53d3d;
+  box-shadow: 0 0 0 3px rgba(165, 61, 61, .12);
+}
+
+.wm-recording-dashboard .wm-add-customer {
+  height: 46px;
+  min-height: 46px;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid #291741;
+  border-radius: 8px;
+  color: #291741;
+  background: #fff;
+  font-size: 13px;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.wm-recording-dashboard .wm-add-customer:hover {
+  color: #fff;
+  background: #291741;
+}
+
+.wm-recording-dashboard .wm-add-customer:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(139, 211, 68, .35);
 }
 
 .wm-recording-dashboard .wm-mic-stage {
@@ -180,7 +284,7 @@
 .wm-recording-dashboard .wm-recording-review {
   flex: 1;
   display: grid;
-  grid-template-rows: 40px minmax(112px, 1fr) auto auto;
+  grid-template-rows: auto minmax(112px, 1fr) auto auto;
   justify-items: center;
   align-items: center;
   gap: 16px;
@@ -189,26 +293,59 @@
   padding: 16px 0 0;
 }
 
+.wm-recording-dashboard .wm-draft-title-field {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.wm-recording-dashboard .wm-draft-title-field > label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  color: #291741;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wm-recording-dashboard .wm-required {
+  color: #a53d3d;
+  font-weight: 700;
+}
+
 .wm-recording-dashboard .wm-draft-title {
-  width: min(100%, 420px);
-  min-height: 40px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
   padding: 0 14px;
   border: 1px solid #d5d4d8;
-  border-radius: 6px;
+  border-radius: 8px;
   outline: none;
-  color: #77777a;
+  color: #291741;
   background: #fff;
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.wm-recording-dashboard .wm-draft-title::placeholder {
+  color: #99989c;
+  font-weight: 400;
+}
+
+.wm-recording-dashboard .wm-draft-title:hover {
+  border-color: #b9b7be;
 }
 
 .wm-recording-dashboard .wm-draft-title:focus {
   border-color: #8bd344;
-  box-shadow: 0 0 0 2px rgba(139, 211, 68, .2);
+  box-shadow: 0 0 0 3px rgba(139, 211, 68, .22);
 }
 
 .wm-recording-dashboard .wm-draft-title[aria-invalid="true"] {
   border-color: #a53d3d;
+  box-shadow: 0 0 0 3px rgba(165, 61, 61, .12);
 }
 
 .wm-recording-dashboard .wm-review-mic {
@@ -275,18 +412,21 @@
 
 .wm-recording-dashboard .wm-dashboard-text {
   flex: 1;
-  grid-template-rows: minmax(180px, 1fr) auto auto;
+  grid-template-rows: auto minmax(180px, 1fr);
+  grid-auto-rows: auto;
+  gap: 14px;
+  align-content: start;
   width: min(100%, 720px);
   align-self: center;
   padding-top: 12px;
 }
 
-.wm-recording-dashboard .wm-dashboard-text .wm-draft-title {
-  justify-self: center;
-  width: min(100%, 420px);
+.wm-recording-dashboard .wm-recording-review .wm-draft-title-field {
+  width: min(100%, 560px);
 }
 
 .wm-recording-dashboard .wm-dashboard-text textarea {
+  box-sizing: border-box;
   min-height: 180px;
   resize: vertical;
   font-size: 13px;
@@ -309,7 +449,7 @@
   }
 
   .wm-recording-dashboard .wm-recording-review {
-    grid-template-rows: 40px minmax(100px, 1fr) auto auto;
+    grid-template-rows: auto minmax(100px, 1fr) auto auto;
     gap: 12px;
   }
 

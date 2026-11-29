@@ -7,7 +7,10 @@ import { createOffer, saveOfferDraft } from "../../../infrastructure/api/offerAp
 import { getCustomers, type CustomerProfile } from "../../../infrastructure/api/userApi";
 import {
   ArrowRight,
+  ChevronDown,
   RotateCcw,
+  UserPlus,
+  UserRound,
 } from "lucide-react";
 
 export const HomeView = () => {
@@ -179,6 +182,34 @@ export const HomeView = () => {
     }
   };
 
+  const titleField = (
+    <div className="wm-draft-title-field">
+      <label htmlFor="wm-draft-title">
+        Titel Entwurf
+        {saveAsDraft && (
+          <span className="wm-required" aria-hidden="true">
+            *
+          </span>
+        )}
+      </label>
+      <input
+        id="wm-draft-title"
+        className="wm-draft-title"
+        type="text"
+        required={saveAsDraft}
+        aria-required={saveAsDraft}
+        aria-invalid={titleError}
+        placeholder={saveAsDraft ? "z. B. Badsanierung Familie Müller" : "Optional, z. B. Badsanierung Familie Müller"}
+        maxLength={255}
+        value={draftTitle}
+        onChange={(event) => {
+          setDraftTitle(event.target.value);
+          if (event.target.value.trim()) setTitleError(false);
+        }}
+      />
+    </div>
+  );
+
   return (
     <div className="dashboard-page wm-dashboard wm-recording-dashboard">
       <header className="wm-dashboard-heading">
@@ -201,35 +232,48 @@ export const HomeView = () => {
         <div className="wm-customer-select-row">
           <label htmlFor="wm-customer-select">Wähle einen Kunden aus</label>
           <div className="wm-customer-select-controls">
-            <select
-              id="wm-customer-select"
-              value={saveAsDraft ? "draft" : selectedCustomer ?? ""}
-              onChange={(event) => {
-                const value = event.target.value;
-                setSaveAsDraft(value === "draft");
-                setSelectedCustomer(value && value !== "draft" ? Number(value) : null);
-                setCustomerError(false);
-              }}
-              aria-invalid={customerError}
+            <div
+              className={`wm-customer-select-box${
+                selectedCustomer !== null || saveAsDraft ? " has-value" : ""
+              }`}
             >
-              <option value="">
-                {customersLoading ? "Kunden werden geladen …" : "Kunde auswählen"}
-              </option>
-              <option value="draft">Ohne Kunde als Entwurf speichern</option>
-              {customers.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {[customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() ||
-                    customer.email}
-                  {customer.companyName ? ` · ${customer.companyName}` : ""}
+              <UserRound className="wm-customer-select-icon" size={18} aria-hidden="true" />
+              <select
+                id="wm-customer-select"
+                value={saveAsDraft ? "draft" : selectedCustomer ?? ""}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setSaveAsDraft(value === "draft");
+                  setSelectedCustomer(value && value !== "draft" ? Number(value) : null);
+                  setCustomerError(false);
+                }}
+                aria-invalid={customerError}
+              >
+                <option value="" disabled>
+                  {customersLoading ? "Kunden werden geladen …" : "Kunde auswählen"}
                 </option>
-              ))}
-            </select>
+                <option value="draft">Ohne Kunde als Entwurf speichern</option>
+                {customers.length > 0 && (
+                  <optgroup label="Deine Kunden">
+                    {customers.map((customer) => (
+                      <option key={customer.id} value={customer.id}>
+                        {[customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() ||
+                          customer.email}
+                        {customer.companyName ? ` · ${customer.companyName}` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+              <ChevronDown className="wm-customer-select-chevron" size={18} aria-hidden="true" />
+            </div>
             <button
               className="wm-add-customer"
               type="button"
               onClick={() => navigate("/kunden/neu")}
             >
-              + Kunde anlegen
+              <UserPlus size={16} aria-hidden="true" />
+              Kunde anlegen
             </button>
           </div>
         </div>
@@ -294,19 +338,7 @@ export const HomeView = () => {
 
         {mode === "voice" && state === "review" && (
           <div className="wm-recording-review">
-            <input
-              className="wm-draft-title"
-              type="text"
-              aria-label="Titel des Entwurfs"
-              aria-invalid={titleError}
-              placeholder="Titel Entwurf"
-              maxLength={255}
-              value={draftTitle}
-              onChange={(event) => {
-                setDraftTitle(event.target.value);
-                if (event.target.value.trim()) setTitleError(false);
-              }}
-            />
+            {titleField}
             <div className="wm-review-mic" aria-hidden="true">
               <Mic size={48} strokeWidth={1.6} />
             </div>
@@ -369,19 +401,7 @@ export const HomeView = () => {
 
         {mode === "text" && (
           <div className="wm-dashboard-text">
-            <input
-              className="wm-draft-title"
-              type="text"
-              aria-label="Titel des Entwurfs"
-              aria-invalid={titleError}
-              placeholder="Titel Entwurf"
-              maxLength={255}
-              value={draftTitle}
-              onChange={(event) => {
-                setDraftTitle(event.target.value);
-                if (event.target.value.trim()) setTitleError(false);
-              }}
-            />
+            {titleField}
             <textarea
               aria-label="Auftrag beschreiben"
               aria-invalid={textError}
