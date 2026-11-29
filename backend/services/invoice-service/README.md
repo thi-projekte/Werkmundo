@@ -3,7 +3,7 @@
 Java 25 / Quarkus 3.40.1.1. Der aktuelle Stand enthält REST-Endpunkte,
 Besitzerprüfungen, ein PostgreSQL-Repository und eine Flyway-Migration für
 Dokumentmetadaten und PDF-Inhalte. Rechnungs-PDFs werden mit PDFBox erzeugt;
-der Versandadapter ist noch nicht integriert.
+Dokumente können mit PDF-Anhang per E-Mail versendet werden.
 
 ## Datenbank
 
@@ -59,13 +59,28 @@ Angebots- und Rechnungs-PDFs verwenden dasselbe Layout mit Werkmundo-Logo und
 Markenfarben. Im Rechnungs-PDF wird die Nummer weiterhin als Platzhalter markiert.
 Angezeigt werden die Absenderfelder, die im Profil vorhanden sind.
 
-Die Angebotsvorschau speichert das PDF nicht. Sie kann auch ohne Positionen
-erstellt werden; ein leeres PDF wird nicht als versendbares Dokument gespeichert.
+Die Angebotsvorschau speichert das PDF nicht.
+
+### Temporärer Workaround: Versand ohne Positionen
+
+Bis der Catalog-Service Angebotspositionen zuverlässig bereitstellt, können
+Angebote ohne Positionen mit einem Gesamtbetrag von 0,00 EUR versendet werden.
+Der Workaround ist über `EMPTY_OFFER_SEND_WORKAROUND_ENABLED` in
+`OfferReviewView.tsx` und `DocumentResource.java` markiert. Nach der Catalog-
+Integration die beiden Schalter deaktivieren und anschließend die
+Workaround-Zweige entfernen; damit gelten wieder die früheren Anforderungen
+an mindestens eine Angebotsposition.
+
+## E-Mail-Versand
+
+Der Invoice-Service versendet Angebots-PDFs mit einem kundenspezifischen Link.
+Die lokale Compose-Umgebung startet Mailpit; empfangene E-Mails sind unter
+`http://localhost:8025` sichtbar. Die SMTP-Verbindung verwendet Port `1025`.
+Der Angebots-Link wird vom Frontend aus dem im Offer-Service verwalteten Token
+gebildet und beim Versand mitgegeben.
 
 ## Noch fehlende Bausteine
 
-- `DocumentSender`: Es existiert nur das Interface, keine produktive
-  Versandimplementierung. Versand liefert ohne Implementierung `503`.
 - Die produktive OIDC-Konfiguration ist vorbereitet: `KEYCLOAK_AUTH_SERVER_URL`
   und bei Bedarf `KEYCLOAK_CLIENT_ID` setzen. Der Besitzer wird aus dem JWT-Claim
   `sub` abgeleitet. Der gemeinsame Test mit echten Keycloak-Tokens steht aus.

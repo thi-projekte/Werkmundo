@@ -17,6 +17,7 @@ export type OfferRecord = {
   id: number;
   businessKey: string;
   customerId?: string;
+  annahmeToken?: string;
   title?: string;
   status: string;
   speechSnippet?: string;

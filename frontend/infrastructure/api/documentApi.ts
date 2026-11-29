@@ -147,10 +147,14 @@ export async function fetchDocumentPdf(documentId: string): Promise<Blob> {
   return response.blob();
 }
 
-export async function shareOffer(businessKey: string): Promise<void> {
+export async function shareOffer(businessKey: string, accessLink: string): Promise<void> {
   const response = await authorizedFetch(
     `${documentServiceUrl}/documents/offers/${encodeURIComponent(businessKey)}/share`,
-    { method: "POST" },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accessLink }),
+    },
   );
   if (!response.ok) {
     throw new ApiError(`HTTP ${response.status}`, response.status);

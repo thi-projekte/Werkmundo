@@ -44,6 +44,8 @@ type EditablePosition = {
   einzelPreis: string;
 };
 
+const EMPTY_OFFER_SEND_WORKAROUND_ENABLED = true;
+
 type OfferDocumentParties = {
   issuer: InvoiceIssuer;
   customer: InvoiceIssuer;
@@ -173,7 +175,7 @@ function createOfferSnapshot(
     taxLines: [{ label: "MwSt.", rate: 19, amount: taxAmount }],
     totalAmount: Number((netAmount + taxAmount).toFixed(2)),
     currency: "EUR",
-    notes: items.length
+    notes: items.length || EMPTY_OFFER_SEND_WORKAROUND_ENABLED
       ? undefined
       : "ENTWURF: Keine Angebotspositionen vorhanden. Dieses Dokument ist nicht versandfertig.",
   };
@@ -410,7 +412,7 @@ export function OfferReviewView() {
 
   const send = async () => {
     if (busy) return;
-    if (!positions.length) {
+    if (!positions.length && !EMPTY_OFFER_SEND_WORKAROUND_ENABLED) {
       setError("Ein Angebot ohne Positionen kann nicht versendet werden.");
       return;
     }
@@ -418,12 +420,35 @@ export function OfferReviewView() {
       setError("Bitte speichere deine Änderungen, bevor du das Angebot versendest.");
       return;
     }
+    if (!offer?.customerId) {
+      setError("Ordne dem Angebot zuerst einen Kunden zu.");
+      return;
+    }
+    if (!offer.annahmeToken) {
+      setError("Für dieses Angebot ist kein Annahme-Token vorhanden.");
+      return;
+    }
+    if (!documentParties) {
+      setError("Kunden- oder Absenderdaten sind noch nicht geladen.");
+      return;
+    }
 
     setSending(true);
     setError("");
     setNotice("");
     try {
-      await shareOffer(businessKey);
+      const snapshot = createOfferSnapshot(offer, positions, documentParties);
+      await generateOfferDocument(
+        businessKey,
+        snapshot,
+        offer.customerId,
+        documentParties.recipientEmail,
+      );
+      const accessLink = new URL(
+        `/angebote/annahme/${encodeURIComponent(offer.annahmeToken)}`,
+        window.location.origin,
+      ).toString();
+      await shareOffer(businessKey, accessLink);
       navigate("/angebot/versendet", { state: { businessKey } });
     } catch (sendError: unknown) {
       setError(sendError instanceof Error ? `Angebot konnte nicht versendet werden: ${sendError.message}` : "Angebot konnte nicht versendet werden.");
@@ -572,7 +597,11 @@ export function OfferReviewView() {
                   </>
                 )}
               </div>
-              {!positions.length && <p className="wm-dashboard-feedback" role="note">Leeres PDF ist möglich; ein Versand ohne Positionen bleibt gesperrt.</p>}
+              {!positions.length && <p className="wm-dashboard-feedback" role="note">
+                {EMPTY_OFFER_SEND_WORKAROUND_ENABLED
+                  ? "Vorübergehend kann das Angebot ohne Positionen mit 0,00 € versendet werden."
+                  : "Leeres PDF ist möglich; ein Versand ohne Positionen bleibt gesperrt."}
+              </p>}
               <p className="wm-preview-pagination">‹ Seite 1 von 1 ›</p>
               <div className="wm-offer-summary">
                 <h3>Zusammenfassung</h3>
@@ -594,7 +623,12 @@ export function OfferReviewView() {
             <button className="wm-button wm-button-secondary" type="button" onClick={() => void saveDraft()} disabled={!editable}>
               {saving ? "Wird gespeichert …" : "Entwurf speichern"}
             </button>
-            <button className="wm-button wm-button-primary" type="button" onClick={() => void send()} disabled={busy || positions.length === 0}>
+            <button
+              className="wm-button wm-button-primary"
+              type="button"
+              onClick={() => void send()}
+              disabled={busy || (!EMPTY_OFFER_SEND_WORKAROUND_ENABLED && positions.length === 0)}
+            >
               <Send size={15} aria-hidden="true" />
               {sending ? "Wird versendet …" : "Angebot versenden"}
             </button>

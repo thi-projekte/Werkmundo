@@ -35,6 +35,7 @@ import java.util.List;
 @Authenticated
 public class DocumentResource {
     private static final String APPLICATION_PDF = "application/pdf";
+    private static final boolean EMPTY_OFFER_SEND_WORKAROUND_ENABLED = true;
 
     @Inject
     SecurityIdentity identity;
@@ -79,7 +80,10 @@ public class DocumentResource {
     public Response generateOfferDocument(
             @PathParam("businessKey") String businessKey, GenerateOfferRequest request) {
         requireReference(businessKey);
-        if (request == null || request.snapshot() == null || request.snapshot().items().isEmpty()) {
+        if (request == null || request.snapshot() == null) {
+            throw new BadRequestException("Offer snapshot is required");
+        }
+        if (!EMPTY_OFFER_SEND_WORKAROUND_ENABLED && request.snapshot().items().isEmpty()) {
             throw new BadRequestException("Offer snapshot with positions is required");
         }
         if (request.recipientEmail() == null || request.recipientEmail().isBlank()) {
@@ -152,28 +156,36 @@ public class DocumentResource {
 
     @POST
     @Path("/offers/{businessKey}/share")
-    public Response shareOffer(@PathParam("businessKey") String businessKey) {
-        return share(DocumentType.OFFER, businessKey);
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response shareOffer(
+            @PathParam("businessKey") String businessKey, OfferShareRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Offer access link is required");
+        }
+        return share(DocumentType.OFFER, businessKey, request.accessLink());
     }
 
     @POST
     @Path("/invoices/{businessKey}/share")
     public Response shareInvoice(@PathParam("businessKey") String businessKey) {
-        return share(DocumentType.INVOICE, businessKey);
+        return share(DocumentType.INVOICE, businessKey, null);
     }
 
-    private Response share(DocumentType type, String referenceId) {
+    private Response share(DocumentType type, String referenceId, String accessLink) {
         Document document = findDocument(findByReference(type, referenceId).documentId());
         boolean hasCustomer = document.customerId() != null && !document.customerId().isBlank();
         boolean hasEmail = document.recipientEmail() != null && !document.recipientEmail().isBlank();
         if (!hasCustomer && !hasEmail) {
             throw new WebApplicationException("Document has no recipient", Response.Status.CONFLICT);
         }
+        if (type == DocumentType.OFFER && (accessLink == null || accessLink.isBlank())) {
+            throw new BadRequestException("Offer access link is required");
+        }
         if (!documentSender.isResolvable()) {
             throw new ServiceUnavailableException("Document sending is not configured");
         }
 
-        documentSender.get().sendToCustomer(document);
+        documentSender.get().sendToCustomer(document, accessLink);
         return Response.noContent().build();
     }
 
@@ -233,5 +245,8 @@ public class DocumentResource {
     }
 
     public record OfferPreviewRequest(DocumentSnapshot snapshot) {
+    }
+
+    public record OfferShareRequest(String accessLink) {
     }
 }

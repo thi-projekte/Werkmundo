@@ -27,6 +27,25 @@ Weitere Startoptionen:
 ## Zugriff
 
 Frontend: http://localhost:5173
+Mailpit: http://localhost:8025 (SMTP: Port `1025`)
+
+## Angebotsversand testen
+
+1. Docker Desktop mit Linux-Containern starten.
+2. Im Repository-Hauptordner `.\Start-Local.cmd` ausführen. Beim ersten Start
+   erzeugt das Skript `local-setup/.env.local`; diese Datei für weitere Starts
+   behalten.
+3. Im Frontend anmelden und ein Angebot mit zugeordnetem Kunden und E-Mail-Adresse
+   öffnen. Während des temporären Workarounds sind Positionen optional; ohne
+   Positionen beträgt der Gesamtbetrag 0,00 €.
+4. Auf **Angebot versenden** klicken und danach Mailpit unter
+   `http://localhost:8025` öffnen.
+5. Die E-Mail prüfen: Empfänger, Betreff „Ihr Angebot“, Token-Link im Text und
+   die Angebots-PDF als Anhang.
+
+Das lokale Setup startet keine Process Engine. Für diesen Test daher ein
+bereits vorhandenes, versandfertiges Angebot verwenden. Die Angebotsannahme-
+und Ablehnungsseite im Frontend ist noch nicht Teil dieses Schritts.
 
 Backend-Aufrufe des Docker-Frontends laufen über Nginx und das API-Gateway:
 

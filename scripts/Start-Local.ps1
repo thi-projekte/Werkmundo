@@ -72,8 +72,9 @@ try {
     Invoke-Docker -Arguments @($compose + @('ps')) | Out-Host
     # Authentication integration remains with the responsible team.
     Write-Host 'Frontend: http://localhost:5173 (services may still be initializing).'
+    Write-Host 'Mailpit: http://localhost:8025 (SMTP port 1025).'
     Write-Host 'Keycloak: http://localhost:8090. Local credentials are in local-setup/.env.local.'
-    Write-Host 'The process delegates, catalog implementation and PDF/sending adapters are not supplied by this startup script.'
+    Write-Host 'The process delegates and catalog implementation are not supplied by this startup script.'
     if (-not $WithoutAi) { Write-Host 'AI uses the existing stub unless MEGALLM_API_KEY is configured.' }
 } finally {
     foreach ($key in $previousEnvironment.Keys) {

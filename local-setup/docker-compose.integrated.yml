@@ -111,6 +111,9 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://document-db:5432/document_db
       QUARKUS_DATASOURCE_USERNAME: document_service
       QUARKUS_DATASOURCE_PASSWORD: ${DOCUMENT_DB_PASSWORD}
+      QUARKUS_MAILER_HOST: mailpit
+      QUARKUS_MAILER_PORT: '1025'
+      DOCUMENT_MAIL_FROM: angebote@werkmundo.local
       OFFER_SERVICE_URL: http://offer-service:8080
       USER_SERVICE_URL: http://user-service:8080
       KEYCLOAK_AUTH_SERVER_URL: https://terramax-keycloak.winfprojekt.de/realms/werkmundo
@@ -124,6 +127,8 @@ services:
     depends_on: !override
       document-db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
       keycloak:
         condition: service_started
 
