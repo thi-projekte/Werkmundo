@@ -190,22 +190,112 @@
   gap: 10px;
 }
 
-.wm-customer-select-row select {
+.wm-customer-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.wm-customer-picker-trigger {
   box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
   min-width: 0;
   height: 44px;
-  padding: 0 12px;
-  border: 1px solid #d4d3d8;
-  border-radius: 6px;
+  padding: 0 14px;
+  border: 1px solid #d5d4d8;
+  border-radius: 9px;
   color: var(--wm-purple);
   background: #fff;
   font: inherit;
   font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .16s ease, box-shadow .16s ease, border-radius .16s ease;
 }
 
-.wm-customer-select-row select:disabled {
+.wm-customer-picker-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wm-customer-picker-trigger > svg {
+  flex: 0 0 auto;
+  transition: transform .18s ease;
+}
+
+.wm-customer-picker-trigger:hover {
+  border-color: #aaa5b1;
+}
+
+.wm-customer-picker-trigger:focus-visible,
+.wm-customer-picker.is-open .wm-customer-picker-trigger {
+  border-color: #8bd344;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(139, 211, 68, .22);
+}
+
+.wm-customer-picker.is-open .wm-customer-picker-trigger {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.wm-customer-picker.is-open .wm-customer-picker-trigger > svg {
+  transform: rotate(180deg);
+}
+
+.wm-customer-picker-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% - 1px);
+  right: 0;
+  left: 0;
+  max-height: min(260px, 45vh);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid #8bd344;
+  border-top: 1px solid #e8e6eb;
+  border-radius: 0 0 9px 9px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(41, 23, 65, .14);
+}
+
+.wm-customer-picker-menu > button {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
+  color: #291741;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: color .14s ease, background .14s ease;
+}
+
+.wm-customer-picker-menu > button:hover,
+.wm-customer-picker-menu > button:focus-visible {
+  outline: none;
+  background: #f2f9eb;
+}
+
+.wm-customer-picker-menu > button.is-selected {
+  color: #527f2a;
+  background: #edf7e5;
+  font-weight: 650;
+}
+
+.wm-customer-picker-empty {
+  padding: 8px 10px;
+  margin: 0;
   color: var(--wm-muted);
+  font-size: 11px;
 }
 
 .wm-add-customer {
@@ -335,6 +425,19 @@
   margin-bottom: 18px;
 }
 
+.wm-overview-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #8bd344;
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.wm-overview-all:hover {
+  color: #6ba92d;
+}
+
 .wm-section-heading {
   display: flex;
   align-items: center;
@@ -356,17 +459,38 @@
   cursor: pointer;
 }
 
+.wm-list-all-link {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border: 1px solid #e6e3e9;
+  border-radius: 8px;
+  color: #76b936;
+  background: #fff;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.wm-list-all-link:hover {
+  transform: translate(1px, -1px);
+  border-color: #c9e8ad;
+  background: #f2f9eb;
+}
+
 .wm-offer-stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
 .wm-dashboard .dashboard-card {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "value title icon";
   align-items: center;
   gap: 10px;
-  min-height: 62px;
-  padding: 12px;
+  min-height: 54px;
+  padding: 12px 14px;
   border: 0;
   border-radius: 8px;
   background: #e4f2d8;
@@ -378,24 +502,107 @@
 }
 
 .wm-dashboard .dashboard-card .card-title {
-  order: 1;
+  grid-area: title;
   margin: 0;
   color: var(--wm-purple);
   font-size: 11px;
 }
 
 .wm-dashboard .dashboard-card h2 {
-  order: 0;
+  grid-area: value;
+  margin: 0;
   color: var(--wm-green);
   font-size: 24px;
+  line-height: 1;
 }
 
 .wm-stat-icon {
   display: grid;
-  flex: 0 0 22px;
+  grid-area: icon;
+  width: 22px;
+  height: 22px;
   place-items: center;
-  margin-left: auto;
+  align-self: end;
+  justify-self: end;
+  margin: 0 0 -3px;
   color: var(--wm-purple);
+}
+
+.wm-quota-panel {
+  padding: clamp(16px, 2vw, 22px);
+  margin-top: 18px;
+  border: 1px solid #d5d4d8;
+  border-radius: 12px;
+  background: #fafafa;
+}
+
+.wm-quota-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 13px;
+}
+
+.wm-quota-heading h2 {
+  margin: 0;
+  color: var(--wm-purple);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.wm-quota-heading > strong {
+  color: #8bd344;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.wm-quota-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #aaa7b3;
+}
+
+.wm-quota-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #291741;
+  transition: width .3s ease;
+}
+
+.wm-quota-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  margin-top: 9px;
+  color: #77777a;
+  font-size: 10px;
+}
+
+.wm-quota-limit-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #eadfbf;
+  border-radius: 8px;
+  color: #674f1b;
+  background: #fff9e9;
+  font-size: 11px;
+}
+
+.wm-quota-limit-notice > a {
+  margin-left: auto;
+  color: #291741;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .wm-dashboard-lists {
@@ -418,14 +625,33 @@
 }
 
 .wm-dashboard-items li {
+  min-width: 0;
+  color: var(--wm-purple);
+}
+
+.wm-dashboard-item-link {
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 9px;
-  color: var(--wm-purple);
+  padding: 4px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+  transition: background .16s ease;
 }
 
-.wm-dashboard-items li > span:nth-child(2) {
+.wm-dashboard-item-link:hover {
+  background: #f0f3ed;
+}
+
+.wm-dashboard-item-link:focus-visible,
+.wm-list-all-link:focus-visible {
+  outline: 2px solid #8bd344;
+  outline-offset: 2px;
+}
+
+.wm-dashboard-item-link > span:nth-child(2) {
   display: grid;
   min-width: 0;
   gap: 3px;
@@ -456,7 +682,7 @@
   background: #e9f4e0;
 }
 
-.wm-dashboard-items li > svg:last-child {
+.wm-dashboard-item-link > svg:last-child {
   margin-left: auto;
   color: #9a999d;
 }
@@ -525,6 +751,31 @@
   min-height: 0;
   overflow: auto;
   padding: clamp(20px, 2.5vw, 36px);
+  direction: rtl;
+  scrollbar-color: #654a83 transparent;
+  scrollbar-width: thin;
+}
+
+.wm-app-content > * {
+  direction: ltr;
+}
+
+.wm-app-content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.wm-app-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.wm-app-content::-webkit-scrollbar-thumb {
+  border: 2px solid #f0f0f0;
+  border-radius: 999px;
+  background: #654a83;
+}
+
+.wm-app-content::-webkit-scrollbar-thumb:hover {
+  background: #80649c;
 }
 
 .wm-app-shell > .wm-navbar {
@@ -1076,6 +1327,7 @@
 }
 
 .wm-profile-company-mark {
+  position: relative;
   width: 36px;
   height: 36px;
   display: grid;
@@ -1090,6 +1342,42 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.wm-profile-photo-edit {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 2px solid #f8f8f8;
+  border-radius: 50%;
+  color: #291741;
+  background: #a4e56a;
+  cursor: pointer;
+  transition: transform .16s ease, background .16s ease;
+}
+
+.wm-profile-photo-edit:hover {
+  transform: scale(1.08);
+  background: #8bd344;
+}
+
+.wm-profile-photo-edit:focus-within {
+  outline: 2px solid #291741;
+  outline-offset: 2px;
+}
+
+.wm-profile-photo-edit input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 
 .wm-inline-action {
@@ -2068,3 +2356,161 @@
   outline: 2px solid #83b940;
   outline-offset: 2px;
 }
+/* Readability and independent profile controls (scoped to CRM and profile). */
+.wm-profile-page .wm-profile-tabs button,
+.wm-customer-detail .wm-customer-tabs button { font-size: 14px; }
+.wm-profile-page .wm-profile-company-card strong,
+.wm-profile-page .wm-section-heading h2 { font-size: 16px; }
+.wm-profile-page .wm-profile-company-card small,
+.wm-profile-page .wm-profile-data-grid dt,
+.wm-profile-page .wm-profile-data-grid label,
+.wm-profile-page .wm-profile-hint,
+.wm-profile-page .wm-profile-intro,
+.wm-profile-page .wm-upload-field,
+.wm-crm-page .wm-crm-form-grid label { font-size: 13px; }
+.wm-profile-page .wm-profile-data-grid dd,
+.wm-profile-page .wm-profile-data-grid input,
+.wm-profile-page .wm-profile-data-grid select,
+.wm-profile-page .wm-employee-list li,
+.wm-profile-page .wm-inline-action,
+.wm-crm-page .wm-crm-form-grid input,
+.wm-crm-page .wm-customer-items strong,
+.wm-customer-detail .wm-customer-document-items strong { font-size: 14px; }
+.wm-crm-page .wm-customer-items small,
+.wm-customer-detail .wm-customer-document-items small { font-size: 12px; }
+.wm-profile-page .wm-button,
+.wm-crm-page .wm-button,
+.wm-customer-detail .wm-text-button { font-size: 14px; }
+.wm-profile-page .wm-inline-action { color: #426e22; font-weight: 600; padding: 8px 12px; border: 1px solid #c9d9bc; border-radius: 6px; }
+.wm-profile-page .wm-profile-company-card { flex-wrap: wrap; }
+.wm-profile-page .wm-profile-company-mark { width: 72px; height: 72px; flex: 0 0 72px; }
+.wm-photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.wm-photo-select { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #c9d9bc; border-radius: 6px; color: #426e22; font-size: 14px; font-weight: 600; cursor: pointer; }
+.wm-photo-select input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.wm-photo-select:focus-within { outline: 2px solid #291741; outline-offset: 2px; }
+@media (max-width: 600px) { .wm-photo-actions { width: 100%; } }
+
+/* Profile: secondary text hierarchy and subtle tariff typography. */
+.wm-profile-page .wm-profile-hint,
+.wm-profile-page .wm-profile-company-card small,
+.wm-profile-page .wm-upload-field { font-size: 11px; line-height: 1.4; }
+.wm-profile-page .wm-profile-section > .wm-profile-hint { margin-top: 8px; }
+.wm-profile-page .wm-plan-card > p,
+.wm-profile-page .wm-plan-card h3 span,
+.wm-profile-page .wm-plan-card > button { font-size: 10px; }
+.wm-profile-page .wm-plan-card h3 { font-size: clamp(26px, 3.1vw, 40px); line-height: .95; }
+.wm-profile-page .wm-plan-card > small,
+.wm-profile-page .wm-plan-price span { font-size: 9px; }
+.wm-profile-page .wm-plan-price strong { font-size: 16px; }
+.wm-profile-page .wm-profile-section > .wm-add-button { margin-top: 10px; }
+
+/* Profile refinements: secondary copy, consistent controls, tariff typography. */
+.wm-profile-page .wm-profile-section > p.wm-profile-hint,
+.wm-profile-page p.wm-profile-hint { font-size: 9px !important; line-height: 1.45; font-weight: 400; }
+.wm-profile-page .wm-profile-company-card small { font-size: 10px; }
+.wm-profile-page .wm-section-heading .wm-add-button,
+.wm-profile-page .wm-profile-section > .wm-add-button { display: grid; place-items: center; padding: 0; width: 26px; height: 26px; flex: 0 0 26px; border: 0; border-radius: 6px; background: #e1efcf; color: #65a333; }
+.wm-profile-page .wm-add-button svg { display: block; margin: auto; }
+.wm-profile-page .wm-section-heading { align-items: center; }
+.wm-profile-page .wm-plan-card > p, .wm-profile-page .wm-plan-card h3 span, .wm-profile-page .wm-plan-card > button { font-size: 13px; }
+.wm-profile-page .wm-plan-card h3 { font-size: clamp(29px, 3.3vw, 44px); }
+.wm-profile-page .wm-plan-card > small, .wm-profile-page .wm-plan-price span { font-size: 12px; }
+.wm-profile-page .wm-plan-price strong { font-size: 19px; }
+.wm-profile-page .wm-plan-card > small { line-height: 1.2; }
+.wm-profile-page .wm-photo-avatar { border: 0; padding: 0; cursor: zoom-in; }
+.wm-profile-page .wm-photo-company-name { flex: 1; min-width: 0; }
+.wm-profile-page .wm-photo-select { background: transparent; }
+.wm-photo-dialog { position: fixed; inset: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; box-sizing: border-box; border: 0; padding: 20px; background: rgba(31, 19, 49, .55); z-index: 1000; display: grid; place-items: center; overflow: auto; }
+.wm-photo-modal { width: min(100%, 440px); box-sizing: border-box; padding: 22px; border-radius: 12px; background: #fff; color: #291741; box-shadow: 0 12px 50px #0003; display: grid; gap: 12px; }
+.wm-photo-modal .wm-section-heading { margin: 0; }
+.wm-photo-modal h2 { margin: 0; }
+.wm-photo-large { display: block; width: 100%; max-height: 55vh; object-fit: contain; border-radius: 8px; }
+.wm-photo-crop { width: min(100%, 300px, 40vh); aspect-ratio: 1; position: relative; overflow: hidden; border-radius: 50%; background: #f5f5f5; margin: auto; cursor: grab; touch-action: none; }
+.wm-photo-crop img { position: absolute; max-width: none; max-height: none; object-fit: fill; user-select: none; pointer-events: none; }
+.wm-photo-range { display: grid; grid-template-columns: 78px 1fr; align-items: center; font-size: 12px; gap: 8px; }
+.wm-photo-range input { width: 100%; accent-color: #76b936; }
+.wm-profile-page .wm-photo-feedback { font-size: 11px; margin: 0; }
+.wm-custom-select { position: relative; display: block; width: 100%; }
+.wm-profile-page .wm-select-trigger { width: 100%; height: 40px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid #d5d4d8; border-radius: 6px; background: white; color: #291741; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.wm-select-trigger:focus-visible, .wm-select-trigger[aria-expanded=true] { outline: none; border-color: #8bd344; box-shadow: 0 0 0 2px #8bd34429; }
+.wm-select-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; padding: 4px; border: 1px solid #dedde1; border-radius: 9px; background: #fff; box-shadow: 0 5px 16px #29174113; display: grid; }
+.wm-select-menu button { display: flex; align-items: center; justify-content: space-between; gap: 5px; border: 0; border-radius: 5px; background: #fff; color: #291741; text-align: left; padding: 8px; font: inherit; font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
+.wm-select-menu button:hover, .wm-select-menu button:focus-visible, .wm-select-menu button[aria-selected=true] { background: #e9f3df; outline: none; }
+.wm-profile-page .wm-select-validation { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; pointer-events: none; }
+
+.wm-photo-dialog:not([open]) { display: none; }
+.wm-photo-dialog::backdrop { background: transparent; }
+.wm-profile-page .wm-plan-card > small { min-height: 31px; }
+
+/* Profile and CRM: consistent 13px body typography, shared dropdowns. */
+.wm-profile-page .wm-company-content .wm-profile-company-card strong,
+.wm-profile-page .wm-company-content .wm-section-heading h2,
+.wm-profile-page .wm-company-content .wm-profile-data-grid dd,
+.wm-profile-page .wm-company-content .wm-profile-data-grid dt,
+.wm-profile-page .wm-company-content .wm-profile-data-grid label,
+.wm-profile-page .wm-company-content .wm-profile-data-grid input,
+.wm-profile-page .wm-company-content .wm-employee-list li,
+.wm-profile-page .wm-company-content .wm-button,
+.wm-profile-page .wm-company-content .wm-photo-select,
+.wm-profile-page .wm-company-content .wm-select-trigger { font-size: 13px; }
+.wm-crm-page .wm-customer-list-label strong,
+.wm-crm-page .wm-customer-items strong,
+.wm-crm-page .wm-customer-items small,
+.wm-crm-page .wm-search-field input,
+.wm-crm-page .wm-crm-form-grid input,
+.wm-crm-page .wm-crm-form-grid label,
+.wm-crm-page .wm-crm-form-panel .wm-section-heading h2,
+.wm-crm-page .wm-button,
+.wm-crm-page .wm-customer-filter-grid label,
+.wm-crm-page .wm-customer-filter-footer,
+.wm-customer-detail .wm-customer-summary h2,
+.wm-customer-detail .wm-customer-summary p,
+.wm-customer-detail .wm-customer-tabs button,
+.wm-customer-detail .wm-customer-document-items strong,
+.wm-customer-detail .wm-customer-document-items small,
+.wm-customer-detail .wm-customer-primary-action,
+.wm-customer-detail .wm-text-button,
+.wm-customer-detail .wm-back-link { font-size: 13px; }
+.wm-crm-page .wm-customer-filter-trigger { font-size: 11px; padding: 0 14px; min-height: 38px; font-weight: 500; }
+.wm-crm-page .wm-customer-list-label small { font-size: 11px; }
+.wm-profile-page .wm-select-trigger,
+.wm-crm-page .wm-select-trigger { width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 16px 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #d5d4d8; border-radius: 8px; background: #fff; color: #291741; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.wm-select-trigger .wm-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wm-select-trigger svg, .wm-select-menu svg { flex-shrink: 0; }
+.wm-custom-select .wm-select-menu { max-height: 230px; overflow-y: auto; box-sizing: border-box; }
+.wm-custom-select .wm-select-menu button { font-size: 13px; }
+.wm-crm-page .wm-customer-arrow { margin-right: 6px; }
+/* Increase card height only where the viewport offers enough vertical room. */
+.wm-profile-page .wm-plan-card { box-sizing: border-box; min-height: 244px; }
+.wm-profile-page .wm-plan-price { margin-top: auto; }
+.wm-profile-page .wm-plan-card > small { margin-bottom: 12px; }
+@media (min-width: 901px) and (min-height: 760px) {
+  .wm-profile-page .wm-plan-card { min-height: clamp(244px, 36vh, 310px); padding: 18px; }
+}
+@media (min-width: 901px) and (max-height: 759px) {
+  .wm-profile-page .wm-subscription-content { gap: 8px; }
+  .wm-profile-page .wm-subscription-content .wm-profile-actions { margin-top: 8px; }
+}
+
+/* Profile and invoice typography: section headings 14px, fields 13px. */
+.wm-profile-page .wm-company-content .wm-section-heading h2,
+.wm-profile-page .wm-company-content .wm-profile-company-card strong,
+.wm-profile-page .wm-invoice-content .wm-section-heading h2 { font-size: 14px; }
+.wm-profile-page .wm-invoice-content .wm-profile-data-grid label,
+.wm-profile-page .wm-invoice-content .wm-profile-data-grid input,
+.wm-profile-page .wm-invoice-content .wm-profile-data-grid select,
+.wm-profile-page .wm-invoice-content .wm-select-trigger,
+.wm-profile-page .wm-invoice-content .wm-select-menu button,
+.wm-profile-page .wm-invoice-content .wm-button,
+.wm-profile-page .wm-invoice-content .wm-upload-field { font-size: 13px; }
+.wm-profile-page .wm-invoice-content .wm-upload-field span { font-size: 11px; }
+
+/* Customer section headings: match company and invoice headings. */
+.wm-crm-page .wm-crm-form-panel .wm-section-heading h2,
+.wm-crm-page .wm-customer-list-label strong { font-size: 14px; }
+
+/* Profile: consistent field corners matching the custom dropdown trigger. */
+.wm-profile-page .wm-profile-data-grid input:not([type="hidden"]):not([type="file"]):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not(.wm-select-validation),
+.wm-profile-page .wm-profile-data-grid textarea,
+.wm-profile-page .wm-profile-data-grid select,
+.wm-profile-page .wm-select-trigger { border-radius: 8px; }
