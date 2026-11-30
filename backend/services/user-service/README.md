@@ -1,6 +1,6 @@
 # User Service
 
-Der `user-service` verwaltet lokale Profil- und Unternehmensdaten sowie Kundenprofile. Keycloak ist als OIDC-Identity-Provider und Admin-Client integriert. Es handelt sich um Java 17 / Quarkus 3.15.1 (älter als die neueren Module) mit PostgreSQL im Compose-Stack.
+Der `user-service` verwaltet lokale Profil- und Unternehmensdaten sowie Kundenprofile. Keycloak ist als OIDC-Identity-Provider und Admin-Client integriert. Der Dienst verwendet Java 25 und Quarkus 3.40.1.1 mit PostgreSQL im Compose-Stack.
 
 ## API-Übersicht
 
