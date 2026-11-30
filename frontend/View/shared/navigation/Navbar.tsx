@@ -1,11 +1,14 @@
 import { NavLink } from "react-router-dom";
+import { logoutFromKeycloak } from "../../../infrastructure/auth/keycloakClient";
 import {
   CircleUserRound,
   ContactRound,
   FileText,
   House,
   LogOut,
+  Plus,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import wordmark from "../../../shared/assets/schriftzug-weiss.svg";
 import "./navbar-css.css";
 
@@ -23,6 +26,11 @@ export const Navbar = () => {
         <img className="navbar-logo" src={wordmark} alt="Werkmundo" />
       </span>
 
+      <Link className="wm-create-link" to="/home" aria-label="Direkt ein Angebot erstellen">
+        <Plus size={17} strokeWidth={2.5} aria-hidden="true" />
+        <span>Angebot erstellen</span>
+      </Link>
+
       {navItems.map((item) => (
         <NavLink
           key={item.to}
@@ -39,10 +47,18 @@ export const Navbar = () => {
         </NavLink>
       ))}
 
-      <NavLink to="/abmelden" className="wm-logout-link">
+      <button
+        type="button"
+        className="wm-logout-link"
+        onClick={() => {
+          void logoutFromKeycloak().catch((error: unknown) => {
+            console.error("Keycloak-Abmeldung konnte nicht gestartet werden:", error);
+          });
+        }}
+      >
         <LogOut size={18} aria-hidden="true" />
         <span>Abmelden</span>
-      </NavLink>
+      </button>
     </nav>
   );
 };

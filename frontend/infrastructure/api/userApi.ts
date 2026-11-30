@@ -49,13 +49,29 @@ export async function uploadProfilePicture(file: File): Promise<string> {
     method: "POST",
     body,
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) {
+    const messages: Record<number, string> = {
+      400: "Der Server hat das Bild abgelehnt (HTTP 400).",
+      401: "Deine Sitzung ist abgelaufen. Bitte erneut anmelden (HTTP 401).",
+      403: "Der Upload wurde vom Server verweigert (HTTP 403).",
+      404: "Die Upload-Schnittstelle ist nicht erreichbar (HTTP 404).",
+      413: "Der Server lehnt die Upload-Größe ab (HTTP 413).",
+      415: "Der Server akzeptiert das Bildformat nicht (HTTP 415).",
+      500: "Der Server konnte das Bild nicht speichern (HTTP 500).",
+    };
+    throw new Error(messages[response.status] ?? `Profilbild konnte nicht gespeichert werden (HTTP ${response.status}).`);
+  }
   const result = (await response.json()) as { url: string };
   return result.url;
 }
 
 export async function getProfilePicturePreview(path: string): Promise<string> {
-  const response = await authorizedFetch(new URL(path, userServiceUrl).toString());
+  const base = new URL(userServiceUrl, window.location.origin);
+  // The server returns /api/users/...; preserve /svc/user when behind the gateway.
+  const prefix = base.pathname.replace(/\/api\/users\/?$/, "");
+  const url = path.startsWith("/api/users/") ? new URL(prefix + path, base.origin) : new URL(path, base);
+  if (url.origin !== base.origin) throw new Error("Ungültige Profilbild-Adresse");
+  const response = await authorizedFetch(url.toString(), { headers: { Accept: "image/*" } });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return URL.createObjectURL(await response.blob());
 }

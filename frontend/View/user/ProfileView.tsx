@@ -1,7 +1,8 @@
 import "../dashboard/components/dashboard.css";
-import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { ProfileSelect } from "../dashboard/components/ProfileSelect";
+import { useEffect, useState, useRef, type Dispatch, type FormEvent, type ChangeEvent, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BriefcaseBusiness, Check, ImagePlus, Plus, ReceiptText, Trash2, UsersRound } from "lucide-react";
+import { BriefcaseBusiness, Check, ImagePlus, Minus, Plus, ReceiptText, Trash2, UsersRound, Brush, X } from "lucide-react";
 import { getCurrentUser, getProfilePicturePreview, uploadProfilePicture } from "../../infrastructure/api/userApi";
 import {
   COMPANY_SETUP_STORAGE_KEY,
@@ -67,9 +68,30 @@ export function ProfileView() {
   const [company, setCompany] = useState<CompanySetupForm>(initialCompany.value);
   const [invoice, setInvoice] = useState<InvoiceSetupForm>(initialInvoice.value);
   const [editingCompany, setEditingCompany] = useState(false);
+  const [editingEmployees, setEditingEmployees] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState("");
   const [selectedPlan, setSelectedPlan] = useState<PlanId>(initialPlan.value);
   const [companyPhoto, setCompanyPhoto] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const [photoNotice, setPhotoNotice] = useState("");
+  const [photoMode, setPhotoMode] = useState<"view" | "edit" | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [offsetX, setOffsetX] = useState(0);
+  const [offsetY, setOffsetY] = useState(0);
+  const [photoSize, setPhotoSize] = useState({ width: 1, height: 1 });
+  const photoInput = useRef<HTMLInputElement>(null);
+  const photoDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const dialog = photoDialog.current; if (photoMode && dialog && !dialog.open) dialog.showModal(); }, [photoMode]);
+  const dragStart = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const source = photoPreview || companyPhoto;
+  const scale = Math.max(1 / photoSize.width, 1 / photoSize.height) * zoom;
+  const cropWidth = photoSize.width * scale;
+  const cropHeight = photoSize.height * scale;
+  const resetCrop = () => { setZoom(1); setOffsetX(0); setOffsetY(0); };
+  const closePhoto = () => { setPhotoMode(null); setPendingPhoto(null); setPhotoError(""); resetCrop(); };
+  useEffect(() => { if (tab !== "unternehmen") { setPhotoMode(null); setPendingPhoto(null); setPhotoError(""); setPhotoNotice(""); } }, [tab]);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState(initialCompany.error || initialInvoice.error || initialPlan.error);
 
@@ -87,11 +109,38 @@ export function ProfileView() {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    if (!pendingPhoto) { setPhotoPreview(""); return; }
+    const url = URL.createObjectURL(pendingPhoto);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pendingPhoto]);
+
+  useEffect(() => () => { if (companyPhoto) URL.revokeObjectURL(companyPhoto); }, [companyPhoto]);
+
+  const saveEmployees = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      const saved = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
+      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees: company.employees }));
+      setEditingEmployees(false);
+      setError("");
+      setNotice("Mitarbeiter gespeichert.");
+    } catch { setError("Mitarbeiter konnten nicht gespeichert werden."); }
+  };
+
+  const cancelEmployees = () => {
+    setCompany(current => ({ ...current, employees: readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value.employees }));
+    setEditingEmployees(false);
+    setError("");
+    setNotice("");
+  };
+
   const saveCompany = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
     try {
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify(company));
+      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...company, employees: readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value.employees }));
       setEditingCompany(false);
       setNotice("Unternehmensangaben für diese Sitzung gespeichert.");
     } catch (saveError) {
@@ -124,16 +173,17 @@ export function ProfileView() {
   };
 
   const cancelCompanyEdit = () => {
-    setCompany(readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value);
+    setCompany(current => ({ ...readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value, employees: current.employees }));
     setEditingCompany(false);
     setError("");
     setNotice("");
   };
 
   const cancelInvoiceEdit = () => {
-    setInvoice(readStoredForm(INVOICE_SETUP_STORAGE_KEY, initialInvoiceSetup).value);
-    setError("");
-    setNotice("");
+    const stored = readStoredForm(INVOICE_SETUP_STORAGE_KEY, initialInvoiceSetup);
+    setInvoice({ ...stored.value });
+    setError(stored.error);
+    setNotice(stored.error ? "" : "Ungespeicherte Rechnungsänderungen wurden verworfen.");
   };
 
   const cancelPlanEdit = () => {
@@ -143,14 +193,6 @@ export function ProfileView() {
     setNotice("");
   };
 
-  const addEmployee = () => {
-    setCompany((current) => ({
-      ...current,
-      employees: [...current.employees, { group: "", hourlyRate: "" }],
-    }));
-    setEditingCompany(true);
-  };
-
   const updateCompany = (field: keyof CompanySetupForm, value: string) => {
     setCompany((current) => ({ ...current, [field]: value }));
   };
@@ -158,21 +200,38 @@ export function ProfileView() {
     setInvoice((current) => ({ ...current, [field]: value }));
   };
 
-  const changeCompanyPhoto = async (file?: File) => {
-    if (!file) return;
-    setError("");
-    setNotice("");
-    setPhotoBusy(true);
+  const selectPhoto = (event: ChangeEvent<HTMLInputElement>) => {
+                  const file = event.target.files?.[0]; event.currentTarget.value = "";
+                  if (!file) return;
+                  setPhotoNotice(""); setPhotoError("");
+                  if (file.size > 5 * 1024 * 1024 || !file.size || (file.type && !["image/jpeg", "image/png", "image/webp"].includes(file.type))) { setPhotoError("Bitte ein JPEG-, PNG- oder WebP-Bild bis 5 MB auswählen."); return; }
+                  resetCrop(); setPendingPhoto(file); setPhotoMode("edit");
+                  };
+
+  const changeCompanyPhoto = async () => {
+    if (!source || photoBusy) return;
+    setPhotoError(""); setPhotoNotice(""); setPhotoBusy(true);
     try {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 512;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Bildbearbeitung nicht verfügbar");
+      const factor = Math.max(512 / image.naturalWidth, 512 / image.naturalHeight) * zoom;
+      const w = image.naturalWidth * factor, h = image.naturalHeight * factor;
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 512, 512);
+      ctx.drawImage(image, (512-w)/2 + offsetX*(w-512)/2, (512-h)/2 + offsetY*(h-512)/2, w, h);
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error("Bild konnte nicht erstellt werden")), "image/jpeg", 0.92));
+      const file = new File([blob], "profilbild.jpg", { type: "image/jpeg" });
       await uploadProfilePicture(file);
       setCompanyPhoto(URL.createObjectURL(file));
-      setNotice("Unternehmensfoto wurde hochgeladen.");
+      closePhoto(); setPhotoNotice("Profilbild wurde gespeichert.");
     } catch (uploadError) {
       console.error("Unternehmensfoto konnte nicht hochgeladen werden:", uploadError);
-      setError("Das Unternehmensfoto konnte nicht hochgeladen werden. Bitte wähle ein JPEG-, PNG- oder WebP-Bild bis 5 MB.");
-    } finally {
-      setPhotoBusy(false);
-    }
+      setPhotoError(uploadError instanceof TypeError ? "Der Bildserver ist momentan nicht erreichbar. Bitte Verbindung prüfen und erneut versuchen." : uploadError instanceof Error ? uploadError.message : "Profilbild konnte nicht gespeichert werden.");
+    } finally { setPhotoBusy(false); }
   };
 
   return (
@@ -195,28 +254,50 @@ export function ProfileView() {
         {error && <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{error}</p>}
 
         {tab === "unternehmen" && (
-          <div className="wm-profile-content">
+          <div className="wm-profile-content wm-company-content">
             <section className="wm-profile-company-card">
-              <span className="wm-profile-company-mark">
-                {companyPhoto ? <img src={companyPhoto} alt="Unternehmensfoto" /> : <BriefcaseBusiness size={22} aria-hidden="true" />}
-              </span>
-              <span>
+              <button type="button" className="wm-profile-company-mark wm-photo-avatar" aria-label="Profilbild ansehen" onClick={() => { setPhotoError(""); if (companyPhoto) setPhotoMode("view"); else photoInput.current?.click(); }}>
+                {companyPhoto ? <img src={companyPhoto} alt="Profilbild" /> : <BriefcaseBusiness size={22} aria-hidden="true" />}
+              </button>
+              <span className="wm-photo-company-name">
                 <strong>{company.companyName || "Dein Unternehmen"}</strong>
                 <small>{company.trade || "Unternehmensprofil"}</small>
               </span>
+              <div className="wm-photo-actions">
+                <button type="button" className="wm-photo-select" disabled={photoBusy} onClick={() => { setPhotoError(""); if (companyPhoto) { resetCrop(); setPhotoMode("edit"); } else photoInput.current?.click(); }}><ImagePlus size={18} /> Profilbild ändern</button>
+                {!photoMode && <input ref={photoInput} hidden type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={selectPhoto} />}
+              </div>
             </section>
+
+            {!photoMode && photoError && <p className="wm-photo-feedback wm-dashboard-error" role="alert">{photoError}</p>}
+            {photoNotice && <p className="wm-photo-feedback wm-dashboard-success" role="status">{photoNotice}</p>}
+            {photoMode && <dialog ref={photoDialog} className="wm-photo-dialog" aria-label="Profilbild" onCancel={event => { event.preventDefault(); if (!photoBusy) closePhoto(); }}>
+              <div className="wm-photo-modal">
+                <input ref={photoInput} hidden type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={selectPhoto} />
+                <div className="wm-section-heading"><h2>{photoMode === "edit" ? "Profilbild bearbeiten" : "Profilbild"}</h2><button type="button" className="wm-add-button" disabled={photoBusy} onClick={closePhoto} aria-label="Schließen"><X size={19}/></button></div>
+                {photoMode === "view" ? <img className="wm-photo-large" src={companyPhoto} alt="Profilbild in Großansicht" /> : <>
+                  <div className="wm-photo-crop" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); dragStart.current = { x: event.clientX, y: event.clientY, ox: offsetX, oy: offsetY }; }} onPointerUp={() => { dragStart.current = null; }} onPointerCancel={() => { dragStart.current = null; }} onPointerMove={event => { const start = dragStart.current; if (!start) return; const size = event.currentTarget.clientWidth; const clamp = (n: number) => Math.max(-1, Math.min(1, n)); if (cropWidth > 1) setOffsetX(clamp(start.ox + 2*(event.clientX-start.x)/(size*(cropWidth-1)))); if (cropHeight > 1) setOffsetY(clamp(start.oy + 2*(event.clientY-start.y)/(size*(cropHeight-1)))); }}>
+                    {source && <img draggable={false} src={source} alt="Bildausschnitt" onLoad={event => setPhotoSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} onError={() => setPhotoError("Diese Bilddatei konnte nicht gelesen werden.")} style={{width: `${cropWidth*100}%`, height: `${cropHeight*100}%`, left: `${(1-cropWidth)*50 + offsetX*(cropWidth-1)*50}%`, top: `${(1-cropHeight)*50 + offsetY*(cropHeight-1)*50}%`}} />}
+                  </div>
+                  <label className="wm-photo-range">Zoom <input type="range" min="1" max="3" step="0.01" value={zoom} onChange={e => setZoom(Number(e.target.value))}/></label>
+                  <label className="wm-photo-range">Horizontal <input type="range" min="-1" max="1" step="0.01" value={offsetX} onChange={e => setOffsetX(Number(e.target.value))}/></label>
+                  <label className="wm-photo-range">Vertikal <input type="range" min="-1" max="1" step="0.01" value={offsetY} onChange={e => setOffsetY(Number(e.target.value))}/></label>
+                </>}
+                {photoError && <p className="wm-photo-feedback wm-dashboard-error" role="alert">{photoError}</p>}
+                <div className="wm-photo-actions">
+                  {photoMode === "view" ? <button type="button" className="wm-photo-select" onClick={() => { resetCrop(); setPhotoMode("edit"); }}><Brush size={18}/> Bearbeiten</button> : <>
+                    <button type="button" className="wm-photo-select" disabled={photoBusy} onClick={() => photoInput.current?.click()}><ImagePlus size={18}/> Neues Bild</button>
+                    <button type="button" className="wm-button wm-button-secondary" disabled={photoBusy} onClick={closePhoto}>Abbrechen</button>
+                    <button type="button" className="wm-button wm-button-primary" disabled={photoBusy || !source} onClick={() => void changeCompanyPhoto()}>{photoBusy ? "Speichert …" : "Bild speichern"}</button>
+                  </>}
+                </div>
+              </div>
+            </dialog>}
 
             {editingCompany ? (
               <form className="wm-profile-form" onSubmit={saveCompany}>
                 <section className="wm-profile-section">
-                  <div className="wm-section-heading"><h2><ImagePlus size={17} aria-hidden="true" />Unternehmensfoto</h2></div>
-                  <label className="wm-upload-field">
-                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={(event) => { void changeCompanyPhoto(event.target.files?.[0]); event.currentTarget.value = ""; }} />
-                    <span>{photoBusy ? "Foto wird hochgeladen …" : "Foto auswählen (JPEG, PNG oder WebP, max. 5 MB)"}</span>
-                  </label>
-                </section>
-                <section className="wm-profile-section">
-                  <div className="wm-section-heading"><h2><BriefcaseBusiness size={17} aria-hidden="true" />Dein Unternehmen</h2></div>
+                  <div className="wm-section-heading"><h2><BriefcaseBusiness size={17} aria-hidden="true" />Dein Unternehmen</h2><button className="wm-add-button" type="button" onClick={cancelCompanyEdit} aria-expanded={true} aria-label="Unternehmensbearbeitung schließen" title="Ungespeicherte Änderungen verwerfen und schließen"><Minus size={19} /></button></div>
                   <div className="wm-profile-data-grid">
                     <label>Firmenname<input value={company.companyName} onChange={(event) => updateCompany("companyName", event.target.value)} /></label>
                     <label>Rechtsform<input value={company.legalForm} onChange={(event) => updateCompany("legalForm", event.target.value)} /></label>
@@ -230,7 +311,6 @@ export function ProfileView() {
                     <label>Land<input value={company.country} onChange={(event) => updateCompany("country", event.target.value)} /></label>
                   </div>
                 </section>
-                <EmployeeEditor company={company} setCompany={setCompany} />
                 <div className="wm-profile-actions">
                   <button className="wm-button wm-button-secondary" type="button" onClick={cancelCompanyEdit}>Abbrechen</button>
                   <button className="wm-button wm-button-primary" type="submit">Speichern</button>
@@ -242,7 +322,7 @@ export function ProfileView() {
                   <div className="wm-section-heading">
                     <h2><BriefcaseBusiness size={17} aria-hidden="true" />Dein Unternehmen</h2>
                     <div className="wm-profile-heading-actions">
-                      <button className="wm-inline-action" type="button" onClick={() => setEditingCompany(true)}>Bearbeiten</button>
+                      <button className="wm-add-button" type="button" onClick={() => setEditingCompany(true)} aria-expanded={false} aria-label="Unternehmen bearbeiten"><Plus size={19} /></button>
                     </div>
                   </div>
                   <dl className="wm-profile-data-grid">
@@ -258,10 +338,21 @@ export function ProfileView() {
                     <ProfileDatum label="Land" value={company.country} />
                   </dl>
                 </section>
+              </>
+            )}
+            {editingEmployees ? (
+              <form className="wm-profile-form" onSubmit={saveEmployees}>
+                <EmployeeEditor company={company} setCompany={setCompany} onClose={cancelEmployees} />
+                <div className="wm-profile-actions">
+                  <button className="wm-button wm-button-secondary" type="button" onClick={cancelEmployees}>Abbrechen</button>
+                  <button className="wm-button wm-button-primary" type="submit">Speichern</button>
+                </div>
+              </form>
+            ) : (
                 <section className="wm-profile-section">
                   <div className="wm-section-heading">
                     <h2><UsersRound size={17} aria-hidden="true" />Deine Mitarbeiter</h2>
-                    <button className="wm-add-button" type="button" onClick={addEmployee} aria-label="Mitarbeiter hinzufügen"><Plus size={19} /></button>
+                    <div className="wm-profile-heading-actions"><button className="wm-add-button" type="button" onClick={() => setEditingEmployees(true)} aria-expanded={false} aria-label="Mitarbeiter bearbeiten"><Plus size={19} /></button></div>
                   </div>
                   {company.employees.length ? (
                     <ul className="wm-employee-list">
@@ -275,21 +366,20 @@ export function ProfileView() {
                     </ul>
                   ) : <p className="wm-empty-state">Noch keine Mitarbeiter hinzugefügt.</p>}
                 </section>
-              </>
             )}
           </div>
         )}
 
         {tab === "rechnungen" && (
-          <form className="wm-profile-form" onSubmit={saveInvoice}>
+          <form className="wm-profile-form wm-invoice-content" onSubmit={saveInvoice}>
             <section className="wm-profile-section">
               <div className="wm-section-heading"><h2><ReceiptText size={17} aria-hidden="true" />Steuern und Rechnungsangaben</h2></div>
               <div className="wm-profile-data-grid">
-                <label>Umsatzsteuerliche Behandlung<select value={invoice.vatTreatment} onChange={(event) => updateInvoice("vatTreatment", event.target.value)}><option value="">Bitte auswählen</option><option>Regelbesteuerung</option><option>Kleinunternehmerregelung</option></select></label>
-                <label>Steuerliche Kennung<input value={invoice.taxId} onChange={(event) => updateInvoice("taxId", event.target.value)} placeholder="Bitte auswählen" /></label>
+                <label>Umsatzsteuerliche Behandlung<ProfileSelect value={invoice.vatTreatment} onChange={value => updateInvoice("vatTreatment", value)} options={[["Regelbesteuerung", "Regelbesteuerung"], ["Kleinunternehmerregelung", "Kleinunternehmerregelung"]]} label="Umsatzsteuerliche Behandlung" /></label>
+                <label>Steuerliche Kennung<input value={invoice.taxId} onChange={(event) => updateInvoice("taxId", event.target.value)} /></label>
                 <label>Steuernummer<input value={invoice.taxNumber} onChange={(event) => updateInvoice("taxNumber", event.target.value)} /></label>
                 <label>Rechnungsnummer-Präfix<input value={invoice.invoicePrefix} onChange={(event) => updateInvoice("invoicePrefix", event.target.value)} /></label>
-                <label>Zahlungsziel<select value={invoice.paymentTerm} onChange={(event) => updateInvoice("paymentTerm", event.target.value)}><option>14 Tage</option><option>7 Tage</option><option>30 Tage</option></select></label>
+                <label>Zahlungsziel<ProfileSelect value={invoice.paymentTerm} onChange={value => updateInvoice("paymentTerm", value)} options={[["14 Tage", "14 Tage"], ["7 Tage", "7 Tage"], ["30 Tage", "30 Tage"]]} label="Zahlungsziel" /></label>
                 <label>Rechnungs-E-Mail<input type="email" value={invoice.invoiceEmail} onChange={(event) => updateInvoice("invoiceEmail", event.target.value)} /></label>
               </div>
               <p className="wm-profile-hint">Deine Angaben werden für die Erstellung von Rechnungsdokumenten verwendet.</p>
@@ -370,9 +460,11 @@ function ProfileDatum({ label, value }: { label: string; value: string }) {
 function EmployeeEditor({
   company,
   setCompany,
+  onClose,
 }: {
   company: CompanySetupForm;
   setCompany: Dispatch<SetStateAction<CompanySetupForm>>;
+  onClose: () => void;
 }) {
   const updateEmployee = (index: number, update: Partial<Employee>) => {
     setCompany((current) => ({
@@ -401,20 +493,14 @@ function EmployeeEditor({
     <section className="wm-profile-section">
       <div className="wm-section-heading">
         <h2><UsersRound size={17} aria-hidden="true" />Deine Mitarbeiter</h2>
-        <button className="wm-add-button" type="button" onClick={addEmployee} aria-label="Mitarbeiter hinzufügen"><Plus size={19} /></button>
+        <button className="wm-add-button" type="button" onClick={onClose} aria-expanded={true} aria-label="Mitarbeiterbearbeitung schließen" title="Ungespeicherte Änderungen verwerfen und schließen"><Minus size={19} /></button>
       </div>
       <div className="wm-profile-data-grid">
         {company.employees.map((employee, index) => (
           <div className="wm-employee-edit-row" key={`employee-${index}`}>
             <label>
               Mitarbeitergruppe
-              <select required value={employee.group} onChange={(event) => updateEmployee(index, { group: event.target.value })}>
-                <option value="">Gruppe auswählen</option>
-                <option value="Geselle">Geselle</option>
-                <option value="Meister">Meister</option>
-                <option value="Helfer">Helfer</option>
-                <option value="Auszubildende">Auszubildende</option>
-              </select>
+              <ProfileSelect required value={employee.group} onChange={value => updateEmployee(index, { group: value })} label="Mitarbeitergruppe" options={[["", "Gruppe auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Helfer", "Helfer"], ["Auszubildende", "Auszubildende"]]} />
             </label>
             <label>
               Verrechnungssatz netto
@@ -437,6 +523,7 @@ function EmployeeEditor({
           </div>
         ))}
       </div>
+      <button className="wm-add-button" type="button" onClick={addEmployee} aria-label="Mitarbeiter hinzufügen" title="Mitarbeiter hinzufügen"><Plus size={19} /></button>
     </section>
   );
 }

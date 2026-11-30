@@ -62,4 +62,30 @@ class UserServiceCustomerTest {
         );
         assertThrows(NotFoundException.class, () -> userService.deleteCustomer(customer.id));
     }
+
+    @Test
+    @TestTransaction
+    void listCustomersReturnsOnlyOwnCustomersAsEntities() {
+        UserEntity own = new UserEntity();
+        own.email = "own-customer-list-test@example.com";
+        own.roles.add(UserRole.CUSTOMER);
+        own.ownerId = 333L;
+        own.persist();
+
+        UserEntity foreign = new UserEntity();
+        foreign.email = "foreign-customer-list-test@example.com";
+        foreign.roles.add(UserRole.CUSTOMER);
+        foreign.ownerId = 444L;
+        foreign.persist();
+
+        UserEntity owner = new UserEntity();
+        owner.id = 333L;
+        when(currentUserService.syncUserWithDatabase()).thenReturn(owner);
+
+        java.util.List<UserEntity> customers = userService.listCustomers();
+
+        assertEquals(1, customers.size());
+        UserEntity listed = customers.get(0);
+        assertEquals(own.id, listed.id);
+    }
 }
