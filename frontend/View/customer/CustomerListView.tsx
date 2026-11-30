@@ -1,4 +1,5 @@
 import "../dashboard/components/dashboard.css";
+import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowUpRight, Minus, Plus, Search, UserRound } from "lucide-react";
@@ -173,7 +174,7 @@ export function CustomerListView() {
                 <label>Ort<input value={form.city ?? ""} onChange={(event) => updateField("city", event.target.value)} autoComplete="address-level2" /></label>
               </div>
               <div className="wm-crm-form-actions">
-                <button className="wm-button wm-button-secondary" type="button" onClick={() => navigate("/kunden")}>Abbrechen</button>
+                <button className="wm-button wm-button-secondary" type="button" onClick={() => navigate(isEditing ? `/kunden/${customerId}` : "/kunden")}>Abbrechen</button>
                 <button className="wm-button wm-button-primary" type="submit" disabled={saving || formLoading}>
                   {saving ? "Wird gespeichert …" : isEditing ? "Kunde speichern" : "Kunde anlegen"}
                 </button>
@@ -213,31 +214,16 @@ export function CustomerListView() {
           <div className="wm-customer-filter-panel" id="wm-customer-filters">
             <div className="wm-customer-filter-grid">
               <label>Kundentyp
-                <select value={customerType} onChange={(event) => setCustomerType(event.target.value as CustomerType)}>
-                  <option value="alle">Alle Kunden</option>
-                  <option value="privat">Privatkunden (ohne Unternehmen)</option>
-                  <option value="unternehmen">Geschäftskunden (mit Unternehmen)</option>
-                </select>
+                <ProfileSelect value={customerType} onChange={value => setCustomerType(value as CustomerType)} label="Kundentyp" options={[["alle", "Alle Kunden"], ["privat", "Privatkunden (ohne Unternehmen)"], ["unternehmen", "Geschäftskunden (mit Unternehmen)"]]} />
               </label>
               <label>Ort
-                <select value={cityFilter} onChange={(event) => setCityFilter(event.target.value)}>
-                  <option value="">Alle Orte</option>
-                  {cities.map((city) => <option key={city} value={city}>{city}</option>)}
-                </select>
+                <ProfileSelect value={cityFilter} onChange={value => setCityFilter(value)} label="Ort" options={[["", "Alle Orte"], ...cities.map((city): [string, string] => [city, city])]} />
               </label>
               <label>Telefonnummer
-                <select value={phoneFilter} onChange={(event) => setPhoneFilter(event.target.value as PhoneType)}>
-                  <option value="alle">Alle</option>
-                  <option value="mit">Mit Telefonnummer</option>
-                  <option value="ohne">Ohne Telefonnummer</option>
-                </select>
+                <ProfileSelect value={phoneFilter} onChange={value => setPhoneFilter(value as PhoneType)} label="Telefonnummer" options={[["alle", "Alle"], ["mit", "Mit Telefonnummer"], ["ohne", "Ohne Telefonnummer"]]} />
               </label>
               <label>Adresse
-                <select value={addressFilter} onChange={(event) => setAddressFilter(event.target.value as AddressType)}>
-                  <option value="alle">Alle</option>
-                  <option value="vollstaendig">Vollständig (Straße, Nr., PLZ, Ort)</option>
-                  <option value="unvollstaendig">Unvollständig</option>
-                </select>
+                <ProfileSelect value={addressFilter} onChange={value => setAddressFilter(value as AddressType)} label="Adresse" options={[["alle", "Alle"], ["vollstaendig", "Vollständig (Straße, Nr., PLZ, Ort)"], ["unvollstaendig", "Unvollständig"]]} />
               </label>
             </div>
             <div className="wm-customer-filter-footer">
