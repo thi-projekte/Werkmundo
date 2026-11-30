@@ -139,7 +139,7 @@ public class UserService {
         }
 
         return UserEntity.list(
-                "from UserEntity u join u.roles r where r = ?1 and u.ownerId = ?2",
+                "select u from UserEntity u join u.roles r where r = ?1 and u.ownerId = ?2",
                 UserRole.CUSTOMER,
                 owner.id
         );
