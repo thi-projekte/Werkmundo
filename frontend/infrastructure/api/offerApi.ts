@@ -16,6 +16,7 @@ export type OfferPosition = {
 export type OfferRecord = {
   id: number;
   businessKey: string;
+  offerNumber?: string | null;
   customerId?: string;
   title?: string;
   status: string;
@@ -27,7 +28,7 @@ export type OfferRecord = {
 };
 
 export type CreateOfferInput = {
-  customerId: string | null;
+  customerId: string;
   speechSnippet: string;
   title?: string;
 };
