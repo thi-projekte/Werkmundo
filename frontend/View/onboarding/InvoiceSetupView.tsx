@@ -2,8 +2,10 @@ import { Banknote, ReceiptText } from "lucide-react";
 import type { FormEvent } from "react";
 import { SetupLayout } from "../shared/WerkmundoShell";
 import { useInvoiceSetupViewModel } from "../../ViewModel/onboarding/useInvoiceSetupViewModel";
+import { useNavigate } from "react-router-dom";
 
 export function InvoiceSetupView() {
+  const navigate = useNavigate();
   const { error, finishSetup, form, skipSetup, updateField } = useInvoiceSetupViewModel();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -33,7 +35,6 @@ export function InvoiceSetupView() {
             <label>Rechnungs-E-Mail (optional)<input type="email" value={form.invoiceEmail} onChange={(event) => updateField("invoiceEmail", event.target.value)} placeholder="buchhaltung@deinefirma.de" /></label>
           </div>
           <p className="wm-form-note">Unser Tool wird dir fortlaufende, eindeutige Rechnungsnummern später automatisch vergeben. Du legst hier nur das Präfix fest.</p>
-          <p className="wm-form-tip">› Registerangaben ergänzen. Nur falls zutreffend.</p>
         </section>
 
         <section className="wm-form-section">
@@ -49,11 +50,29 @@ export function InvoiceSetupView() {
         </section>
 
         {error && <p className="wm-error" role="alert">{error}</p>}
-        <div className="wm-setup-actions wm-invoice-actions">
-          <div className="wm-button-row">
-            <button className="wm-button wm-button-secondary" type="button" onClick={skipSetup}>Überspringen</button>
-            <button className="wm-button wm-button-primary" type="submit">Einrichtung abschließen</button>
-          </div>
+        <div className="wm-setup-actions">
+          <button
+            className="wm-button wm-button-secondary"
+            type="button"
+            onClick={() => navigate("/einrichtung/mitarbeiter")}
+          >
+            Zurück
+          </button>
+
+          <button
+            className="wm-button wm-button-secondary"
+            type="button"
+            onClick={skipSetup}
+          >
+            Überspringen
+          </button>
+
+          <button
+            className="wm-button wm-button-primary"
+            type="submit"
+          >
+            Einrichtung abschließen
+          </button>
         </div>
       </form>
     </SetupLayout>

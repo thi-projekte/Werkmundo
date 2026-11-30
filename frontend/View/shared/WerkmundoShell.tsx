@@ -156,16 +156,45 @@ export function SetupLayout({
           </p>
           <ol className="wm-step-list">
             <li className={activeStep === 1 ? "is-active" : activeStep > 1 ? "is-complete" : ""}>
-              <span className="wm-step-number">01</span>
-              <span><strong>Für den Start</strong><small>Unternehmensdaten</small></span>
+              <Link
+                to="/einrichtung/unternehmen"
+                className="wm-step-link"
+                aria-current={activeStep === 1 ? "step" : undefined}
+              >
+                <span className="wm-step-number">01</span>
+                <span>
+                  <strong>Für den Start</strong>
+                  <small>Unternehmensdaten</small>
+                </span>
+              </Link>
             </li>
+
             <li className={activeStep === 2 ? "is-active" : activeStep > 2 ? "is-complete" : ""}>
-              <span className="wm-step-number">02</span>
-              <span><strong>Für dein Team</strong><small>Mitarbeiterdaten</small></span>
+              <Link
+                to="/einrichtung/mitarbeiter"
+                className="wm-step-link"
+                aria-current={activeStep === 2 ? "step" : undefined}
+              >
+                <span className="wm-step-number">02</span>
+                <span>
+                  <strong>Für dein Team</strong>
+                  <small>Mitarbeiterdaten</small>
+                </span>
+              </Link>
             </li>
+
             <li className={activeStep === 3 ? "is-active" : ""}>
-              <span className="wm-step-number">03</span>
-              <span><strong>Für die Rechnungen</strong><small>Steuern und Zahlungseingänge</small></span>
+              <Link
+                to="/einrichtung/rechnungen"
+                className="wm-step-link"
+                aria-current={activeStep === 3 ? "step" : undefined}
+              >
+                <span className="wm-step-number">03</span>
+                <span>
+                  <strong>Für die Rechnungen</strong>
+                  <small>Steuern und Zahlungseingänge</small>
+                </span>
+              </Link>
             </li>
           </ol>
         </aside>
