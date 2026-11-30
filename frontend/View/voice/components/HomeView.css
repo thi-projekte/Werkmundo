@@ -113,11 +113,6 @@
   margin: 0 0 12px;
 }
 
-.wm-recording-dashboard .wm-customer-select-row {
-  width: min(100%, 720px);
-  align-self: center;
-}
-
 .wm-recording-dashboard .wm-mic-stage {
   flex: 1;
   display: flex;
@@ -180,35 +175,13 @@
 .wm-recording-dashboard .wm-recording-review {
   flex: 1;
   display: grid;
-  grid-template-rows: 40px minmax(112px, 1fr) auto auto;
+  grid-template-rows: auto minmax(112px, 1fr) auto auto;
   justify-items: center;
   align-items: center;
   gap: 16px;
   width: min(100%, 780px);
   align-self: center;
   padding: 16px 0 0;
-}
-
-.wm-recording-dashboard .wm-draft-title {
-  width: min(100%, 420px);
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid #d5d4d8;
-  border-radius: 6px;
-  outline: none;
-  color: #77777a;
-  background: #fff;
-  font: inherit;
-  font-size: 12px;
-}
-
-.wm-recording-dashboard .wm-draft-title:focus {
-  border-color: #8bd344;
-  box-shadow: 0 0 0 2px rgba(139, 211, 68, .2);
-}
-
-.wm-recording-dashboard .wm-draft-title[aria-invalid="true"] {
-  border-color: #a53d3d;
 }
 
 .wm-recording-dashboard .wm-review-mic {
@@ -275,26 +248,303 @@
 
 .wm-recording-dashboard .wm-dashboard-text {
   flex: 1;
-  grid-template-rows: minmax(180px, 1fr) auto auto;
+  grid-template-rows: none;
+  gap: 16px;
+  align-content: start;
   width: min(100%, 720px);
   align-self: center;
   padding-top: 12px;
 }
 
-.wm-recording-dashboard .wm-dashboard-text .wm-draft-title {
-  justify-self: center;
-  width: min(100%, 420px);
+/* ---------- Formularfelder (Titel, Auftrag, Kunde) ---------- */
+
+.wm-recording-dashboard .wm-field {
+  display: grid;
+  gap: 6px;
+  width: 100%;
 }
 
-.wm-recording-dashboard .wm-dashboard-text textarea {
-  min-height: 180px;
-  resize: vertical;
+.wm-recording-dashboard .wm-field > label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  color: #291741;
   font-size: 13px;
+  font-weight: 600;
 }
 
-.wm-recording-dashboard .wm-dashboard-text button {
+.wm-recording-dashboard .wm-required {
+  color: #c0392b;
+  font-weight: 700;
+}
+
+.wm-recording-dashboard .wm-field-error {
+  margin: 0;
+  color: #a53d3d;
+  font-size: 12px;
+}
+
+.wm-recording-dashboard .wm-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid #dcdbe0;
+  border-radius: 10px;
+  outline: none;
+  color: #291741;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(41, 23, 65, .04);
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.wm-recording-dashboard .wm-textarea {
+  height: auto;
+  min-height: 180px;
+  padding: 14px 16px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.wm-recording-dashboard .wm-input::placeholder {
+  color: #a3a2a8;
+}
+
+.wm-recording-dashboard .wm-input:hover {
+  border-color: #bdbbc3;
+}
+
+.wm-recording-dashboard .wm-input:focus {
+  border-color: #8bd344;
+  box-shadow: 0 0 0 3px rgba(139, 211, 68, .22);
+}
+
+.wm-recording-dashboard .wm-input[aria-invalid="true"] {
+  border-color: #c0392b;
+  box-shadow: 0 0 0 3px rgba(192, 57, 43, .1);
+}
+
+/* ---------- Kundenauswahl ---------- */
+
+.wm-recording-dashboard .wm-customer-field {
+  width: min(100%, 720px);
+  align-self: center;
+  margin-bottom: 20px;
+}
+
+.wm-recording-dashboard .wm-customer-select-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.wm-cp {
+  position: relative;
+  min-width: 0;
+}
+
+.wm-cp-trigger {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 56px;
+  padding: 0 14px 0 10px;
+  border: 1px solid #dcdbe0;
+  border-radius: 12px;
+  color: #291741;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(41, 23, 65, .04);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.wm-cp-trigger:hover {
+  border-color: #bdbbc3;
+}
+
+.wm-cp-trigger:focus-visible,
+.wm-cp.is-open .wm-cp-trigger {
+  outline: none;
+  border-color: #8bd344;
+  box-shadow: 0 0 0 3px rgba(139, 211, 68, .22);
+}
+
+.wm-cp-trigger[aria-invalid="true"] {
+  border-color: #c0392b;
+  box-shadow: 0 0 0 3px rgba(192, 57, 43, .1);
+}
+
+.wm-cp-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: #291741;
+  background: #e4f2d8;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.wm-cp-avatar.is-draft {
+  color: #291741;
+  background: #ece9f3;
+}
+
+.wm-cp-avatar.is-empty {
+  color: #a3a2a8;
+  background: #f3f2f5;
+}
+
+.wm-cp-text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+
+.wm-cp-name,
+.wm-cp-sub,
+.wm-cp-placeholder {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.wm-cp-name {
+  color: #291741;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wm-cp-sub {
+  color: #8a8990;
+  font-size: 12px;
+}
+
+.wm-cp-placeholder {
+  flex: 1;
+  color: #a3a2a8;
+  font-size: 14px;
+}
+
+.wm-cp-chevron {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: #8a8990;
+  transition: transform 160ms ease;
+}
+
+.wm-cp.is-open .wm-cp-chevron {
+  transform: rotate(180deg);
+}
+
+.wm-cp-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 300px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid #e4e3e8;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(41, 23, 65, .14);
+}
+
+.wm-cp-group {
+  margin: 6px 0 2px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid #efeef2;
+  color: #8a8990;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
+.wm-cp-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.wm-cp-option.is-active {
+  background: #f5f4f8;
+}
+
+.wm-cp-option.is-selected {
+  background: #f1f8ea;
+}
+
+.wm-cp-check {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: #5c9a22;
+}
+
+.wm-cp-empty {
+  padding: 10px;
+  color: #8a8990;
+  font-size: 12px;
+}
+
+.wm-recording-dashboard .wm-add-customer {
+  height: 56px;
+  min-height: 56px;
+  gap: 8px;
+  padding: 0 18px;
+  border: 1px solid #291741;
+  border-radius: 12px;
+  color: #291741;
+  background: #fff;
+  font-size: 13px;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.wm-recording-dashboard .wm-add-customer:hover {
   color: #fff;
   background: #291741;
+}
+
+.wm-recording-dashboard .wm-add-customer:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(139, 211, 68, .35);
+}
+
+/* ---------- Text-Modus ---------- */
+
+.wm-recording-dashboard .wm-recording-review .wm-field {
+  width: min(100%, 560px);
+}
+
+.wm-recording-dashboard .wm-dashboard-text .wm-submit {
+  min-height: 48px;
+  border-radius: 10px;
+  color: #fff;
+  background: #291741;
+  font-size: 14px;
+}
+
+@media (max-width: 700px) {
+  .wm-recording-dashboard .wm-customer-select-controls {
+    grid-template-columns: 1fr;
+  }
 }
 
 @keyframes wm-mic-pulse {
@@ -309,7 +559,7 @@
   }
 
   .wm-recording-dashboard .wm-recording-review {
-    grid-template-rows: 40px minmax(100px, 1fr) auto auto;
+    grid-template-rows: auto minmax(100px, 1fr) auto auto;
     gap: 12px;
   }
 
