@@ -22,7 +22,7 @@ jobs:
         include:
           - name: user-service
             directory: backend/services/user-service
-            java: '17'
+            java: '25'
             required-suite: UserResourceTest
           - name: ai-service
             directory: backend/services/ai-service
