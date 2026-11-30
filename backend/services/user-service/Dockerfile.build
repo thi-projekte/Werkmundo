@@ -1,5 +1,5 @@
 # Stage 1: Build with Maven
-FROM maven:3.9-eclipse-temurin-17 AS build
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /usr/src/app
 
 # Wir erstellen eine minimale settings.xml
@@ -16,7 +16,7 @@ COPY src ./src
 RUN mvn package -DskipTests -B -s /usr/src/app/clean-settings.xml ${MAVEN_OPTS}
 
 # Stage 2: Runtime
-FROM registry.access.redhat.com/ubi9/openjdk-17-runtime:latest
+FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
 ENV LANGUAGE='en_US:en'
 
 COPY --from=build /usr/src/app/target/quarkus-app/lib/ /deployments/lib/
