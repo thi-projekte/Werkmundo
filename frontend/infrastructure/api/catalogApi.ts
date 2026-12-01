@@ -25,3 +25,32 @@ export function uploadCatalog(file: File, priceBasis: CatalogPriceBasis, taxRate
   if (priceBasis === 'GROSS') body.append("taxRate", taxRate.trim());
   return request<number>("/import/csv", { method: "POST", body });
 }
+export interface CatalogSearchItem {
+  id: string;
+  articleNumber: string;
+  name: string;
+  manufacturer: string;
+  description: string;
+  category: string;
+  unit: string;
+}
+
+export interface CatalogItemDetails extends CatalogSearchItem {
+  price: number;
+  currency: string;
+  priceBasis: CatalogPriceBasis | null;
+  taxRate: number | null;
+}
+
+export async function searchCatalogItems(query: string): Promise<CatalogSearchItem[]> {
+  const term = query.trim();
+  if (!term) return [];
+
+  const params = new URLSearchParams({ q: term, limit: "15" });
+  const result = await request<{ candidates: CatalogSearchItem[] }>(`/search?${params}`);
+  return result.candidates;
+}
+
+export function getCatalogItem(id: string): Promise<CatalogItemDetails> {
+  return request<CatalogItemDetails>(`/${encodeURIComponent(id)}`);
+}

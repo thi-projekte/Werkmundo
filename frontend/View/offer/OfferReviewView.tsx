@@ -35,6 +35,12 @@ import {
   COMPANY_SETUP_STORAGE_KEY,
   type CompanySetupForm,
 } from "../../Model/onboarding/setupForms";
+import {
+  getCatalogItem,
+  searchCatalogItems,
+  type CatalogSearchItem,
+} from "../../infrastructure/api/catalogApi";
+
 
 type EditablePosition = {
   key: string;
@@ -199,6 +205,12 @@ export function OfferReviewView() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogResults, setCatalogResults] = useState<CatalogSearchItem[]>([]);
+  const [selectedCatalogId, setSelectedCatalogId] = useState("");
+  const [catalogSearching, setCatalogSearching] = useState(false);
+  const [catalogAdding, setCatalogAdding] = useState(false);
+  const [catalogSearchMessage, setCatalogSearchMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -346,6 +358,73 @@ export function OfferReviewView() {
       ),
     );
     setNotice("");
+  };
+
+
+  const searchCatalog = async () => {
+  const query = catalogQuery.trim();
+    if (!editable || catalogSearching || !query) return;
+
+    setCatalogSearching(true);
+    setCatalogResults([]);
+    setSelectedCatalogId("");
+    setCatalogSearchMessage("");
+
+    try {
+      const results = await searchCatalogItems(query);
+      setCatalogResults(results);
+      if (results.length === 0) {
+        setCatalogSearchMessage("Keine passenden Artikel gefunden.");
+      }
+    } catch {
+      setCatalogSearchMessage("Die Katalogsuche ist fehlgeschlagen.");
+    } finally {
+      setCatalogSearching(false);
+    }
+  };
+
+
+  const addCatalogPosition = async () => {
+    if (!editable || catalogSearching || catalogAdding || !selectedCatalogId) return;
+
+    setCatalogAdding(true);
+    setCatalogSearchMessage("");
+
+    try {
+      const item = await getCatalogItem(selectedCatalogId);
+      let netPrice = "";
+
+      if (item.currency === "EUR" && Number.isFinite(item.price)) {
+        if (item.priceBasis === "NET") {
+          netPrice = String(item.price);
+        } else if (item.priceBasis === "GROSS") {
+          const taxRate = item.taxRate ?? 19;
+          netPrice = (item.price / (1 + taxRate / 100)).toFixed(2);
+        }
+      }
+
+      const position: EditablePosition = {
+        key: `new-${crypto.randomUUID()}`,
+        bezeichnung: item.name,
+        menge: "1",
+        einheit: item.unit,
+        einzelPreis: netPrice,
+      };
+
+      setPositions((current) => [...current, position]);
+      setSelectedCatalogId("");
+      setNotice("");
+
+      if (netPrice === "") {
+        setCatalogSearchMessage(
+          "Artikel übernommen. Bitte trage den Nettoeinzelpreis in Euro ein.",
+        );
+      }
+    } catch {
+      setCatalogSearchMessage("Der ausgewählte Artikel konnte nicht geladen werden.");
+    } finally {
+      setCatalogAdding(false);
+    }
   };
 
   const addPosition = () => {
@@ -558,8 +637,72 @@ export function OfferReviewView() {
                 </table>
               </div>
               <button className="wm-add-position-link" type="button" onClick={addPosition} disabled={!editable}>
-                <Plus size={14} aria-hidden="true" />Position hinzufügen
+                <Plus size={14} aria-hidden="true" />Position manuell hinzufügen
               </button>
+
+              {editable && (
+                <form
+                  style={{ display: "grid", gap: "0.5rem", marginTop: "1rem" }}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!catalogAdding) void searchCatalog();
+                  }}
+                >
+                  <label htmlFor="offer-catalog-search">Artikel im Katalog suchen</label>
+                  <input
+                    id="offer-catalog-search"
+                    type="search"
+                    placeholder="Name oder Artikelnummer"
+                    value={catalogQuery}
+                    disabled={catalogSearching || catalogAdding}
+                    onChange={(event) => {
+                      setCatalogQuery(event.target.value);
+                      setCatalogResults([]);
+                      setSelectedCatalogId("");
+                      setCatalogSearchMessage("");
+                    }}
+                  />
+                  <button
+                    className="wm-add-position-link"
+                    type="submit"
+                    disabled={catalogSearching || catalogAdding || !catalogQuery.trim()}
+                  >
+                    {catalogSearching ? "Suche läuft …" : "Suchen"}
+                  </button>
+
+                  {catalogSearchMessage && <p role="status">{catalogSearchMessage}</p>}
+
+                  {catalogResults.length > 0 && (
+                    <>
+                      <label htmlFor="offer-catalog-result">Artikel auswählen</label>
+                      <select
+                        id="offer-catalog-result"
+                        value={selectedCatalogId}
+                        disabled={catalogAdding}
+                        onChange={(event) => setSelectedCatalogId(event.target.value)}
+                        style={{ width: "100%", minWidth: 0 }}
+                      >
+                        <option value="">Bitte auswählen</option>
+                        {catalogResults.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.articleNumber} · {item.name} · {item.unit}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        className="wm-add-position-link"
+                        type="button"
+                        disabled={!selectedCatalogId || catalogAdding}
+                        onClick={() => void addCatalogPosition()}
+                      >
+                        {catalogAdding ? "Artikel wird geladen …" : "Artikel übernehmen"}
+                      </button>
+                    </>
+                  )}
+                </form>
+              )}
+
+
             </div>
 
             <aside className="wm-offer-preview-panel">
