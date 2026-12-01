@@ -13,11 +13,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+export type CatalogPriceBasis = 'NET' | 'GROSS';
+
 export function getCatalogStatus() {
-  return request<{ articleCount: number }>("/status");
+  return request<{ articleCount: number; standardCatalog: boolean }>("/status");
 }
-export function uploadCatalog(file: File) {
+export function uploadCatalog(file: File, priceBasis: CatalogPriceBasis, taxRate: string) {
   const body = new FormData();
   body.append("file", file);
+  body.append("priceBasis", priceBasis);
+  if (priceBasis === 'GROSS') body.append("taxRate", taxRate.trim());
   return request<number>("/import/csv", { method: "POST", body });
 }

@@ -13,7 +13,19 @@ export KEYCLOAK_AUTH_SERVER_URL=http://localhost:8090/realms/handwerker-realm
 Der Dienst startet lokal auf Port 8083. Anfragen benötigen ein Bearer-Token. Der
 Katalog wird nach dem `sub` des Nutzers getrennt.
 
-## Katalog importieren
+## Standardkatalog und eigene Importe
+
+Das integrierte lokale Setup bindet die Hager-CSV schreibgeschützt ein.
+Beim ersten Start importiert der Service die Datei zentral. Konten ohne
+eigenen Katalog nutzen diesen Bestand. Ein erfolgreicher eigener Import
+hat Vorrang.
+
+Eigene Uploads übergeben `priceBasis` als `NET` oder `GROSS`. Bei `GROSS`
+ist zusätzlich `taxRate` als Prozentsatz für die gesamte Datei erforderlich.
+Der Service speichert den Originalpreis und die Preisbasis. Bei Altimporten
+fehlt die Preisbasis. Beim Hager-Standard ist Brutto hinterlegt, der Steuersatz
+ist noch nicht bestätigt. Die Übernahme als Nettoeinzelpreis ins Angebot
+wird in #144 umgesetzt.
 
 Die Testdatei [Hager_Artikelstamm_2026-11.csv](../../../documents/Hager_Artikelstamm_2026-11.csv)
 basiert auf dem [Hager-Artikelstamm vom November 2026](https://hager.com/de/support/downloads/artikelstamm-und-preise).
@@ -21,7 +33,8 @@ Die Preise sind Bruttopreise pro Mengeneinheit in EUR.
 
 ```sh
 curl --fail-with-body -H "Authorization: Bearer $TOKEN" \
-  -F 'file=@../../../documents/Hager_Artikelstamm_2026-11.csv;type=text/csv' \
+  -F 'priceBasis=NET' \
+  -F 'file=@../../../frontend/public/catalog-example.csv;type=text/csv' \
   http://localhost:8083/catalog/material/import/csv
 ```
 
@@ -86,12 +99,12 @@ Leser sehen bis zum Commit den letzten vollständigen Katalog. Datenbankfehler
 rollen auch vorherige Änderungen und Löschungen zurück. Bei Verbindungsabbruch
 nach dem Commit kann die Antwort verloren gehen; erneuter Upload ist möglich.
 
-- `GET /catalog/material/status`: `{ "articleCount": 2 }` für den angemeldeten Nutzer.
+- `GET /catalog/material/status`: `{ "articleCount": 2, "standardCatalog": false }` für den angemeldeten Nutzer.
 - `GET /catalog/material/search?q=Steckdose&limit=15`: `{ "candidates": [...] }`
   mit ID, Artikelnummer, Bezeichnung, Hersteller, Beschreibung, Kategorie und
   Einheit, ohne Preise. Teilstringsuche ohne Beachtung der Groß-/Kleinschreibung;
   `limit` muss zwischen 1 und 100 liegen.
-- `GET /catalog/material/{id}`: eigener Artikel inklusive Einzelpreis und Währung,
+- `GET /catalog/material/{id}`: Artikel des aktiven Katalogs inklusive Einzelpreis und Währung,
   sonst HTTP 404. Der vorhandene Offer-Service-Client nutzt diesen Abruf.
 
 Normale Benutzer werden immer über ihren Token-Subject zugeordnet; ein

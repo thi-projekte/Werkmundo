@@ -36,14 +36,46 @@ class CatalogReplacementTest {
     @BeforeEach
     void clear() throws SQLException {
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
-            statement.executeUpdate("DELETE FROM material WHERE owner_id IN ('replacement', 'other', 'parallel', 'rollback')");
+            statement.executeUpdate("DELETE FROM material WHERE owner_id IN ('replacement', 'other', 'parallel', 'rollback', '!hager-standard')");
         }
     }
 
     @Test
     @TestSecurity(user = "replacement")
+    void startsWithSharedCatalogAndSwitchesOnlyAfterSuccessfulImport() {
+        repository.replace(CatalogReader.STANDARD_OWNER, List.of(material("HAGER", "119")), "GROSS", null);
+        UUID standard = reader.search("replacement", "HAGER", 1).getFirst().id();
+
+        given().get(API + "/status").then().statusCode(200)
+                .body("articleCount", equalTo(1)).body("standardCatalog", is(true));
+        given().get(API + "/" + standard).then().statusCode(200)
+                .body("priceBasis", equalTo("GROSS"));
+
+        given().multiPart("priceBasis", "GROSS")
+                .multiPart("file", "catalog.csv", "articleNumber;name;unit;price\nEIGEN;Eigen;Stk;119\n".getBytes(StandardCharsets.UTF_8), "text/csv")
+                .post(API + "/import/csv").then().statusCode(400);
+        assertTrue(reader.status("replacement").standardCatalog());
+
+        given().multiPart("priceBasis", "GROSS").multiPart("taxRate", "19")
+                .multiPart("file", "catalog.csv", "articleNumber;name;unit;price\nEIGEN;Eigen;Stk;119\n".getBytes(StandardCharsets.UTF_8), "text/csv")
+                .post(API + "/import/csv").then().statusCode(200);
+        assertFalse(reader.status("replacement").standardCatalog());
+        assertTrue(reader.status("other").standardCatalog());
+        given().get(API + "/" + standard).then().statusCode(404);
+        var item = reader.search("replacement", "EIGEN", 1).getFirst();
+        assertEquals("GROSS", item.priceBasis());
+        assertEquals(0, new BigDecimal("19").compareTo(item.taxRate()));
+        assertEquals(0, new BigDecimal("119").compareTo(item.price()));
+    }
+
+    private void replace(String owner, List<Material> materials) {
+        repository.replace(owner, materials, null, null);
+    }
+
+    @Test
+    @TestSecurity(user = "replacement")
     void replacesOwnCatalogAndReturnsSearchWithoutPrices() {
-        repository.replace("other", List.of(material("FREMD", "99")));
+        replace("other", List.of(material("FREMD", "99")));
         upload("ALT;Alter Artikel;Stück;1\nBLEIBT;Bisher;Meter;2\n");
         UUID retained = reader.search("replacement", "BLEIBT", 1).getFirst().id();
         UUID removed = reader.search("replacement", "ALT", 1).getFirst().id();
@@ -56,7 +88,7 @@ class CatalogReplacementTest {
         given().get(API + "/" + retained).then().statusCode(200)
                 .body("price", equalTo(1.723f)).body("name", equalTo("Aktualisiert"));
         given().get(API + "/" + removed).then().statusCode(404);
-        assertEquals(1, reader.count("other"));
+        assertEquals(1, reader.status("other").articleCount());
         assertEquals(0, reader.search("replacement", "FREMD", 15).size());
         UUID foreign = reader.search("other", "FREMD", 1).getFirst().id();
         given().header("X-Handwerker-Id", "other").get(API + "/" + foreign).then().statusCode(404);
@@ -66,7 +98,7 @@ class CatalogReplacementTest {
     @Test
     @TestSecurity(user = "technical", roles = "process-engine")
     void onlyTechnicalRoleCanSelectOwnerAndMustProvideIt() {
-        repository.replace("other", List.of(material("FREMD", "99")));
+        replace("other", List.of(material("FREMD", "99")));
         given().header("X-Handwerker-Id", "other").queryParam("q", "FREMD")
                 .get(API + "/search").then().statusCode(200).body("candidates.size()", equalTo(1));
         given().queryParam("q", "FREMD").get(API + "/search").then().statusCode(400);
@@ -82,13 +114,13 @@ class CatalogReplacementTest {
 
     @Test
     void databaseFailureRollsBackEarlierUpdates() throws SQLException {
-        repository.replace("rollback", List.of(material("ALT", "1"), material("BLEIBT", "2")));
+        replace("rollback", List.of(material("ALT", "1"), material("BLEIBT", "2")));
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
             statement.execute("ALTER TABLE material ADD CONSTRAINT test_reject_article CHECK (article_number <> 'FAIL')");
             try {
-                assertThrows(RuntimeException.class, () -> repository.replace("rollback", List.of(
+                assertThrows(RuntimeException.class, () -> replace("rollback", List.of(
                         material("BLEIBT", "999"), material("FAIL", "3"))));
-                assertEquals(2, reader.count("rollback"));
+                assertEquals(2, reader.status("rollback").articleCount());
                 assertEquals(0, new BigDecimal("2").compareTo(reader.search("rollback", "BLEIBT", 1).getFirst().price()));
             } finally {
                 statement.execute("ALTER TABLE material DROP CONSTRAINT test_reject_article");
@@ -98,15 +130,15 @@ class CatalogReplacementTest {
 
     @Test
     void concurrentImportsRemainInvisibleUntilCommitAndNeverMix() throws Exception {
-        repository.replace("parallel", List.of(material("ALT", "1")));
+        replace("parallel", List.of(material("ALT", "1")));
         CompletableFuture<Void> first;
         CompletableFuture<Void> second;
         try (var connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try (var statement = connection.createStatement()) {
                 statement.execute("SELECT pg_advisory_xact_lock(hashtextextended('parallel', 0))");
-                first = CompletableFuture.runAsync(() -> repository.replace("parallel", List.of(material("A1", "1"), material("A2", "2"))));
-                second = CompletableFuture.runAsync(() -> repository.replace("parallel", List.of(material("B1", "3"), material("B2", "4"))));
+                first = CompletableFuture.runAsync(() -> replace("parallel", List.of(material("A1", "1"), material("A2", "2"))));
+                second = CompletableFuture.runAsync(() -> replace("parallel", List.of(material("B1", "3"), material("B2", "4"))));
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                 boolean waiting = false;
                 while (System.nanoTime() < deadline) {
@@ -130,11 +162,11 @@ class CatalogReplacementTest {
 
     @Test
     void uncommittedReplacementStaysInvisibleAndAbortRestoresOldCatalog() throws Exception {
-        repository.replace("rollback", List.of(material("ALT", "1")));
+        replace("rollback", List.of(material("ALT", "1")));
         var staged = new CountDownLatch(1);
         var abort = new CountDownLatch(1);
         var importing = CompletableFuture.runAsync(() -> QuarkusTransaction.requiringNew().run(() -> {
-            repository.replace("rollback", List.of(material("NEU", "2")));
+            replace("rollback", List.of(material("NEU", "2")));
             staged.countDown();
             try {
                 if (!abort.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Test timeout");
@@ -159,7 +191,7 @@ class CatalogReplacementTest {
     }
 
     private void upload(String rows) {
-        given().multiPart("file", "catalog.csv", ("articleNumber;name;unit;price\n" + rows).getBytes(StandardCharsets.UTF_8), "text/csv")
+        given().multiPart("priceBasis", "NET").multiPart("file", "catalog.csv", ("articleNumber;name;unit;price\n" + rows).getBytes(StandardCharsets.UTF_8), "text/csv")
                 .post(API + "/import/csv").then().statusCode(200);
     }
 }
