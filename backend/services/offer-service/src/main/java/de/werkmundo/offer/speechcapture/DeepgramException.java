@@ -1,6 +1,6 @@
 package de.werkmundo.offer.speechcapture;
 
-public class DeepgramException extends Exception {
+public class DeepgramException extends TranscriptionException {
 
     public DeepgramException(String message) {
         super(message);

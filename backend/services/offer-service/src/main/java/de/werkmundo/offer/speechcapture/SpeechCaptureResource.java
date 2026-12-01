@@ -18,7 +18,7 @@ import java.nio.file.Files;
 public class SpeechCaptureResource {
 
     @Inject
-    DeepgramClient deepgramClient;
+    SpeechTranscriber transcriber;
 
     public record TranscriptionResponse(String transkript) {}
 
@@ -43,7 +43,7 @@ public class SpeechCaptureResource {
         byte[] audioData = null;
         try {
             audioData = Files.readAllBytes(audio.uploadedFile());
-            String transcript = deepgramClient.transcribe(audioData, contentType);
+            String transcript = transcriber.transcribe(audioData, contentType);
 
             if (transcript == null || transcript.trim().isEmpty()) {
                 return Response.status(422) // Unprocessable Entity
@@ -53,9 +53,9 @@ public class SpeechCaptureResource {
 
             return Response.ok(new TranscriptionResponse(transcript)).build();
 
-        } catch (DeepgramException e) {
+        } catch (TranscriptionException e) {
             return Response.status(502) // Bad Gateway
-                    .entity("Deepgram error: " + e.getMessage())
+                    .entity("Speech-to-Text error: " + e.getMessage())
                     .build();
         } catch (IOException e) {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)

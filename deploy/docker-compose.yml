@@ -19,8 +19,8 @@
 #                             der User-Service vergibt damit die Rolle OWNER)
 #   KEYCLOAK_ADMIN_PASSWORD   Pflicht
 #   KEYCLOAK_DB_PASSWORD      Pflicht
-#   MEGALLM_API_KEY           Pflicht für echte KI-Ergebnisse (ohne Key liefert der ai-service nur ein Beispiel)
-#   DEEPGRAM_API_KEY          optional, Spracheingabe (Transkription); ohne Key nur Texteingabe
+#   MEGALLM_API_KEY           Pflicht für echte KI-Ergebnisse und die Spracheingabe (ohne Key liefert der ai-service nur ein Beispiel)
+#   DEEPGRAM_API_KEY          optional, nur bei SPEECH_PROVIDER=deepgram (Standard: Transkription über MegaLLM)
 #   IMAGE_TAG                 optional, Standard main, z. B. sha-abc1234
 #   AI_DIRECT_ENABLED         optional, Standard true: "Angebot erstellen" ruft den ai-service direkt auf
 #                             (ohne Process Engine). false = alter Weg über die Process Engine (PE_URL)
@@ -223,7 +223,10 @@ services:
       # KI ohne Process Engine: POST /offers ruft den ai-service direkt auf
       AI_DIRECT_ENABLED: ${AI_DIRECT_ENABLED:-true}
       AI_SERVICE_URL: http://werkmundo-ai:8086
-      # Spracheingabe (Transkription); ohne Key geht nur die Texteingabe
+      # Spracheingabe (Transkription) über MegaLLM, gleicher Key wie der ai-service.
+      # Alternativ SPEECH_PROVIDER=deepgram + DEEPGRAM_API_KEY.
+      MEGALLM_API_KEY: ${MEGALLM_API_KEY:-}
+      SPEECH_PROVIDER: ${SPEECH_PROVIDER:-megallm}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-changeme}
     depends_on:
       werkmundo-offer-db:

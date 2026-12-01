@@ -95,6 +95,8 @@ services:
       QUARKUS_HTTP_CORS_HEADERS: Authorization,Content-Type,Accept,X-Offer-Access-Token
       AI_DIRECT_ENABLED: 'true'
       AI_SERVICE_URL: http://ai-service:8086
+      # Spracheingabe (Transkription) über MegaLLM, gleicher Key wie der ai-service
+      MEGALLM_API_KEY: ${MEGALLM_API_KEY:-}
     ports: !override ['127.0.0.1:8082:8080']
     depends_on: !override
       offer-db:
