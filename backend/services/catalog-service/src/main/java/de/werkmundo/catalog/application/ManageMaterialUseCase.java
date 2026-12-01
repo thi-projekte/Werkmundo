@@ -32,7 +32,7 @@ public class ManageMaterialUseCase {
         this.repository = repository;
     }
 
-    public int importCsv(String ownerId, Path file) {
+    public int importCsv(String ownerId, Path file, String priceBasis, BigDecimal taxRate) {
         List<Material> materials = new ArrayList<>();
         Set<String> articleNumbers = new TreeSet<>();
         try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
@@ -73,7 +73,7 @@ public class ManageMaterialUseCase {
         if (materials.isEmpty()) {
             throw new InvalidCsvException("Die CSV enthält keine Artikel");
         }
-        repository.replace(ownerId, materials);
+        repository.replace(ownerId, materials, priceBasis, taxRate);
         return materials.size();
     }
 

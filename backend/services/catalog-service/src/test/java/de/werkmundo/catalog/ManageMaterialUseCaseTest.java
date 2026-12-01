@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ManageMaterialUseCaseTest {
     @TempDir Path directory;
     private final List<Material> saved = new ArrayList<>();
-    private final ManageMaterialUseCase catalog = new ManageMaterialUseCase((owner, materials) -> {
+    private final ManageMaterialUseCase catalog = new ManageMaterialUseCase((owner, materials, basis, taxRate) -> {
         assertEquals("owner", owner);
         saved.addAll(materials);
     });
@@ -37,7 +37,7 @@ class ManageMaterialUseCaseTest {
 
     @Test
     void acceptsExampleCsv() {
-        assertEquals(2, catalog.importCsv("owner", Path.of("../../../frontend/public/catalog-example.csv")));
+        assertEquals(2, catalog.importCsv("owner", Path.of("../../../frontend/public/catalog-example.csv"), "NET", null));
     }
 
     @Test
@@ -91,14 +91,14 @@ class ManageMaterialUseCaseTest {
         rejects(HEADER + "A".repeat(256) + ";Artikel;Stück;1", "Zeile 2: articleNumber");
         Path file = directory.resolve("invalid-utf8.csv");
         Files.write(file, new byte[]{(byte) 0xc3, 0x28});
-        assertThrows(ManageMaterialUseCase.InvalidCsvException.class, () -> catalog.importCsv("owner", file));
+        assertThrows(ManageMaterialUseCase.InvalidCsvException.class, () -> catalog.importCsv("owner", file, "NET", null));
         assertTrue(saved.isEmpty());
     }
 
     private int upload(String csv) throws IOException {
         Path file = directory.resolve("catalog.csv");
         Files.writeString(file, csv);
-        return catalog.importCsv("owner", file);
+        return catalog.importCsv("owner", file, "NET", null);
     }
 
     private void rejects(String csv, String message) throws IOException {

@@ -21,6 +21,7 @@ import jakarta.ws.rs.core.Response;
 import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.multipart.FileUpload;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,21 +43,37 @@ public class CatalogResource {
     @POST
     @Path("/import/csv")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
-    public Response importCsv(@RestForm("file") FileUpload file) {
+    public Response importCsv(@RestForm("file") FileUpload file,
+                              @RestForm("priceBasis") String priceBasis,
+                              @RestForm("taxRate") String taxRate) {
         if (file == null) {
             return Response.status(400).entity(Map.of("message", "Upload-Feld file fehlt")).build();
         }
+        String ownerId = identity.getPrincipal().getName();
+        if (CatalogReader.STANDARD_OWNER.equals(ownerId)) {
+            return Response.status(403).build();
+        }
         try {
-            return Response.ok(catalog.importCsv(identity.getPrincipal().getName(), file.uploadedFile())).build();
-        } catch (ManageMaterialUseCase.InvalidCsvException e) {
+            return Response.ok(catalog.importCsv(ownerId, file.uploadedFile(), priceBasis,
+                    validatePriceBasis(priceBasis, taxRate))).build();
+        } catch (IllegalArgumentException | ManageMaterialUseCase.InvalidCsvException e) {
             return Response.status(400).entity(Map.of("message", e.getMessage())).build();
         }
     }
 
     @GET
     @Path("/status")
-    public Map<String, Long> status() {
-        return Map.of("articleCount", reader.count(identity.getPrincipal().getName()));
+    public CatalogReader.Status status() {
+        return reader.status(identity.getPrincipal().getName());
+    }
+
+    private BigDecimal validatePriceBasis(String basis, String taxRate) {
+        if ("NET".equals(basis) && (taxRate == null || taxRate.isBlank())) return null;
+        if ("GROSS".equals(basis) && taxRate != null && taxRate.matches("[0-9]{1,3}([.,][0-9]{1,4})?")) {
+            BigDecimal rate = new BigDecimal(taxRate.replace(',', '.'));
+            if (rate.compareTo(BigDecimal.valueOf(100)) <= 0) return rate;
+        }
+        throw new IllegalArgumentException("Bitte Netto oder Brutto wählen. Für Brutto ist ein gültiger Umsatzsteuersatz erforderlich.");
     }
 
     @GET
