@@ -34,11 +34,22 @@ public class MegaLlmTranscriptionClient {
 
     private static final Logger LOG = Logger.getLogger(MegaLlmTranscriptionClient.class);
 
+    /** Antwort des Modells, wenn keine verstaendliche Sprache in der Aufnahme ist. */
+    static final String NO_SPEECH_MARKER = "[KEINE_SPRACHE]";
+
+    static final String SYSTEM_PROMPT = "Du bist ein Spracherkennungssystem (Speech-to-Text). "
+            + "Du schreibst ausschließlich auf, was in der Audiodatei tatsächlich gesprochen wird.";
+
+    // Bewusst OHNE Hinweis auf Handwerk/Material: mit so einem Kontext erfindet Gemini bei Stille
+    // oder Rauschen komplette Auftraege (Fliesen, Parkett, ...), getestet am 2026-12-01.
     static final String PROMPT = """
-            Transkribiere diese Sprachaufnahme wortgetreu auf Deutsch.
-            Es handelt sich um die Auftragsbeschreibung eines Handwerkers (Material, Mengen, Tätigkeiten).
-            Gib ausschließlich den gesprochenen Text aus, ohne Einleitung, Kommentar oder Anführungszeichen.
-            Ist keine Sprache zu hören, gib nichts aus.""";
+            Schreibe wortgetreu auf, was in dieser Audioaufnahme auf Deutsch gesagt wird.
+            Regeln:
+            - Nur die tatsächlich gesprochenen Wörter. Nichts erfinden, nichts ergänzen, nichts zusammenfassen.
+            - Zahlen und Mengen als Ziffern (z. B. "3 Meter", "15 Schrauben").
+            - Keine Einleitung, kein Kommentar, keine Anführungszeichen.
+            - Wenn keine verständliche Sprache zu hören ist (Stille, Rauschen), antworte exakt mit: """
+            + NO_SPEECH_MARKER;
 
     @ConfigProperty(name = "megallm.api.key")
     Optional<String> apiKey;
@@ -129,13 +140,14 @@ public class MegaLlmTranscriptionClient {
         root.put("temperature", 0);
         root.put("reasoning_effort", "low");
         ArrayNode messages = root.putArray("messages");
+        messages.addObject().put("role", "system").put("content", SYSTEM_PROMPT);
         ObjectNode user = messages.addObject();
         user.put("role", "user");
         ArrayNode content = user.putArray("content");
-        content.addObject().put("type", "text").put("text", PROMPT);
         ObjectNode audioPart = content.addObject();
         audioPart.put("type", "image_url");
         audioPart.putObject("image_url").put("url", dataUri);
+        content.addObject().put("type", "text").put("text", PROMPT);
 
         try {
             return objectMapper.writeValueAsString(root);
@@ -156,10 +168,19 @@ public class MegaLlmTranscriptionClient {
         try {
             JsonNode root = objectMapper.readTree(json);
             JsonNode text = root.path("choices").path(0).path("message").path("content");
-            return text.isTextual() ? text.asText().trim() : "";
+            return cleanTranscript(text.isTextual() ? text.asText() : "");
         } catch (IOException e) {
             throw new TranscriptionException("Antwort von MegaLLM nicht lesbar: " + e.getMessage(), e);
         }
+    }
+
+    /** Leer, wenn das Modell "keine Sprache" meldet oder nur Zeichen ohne Buchstaben liefert (z. B. "0"). */
+    static String cleanTranscript(String raw) {
+        String t = raw == null ? "" : raw.trim();
+        if (t.contains(NO_SPEECH_MARKER) || !t.matches("(?s).*\\p{L}.*")) {
+            return "";
+        }
+        return t;
     }
 
     private static String abbreviate(String s) {

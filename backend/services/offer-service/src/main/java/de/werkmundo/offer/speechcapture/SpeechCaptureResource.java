@@ -47,7 +47,7 @@ public class SpeechCaptureResource {
 
             if (transcript == null || transcript.trim().isEmpty()) {
                 return Response.status(422) // Unprocessable Entity
-                        .entity("Transcription failed: Transcript is empty")
+                        .entity("Es wurde keine Sprache erkannt. Bitte näher am Mikrofon und deutlich sprechen.")
                         .build();
             }
 
