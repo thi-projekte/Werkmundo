@@ -395,7 +395,7 @@ export function ProfileView() {
               <div className="wm-section-heading"><h2 id="catalog-upload-heading">Produktkatalog (CSV)</h2></div>
               <p className="wm-profile-hint">{catalogUpload.articleCount === null ? "Katalogstatus noch nicht verfügbar."
                 : catalogUpload.articleCount === 0 ? "Noch kein Produktkatalog vorhanden."
-                : `Aktiver Katalog: ${catalogUpload.articleCount.toLocaleString("de-DE")} Artikel.`}</p>
+                : `${catalogUpload.standardCatalog ? "Hager-Standardkatalog" : "Eigener Katalog"}: ${catalogUpload.articleCount.toLocaleString("de-DE")} Artikel.`}</p>
               <p>UTF-8 mit Semikolon. Pflichtspalten: <code>articleNumber</code>, <code>name</code>, <code>unit</code> und <code>price</code>.
                 Alle vier Werte müssen ausgefüllt sein. Einzelpreise pro Einheit mit Punkt oder Komma, ohne Tausendertrennzeichen.</p>
               <details>
@@ -411,7 +411,28 @@ export function ProfileView() {
                 <input type="file" accept=".csv,text/csv" disabled={catalogUpload.busy} onChange={(event) => catalogUpload.chooseFile(event.target.files?.[0] ?? null)} />
                 <span>{catalogUpload.file?.name || "CSV-Datei auswählen (unter 10 MB)"}</span>
               </label>
-              <button className="wm-button wm-button-primary" type="button" disabled={!catalogUpload.file || catalogUpload.busy} onClick={() => void catalogUpload.upload()}>
+              <label>
+                Preisbasis der CSV
+                <select value={catalogUpload.priceBasis} disabled={catalogUpload.busy} onChange={(event) => {
+                  const value = event.target.value;
+                  catalogUpload.setPriceBasis(value === "NET" || value === "GROSS" ? value : "");
+                }}>
+                  <option value="">Bitte auswählen</option>
+                  <option value="NET">Netto</option>
+                  <option value="GROSS">Brutto</option>
+                </select>
+              </label>
+              {catalogUpload.priceBasis === "GROSS" && (
+                <label>
+                  Umsatzsteuersatz der CSV in %
+                  <input inputMode="decimal" value={catalogUpload.taxRate} disabled={catalogUpload.busy}
+                    onChange={(event) => catalogUpload.setTaxRate(event.target.value)} />
+                </label>
+              )}
+              <button className="wm-button wm-button-primary" type="button" disabled={
+                !catalogUpload.file || !catalogUpload.priceBasis || catalogUpload.busy ||
+                (catalogUpload.priceBasis === "GROSS" && !catalogUpload.taxRate.trim())
+              } onClick={() => void catalogUpload.upload()}>
                 {catalogUpload.busy ? "Katalog wird importiert …" : "Katalog hochladen"}
               </button>
               {catalogUpload.busy && <p role="status">Die Datei wird geprüft und importiert. Dein bisheriger Katalog bleibt bis zum Abschluss verfügbar.</p>}

@@ -39,7 +39,7 @@ class CatalogImportTest {
 
     @Test
     void anonymousUploadIsRejected() {
-        given().multiPart("file", CATALOG, "text/csv").post(API + "/import/csv")
+        given().multiPart("priceBasis", "NET").multiPart("file", CATALOG, "text/csv").post(API + "/import/csv")
                 .then().statusCode(401);
     }
 
@@ -49,14 +49,14 @@ class CatalogImportTest {
         upload();
         UUID id = readImportedProduct();
         String csv = "articleNumber;name;unit;price\nB400603;Geändert;Stück;999\nNEU;Ungültig;Stück;-1\n";
-        given().multiPart("file", "invalid.csv", csv.getBytes(StandardCharsets.UTF_8), "text/csv")
+        given().multiPart("priceBasis", "NET").multiPart("file", "invalid.csv", csv.getBytes(StandardCharsets.UTF_8), "text/csv")
                 .post(API + "/import/csv").then().statusCode(400)
                 .body("message", org.hamcrest.Matchers.startsWith("Zeile 3: price"));
         assertEquals(id, readImportedProduct());
     }
 
     private void upload() {
-        given().multiPart("file", CATALOG, "text/csv").post(API + "/import/csv")
+        given().multiPart("priceBasis", "NET").multiPart("file", CATALOG, "text/csv").post(API + "/import/csv")
                 .then().statusCode(200).body(equalTo("15103"));
     }
 

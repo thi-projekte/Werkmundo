@@ -182,6 +182,9 @@ services:
       QUARKUS_DATASOURCE_USERNAME: catalog_service
       QUARKUS_DATASOURCE_PASSWORD: ${CATALOG_DB_PASSWORD}
       KEYCLOAK_AUTH_SERVER_URL: https://terramax-keycloak.winfprojekt.de/realms/werkmundo
+      CATALOG_STANDARD_CSV: /catalog/Hager_Artikelstamm_2026-11.csv
+    volumes:
+      - ../documents/Hager_Artikelstamm_2026-11.csv:/catalog/Hager_Artikelstamm_2026-11.csv:ro
     ports: !override ['127.0.0.1:8083:8080']
     depends_on: !override
       catalog-db:
