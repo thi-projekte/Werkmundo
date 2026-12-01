@@ -18,15 +18,15 @@ import static org.hamcrest.CoreMatchers.is;
 public class SpeechCaptureResourceTest {
 
     @InjectMock
-    DeepgramClient deepgramClient;
+    SpeechTranscriber transcriber;
 
     @Test
     @TestSecurity(user = "test-user", roles = {"OWNER"})
     @OidcSecurity(claims = {
             @Claim(key = "sub", value = "99")
     })
-    public void testTranscribeSuccess() throws DeepgramException {
-        Mockito.when(deepgramClient.transcribe(Mockito.any(byte[].class), Mockito.any(String.class)))
+    public void testTranscribeSuccess() throws TranscriptionException {
+        Mockito.when(transcriber.transcribe(Mockito.any(byte[].class), Mockito.any(String.class)))
                 .thenReturn("Das ist ein echtes Transkript.");
 
         given()
@@ -44,8 +44,8 @@ public class SpeechCaptureResourceTest {
     @OidcSecurity(claims = {
             @Claim(key = "sub", value = "99")
     })
-    public void testTranscribeEmptyTranscript() throws DeepgramException {
-        Mockito.when(deepgramClient.transcribe(Mockito.any(byte[].class), Mockito.any(String.class)))
+    public void testTranscribeEmptyTranscript() throws TranscriptionException {
+        Mockito.when(transcriber.transcribe(Mockito.any(byte[].class), Mockito.any(String.class)))
                 .thenReturn("");
 
         given()
@@ -61,9 +61,9 @@ public class SpeechCaptureResourceTest {
     @OidcSecurity(claims = {
             @Claim(key = "sub", value = "99")
     })
-    public void testTranscribeDeepgramError() throws DeepgramException {
-        Mockito.when(deepgramClient.transcribe(Mockito.any(byte[].class), Mockito.any(String.class)))
-                .thenThrow(new DeepgramException("API key invalid or connection timed out"));
+    public void testTranscribeProviderError() throws TranscriptionException {
+        Mockito.when(transcriber.transcribe(Mockito.any(byte[].class), Mockito.any(String.class)))
+                .thenThrow(new TranscriptionException("API key invalid or connection timed out"));
 
         given()
             .multiPart("audio", "audio.webm", "dummy-audio-content".getBytes(), "audio/webm")
