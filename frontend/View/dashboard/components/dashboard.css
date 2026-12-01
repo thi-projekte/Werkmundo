@@ -1159,9 +1159,7 @@
 
 .wm-crm-form-grid input:focus,
 .wm-profile-data-grid input:focus,
-.wm-profile-data-grid select:focus,
-.wm-offer-edit-table input:focus,
-.wm-offer-edit-table select:focus {
+.wm-profile-data-grid select:focus {
   border-color: #8bd344;
   box-shadow: 0 0 0 2px rgba(139, 211, 68, .16);
 }
@@ -1683,122 +1681,6 @@
   white-space: nowrap;
 }
 
-.wm-offer-edit-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(280px, .9fr);
-  align-items: start;
-  gap: 12px;
-}
-
-.wm-offer-lines-panel,
-.wm-offer-preview-panel {
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid #d5d4d8;
-  border-radius: 9px;
-  background: #fafafa;
-}
-
-.wm-offer-lines-panel .wm-section-heading {
-  margin-bottom: 12px;
-}
-
-.wm-offer-lines-panel .wm-section-heading h2,
-.wm-offer-preview-panel h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 11px;
-  font-weight: 650;
-}
-
-.wm-offer-lines-panel .wm-section-heading h2 svg,
-.wm-offer-preview-panel h2 svg {
-  color: #77777a;
-}
-
-.wm-offer-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-}
-
-.wm-offer-edit-table {
-  width: 100%;
-  min-width: 630px;
-  border-collapse: separate;
-  border-spacing: 0 5px;
-  font-size: 8px;
-}
-
-.wm-offer-edit-table th {
-  padding: 0 5px 4px;
-  color: #77777a;
-  font-size: 8px;
-  font-weight: 550;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.wm-offer-edit-table td {
-  padding: 0 3px;
-}
-
-.wm-offer-edit-table input,
-.wm-offer-edit-table select {
-  width: 100%;
-  min-width: 0;
-  height: 28px;
-  padding: 0 6px;
-  border: 1px solid #d5d4d8;
-  border-radius: 5px;
-  outline: 0;
-  color: #291741;
-  background: #fff;
-  font: inherit;
-  font-size: 8px;
-}
-
-.wm-offer-line-total {
-  min-width: 60px;
-  color: #291741;
-  font-size: 8px;
-  white-space: nowrap;
-}
-
-.wm-delete-position {
-  width: 26px;
-  height: 26px;
-  border-color: transparent;
-  color: #8cbe5c;
-  background: transparent;
-}
-
-.wm-empty-cell {
-  padding: 20px 8px !important;
-  color: #77777a;
-  text-align: center;
-}
-
-.wm-add-position-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 8px;
-  padding: 5px 0;
-  border: 0;
-  color: #76b936;
-  background: transparent;
-  font: inherit;
-  font-size: 9px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.wm-offer-preview-panel h2 {
-  margin-bottom: 11px;
-}
-
 .wm-offer-preview {
   min-height: 190px;
   display: grid;
@@ -1934,10 +1816,6 @@
 
   .wm-customer-document-items {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .wm-offer-edit-grid {
-    grid-template-columns: 1fr;
   }
 
   .wm-offer-meta-card {

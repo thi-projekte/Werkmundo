@@ -1,4 +1,6 @@
 import "../dashboard/components/dashboard.css";
+import "./offerReview.css";
+
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -41,7 +43,6 @@ import {
   type CatalogSearchItem,
 } from "../../infrastructure/api/catalogApi";
 
-
 type EditablePosition = {
   key: string;
   bezeichnung: string;
@@ -56,7 +57,10 @@ type OfferDocumentParties = {
   recipientEmail: string;
 };
 
-function toEditablePosition(position: OfferPosition, index: number): EditablePosition {
+function toEditablePosition(
+  position: OfferPosition,
+  index: number,
+): EditablePosition {
   return {
     key: String(position.id ?? index),
     bezeichnung: position.bezeichnung ?? "",
@@ -80,8 +84,11 @@ function money(value: number): string {
 
 function partyDetails(profile: CustomerProfile | UserProfile): InvoiceIssuer {
   const companyEmail = "companyEmail" in profile ? profile.companyEmail : undefined;
+
   return {
-    name: profile.companyName || [profile.firstName, profile.lastName].filter(Boolean).join(" "),
+    name:
+      profile.companyName ||
+      [profile.firstName, profile.lastName].filter(Boolean).join(" "),
     address: [
       [profile.street, profile.houseNumber].filter(Boolean).join(" "),
       [profile.zipCode, profile.city].filter(Boolean).join(" "),
@@ -105,11 +112,14 @@ function storedCompanyDetails(): Partial<CompanySetupForm> {
   } catch {
     throw new Error("Gespeicherte Unternehmensdaten sind ungültig.");
   }
+
   if (!isRecord(value)) {
     throw new Error("Gespeicherte Unternehmensdaten sind ungültig.");
   }
 
-  const text = (field: string) => typeof value[field] === "string" ? value[field] : undefined;
+  const text = (field: string) =>
+    typeof value[field] === "string" ? value[field] : undefined;
+
   return {
     companyName: text("companyName"),
     email: text("email"),
@@ -123,11 +133,17 @@ function storedCompanyDetails(): Partial<CompanySetupForm> {
 function issuerDetails(profile: UserProfile): InvoiceIssuer {
   const company = storedCompanyDetails();
   const street = company.street || profile.street;
+
   return {
-    name: company.companyName || profile.companyName || [profile.firstName, profile.lastName].filter(Boolean).join(" "),
+    name:
+      company.companyName ||
+      profile.companyName ||
+      [profile.firstName, profile.lastName].filter(Boolean).join(" "),
     address: [
-      [street, company.street ? undefined : profile.houseNumber].filter(Boolean).join(" "),
-      [company.postalCode || profile.zipCode, company.city || profile.city].filter(Boolean).join(" "),
+      [street, company.street ? undefined : profile.houseNumber]
+        .filter(Boolean).join(" "),
+      [company.postalCode || profile.zipCode, company.city || profile.city]
+        .filter(Boolean).join(" "),
       company.country || profile.country,
     ].filter(Boolean).join(", "),
     email: company.email || profile.companyEmail || profile.email,
@@ -147,6 +163,7 @@ function createOfferSnapshot(
     unit: position.einheit.trim(),
     unitPrice: Number(position.einzelPreis.trim().replace(",", ".")),
   }));
+
   if (
     items.some((item) =>
       !item.description ||
@@ -180,9 +197,7 @@ function createOfferSnapshot(
     totalAmount: Number((netAmount + taxAmount).toFixed(2)),
     currency: "EUR",
     notes: [
-      !offer.offerNumber
-        ? "ENTWURF: Noch keine Angebotsnummer vergeben."
-        : null,
+      !offer.offerNumber ? "ENTWURF: Noch keine Angebotsnummer vergeben." : null,
       !items.length
         ? "Keine Angebotspositionen vorhanden. Dieses Dokument ist nicht versandfertig."
         : null,
@@ -205,12 +220,16 @@ export function OfferReviewView() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-  const [catalogQuery, setCatalogQuery] = useState("");
-  const [catalogResults, setCatalogResults] = useState<CatalogSearchItem[]>([]);
-  const [selectedCatalogId, setSelectedCatalogId] = useState("");
-  const [catalogSearching, setCatalogSearching] = useState(false);
+  const [catalogField, setCatalogField] = useState<{
+    key: string;
+    query: string;
+  } | null>(null);
+  const [catalogSearch, setCatalogSearch] = useState<{
+    field: typeof catalogField;
+    results: CatalogSearchItem[];
+    message: string;
+  } | null>(null);
   const [catalogAdding, setCatalogAdding] = useState(false);
-  const [catalogSearchMessage, setCatalogSearchMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -218,6 +237,7 @@ export function OfferReviewView() {
     setOffer(null);
     setPositions([]);
     setOriginalPositions([]);
+    setCatalogField(null);
     setDocumentParties(null);
     setPdfUrl(null);
     setError("");
@@ -226,6 +246,7 @@ export function OfferReviewView() {
     void getOffer(businessKey)
       .then((loadedOffer) => {
         if (!active) return;
+
         const loadedPositions = (loadedOffer.positions ?? []).map(toEditablePosition);
         setOffer(loadedOffer);
         setPositions(loadedPositions);
@@ -254,6 +275,7 @@ export function OfferReviewView() {
   useEffect(() => {
     let active = true;
     setDocumentParties(null);
+
     const numericCustomerId = Number(customerId);
     if (!customerId || !Number.isSafeInteger(numericCustomerId) || numericCustomerId < 1) {
       setPreviewLoading(false);
@@ -293,11 +315,14 @@ export function OfferReviewView() {
 
   useEffect(() => {
     if (loading || !offer || !documentParties) return;
+
     let active = true;
     setPreviewLoading(true);
+
     const timeout = window.setTimeout(() => {
       try {
         const snapshot = createOfferSnapshot(offer, positions, documentParties);
+
         void previewOfferDocument(businessKey, snapshot)
           .then((pdf) => {
             if (active) {
@@ -348,6 +373,7 @@ export function OfferReviewView() {
     () => JSON.stringify(positions) !== JSON.stringify(originalPositions),
     [positions, originalPositions],
   );
+
   const busy = saving || sending || generatingPdf;
   const editable = offer?.status === "ENTWURF" && !busy;
 
@@ -360,68 +386,72 @@ export function OfferReviewView() {
     setNotice("");
   };
 
+  useEffect(() => {
+    const query = catalogField?.query.trim() ?? "";
+    if (!editable || query.length < 2) return;
 
-  const searchCatalog = async () => {
-  const query = catalogQuery.trim();
-    if (!editable || catalogSearching || !query) return;
-
-    setCatalogSearching(true);
-    setCatalogResults([]);
-    setSelectedCatalogId("");
-    setCatalogSearchMessage("");
-
-    try {
-      const results = await searchCatalogItems(query);
-      setCatalogResults(results);
-      if (results.length === 0) {
-        setCatalogSearchMessage("Keine passenden Artikel gefunden.");
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const results = await searchCatalogItems(query);
+        if (active) {
+          setCatalogSearch({
+            field: catalogField,
+            results,
+            message: results.length ? "" : "Keine passenden Katalogartikel gefunden.",
+          });
+        }
+      } catch {
+        if (active) {
+          setCatalogSearch({
+            field: catalogField,
+            results: [],
+            message: "Die Katalogsuche ist fehlgeschlagen.",
+          });
+        }
       }
-    } catch {
-      setCatalogSearchMessage("Die Katalogsuche ist fehlgeschlagen.");
-    } finally {
-      setCatalogSearching(false);
-    }
-  };
+    }, 250);
 
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [catalogField, editable]);
 
-  const addCatalogPosition = async () => {
-    if (!editable || catalogSearching || catalogAdding || !selectedCatalogId) return;
+  const selectCatalogItem = async (positionKey: string, articleId: string) => {
+    if (!editable || catalogAdding) return;
 
     setCatalogAdding(true);
-    setCatalogSearchMessage("");
+    setError("");
 
     try {
-      const item = await getCatalogItem(selectedCatalogId);
+      const item = await getCatalogItem(articleId);
       let netPrice = "";
 
       if (item.currency === "EUR" && Number.isFinite(item.price)) {
         if (item.priceBasis === "NET") {
           netPrice = String(item.price);
         } else if (item.priceBasis === "GROSS") {
-          const taxRate = item.taxRate ?? 19;
-          netPrice = (item.price / (1 + taxRate / 100)).toFixed(2);
+          netPrice = (item.price / (1 + (item.taxRate ?? 19) / 100)).toFixed(2);
         }
       }
 
-      const position: EditablePosition = {
-        key: `new-${crypto.randomUUID()}`,
-        bezeichnung: item.name,
-        menge: "1",
-        einheit: item.unit,
-        einzelPreis: netPrice,
-      };
-
-      setPositions((current) => [...current, position]);
-      setSelectedCatalogId("");
-      setNotice("");
-
-      if (netPrice === "") {
-        setCatalogSearchMessage(
-          "Artikel übernommen. Bitte trage den Nettoeinzelpreis in Euro ein.",
-        );
-      }
+      setPositions((current) =>
+        current.map((position) =>
+          position.key === positionKey
+            ? {
+                ...position,
+                bezeichnung: item.name,
+                einheit: item.unit,
+                einzelPreis: netPrice,
+              }
+            : position,
+        ),
+      );
+      setCatalogField(null);
+      setNotice(netPrice === "" ? "Bitte trage den Nettoeinzelpreis in Euro ein." : "");
     } catch {
-      setCatalogSearchMessage("Der ausgewählte Artikel konnte nicht geladen werden.");
+      setError("Der ausgewählte Artikel konnte nicht geladen werden.");
     } finally {
       setCatalogAdding(false);
     }
@@ -447,7 +477,8 @@ export function OfferReviewView() {
   };
 
   const saveDraft = async () => {
-    if (busy) return;
+    if (busy || catalogAdding) return;
+
     setError("");
     setNotice("");
     if (offer?.status !== "ENTWURF") {
@@ -463,6 +494,7 @@ export function OfferReviewView() {
         ? Number(position.einzelPreis.trim().replace(",", "."))
         : Number.NaN,
     }));
+
     if (
       inputs.some((position) =>
         !position.bezeichnung ||
@@ -493,7 +525,8 @@ export function OfferReviewView() {
   };
 
   const send = async () => {
-    if (busy) return;
+    if (busy || catalogAdding) return;
+
     if (!positions.length) {
       setError("Ein Angebot ohne Positionen kann nicht versendet werden.");
       return;
@@ -506,21 +539,28 @@ export function OfferReviewView() {
     setSending(true);
     setError("");
     setNotice("");
+
     try {
       await shareOffer(businessKey);
       navigate("/angebot/versendet", { state: { businessKey } });
     } catch (sendError: unknown) {
-      setError(sendError instanceof Error ? `Angebot konnte nicht versendet werden: ${sendError.message}` : "Angebot konnte nicht versendet werden.");
+      setError(
+        sendError instanceof Error
+          ? `Angebot konnte nicht versendet werden: ${sendError.message}`
+          : "Angebot konnte nicht versendet werden.",
+      );
     } finally {
       setSending(false);
     }
   };
 
   const downloadPdf = async () => {
-    if (busy || !offer) return;
+    if (busy || catalogAdding || !offer) return;
+
     setError("");
     setNotice("");
     const offerCustomerId = offer.customerId;
+
     if (
       !offerCustomerId ||
       !Number.isSafeInteger(Number(offerCustomerId)) ||
@@ -549,6 +589,7 @@ export function OfferReviewView() {
             ).documentId,
           )
         : await previewOfferDocument(businessKey, snapshot);
+
       const nextPdfUrl = URL.createObjectURL(pdf);
       setPdfUrl(nextPdfUrl);
 
@@ -560,7 +601,11 @@ export function OfferReviewView() {
       link.remove();
       setNotice("Das Angebots-PDF wurde heruntergeladen.");
     } catch (pdfError: unknown) {
-      setError(pdfError instanceof Error ? `PDF konnte nicht erstellt werden: ${pdfError.message}` : "PDF konnte nicht erstellt werden.");
+      setError(
+        pdfError instanceof Error
+          ? `PDF konnte nicht erstellt werden: ${pdfError.message}`
+          : "PDF konnte nicht erstellt werden.",
+      );
     } finally {
       setGeneratingPdf(false);
     }
@@ -579,8 +624,12 @@ export function OfferReviewView() {
         </Link>
       </header>
 
-      {notice && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{notice}</p>}
-      {error && <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{error}</p>}
+      {notice && (
+        <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{notice}</p>
+      )}
+      {error && (
+        <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{error}</p>
+      )}
 
       {loading ? (
         <section className="wm-list-panel">
@@ -589,11 +638,27 @@ export function OfferReviewView() {
       ) : offer && (
         <>
           <section className="wm-offer-meta-card">
-            <span className="wm-customer-summary-icon"><UserRound size={20} aria-hidden="true" /></span>
-            <span><small>Kunde</small><strong>{offer.customerId || "Kein Kunde zugeordnet"}</strong></span>
-            <span><small>Projekt/Betreff</small><strong>{offer.title || offer.offerNumber || "Noch nicht vergeben"}</strong></span>
-            <span><small>Angebotsnummer</small><strong>{offer.offerNumber || "Noch nicht vergeben"}</strong></span>
-            <span><small>Datum</small><strong>{offer.createdAt ? new Date(offer.createdAt).toLocaleDateString("de-DE") : "—"}</strong></span>
+            <span className="wm-customer-summary-icon">
+              <UserRound size={20} aria-hidden="true" />
+            </span>
+            <span>
+              <small>Kunde</small>
+              <strong>{offer.customerId || "Kein Kunde zugeordnet"}</strong>
+            </span>
+            <span>
+              <small>Projekt/Betreff</small>
+              <strong>{offer.title || offer.offerNumber || "Noch nicht vergeben"}</strong>
+            </span>
+            <span>
+              <small>Angebotsnummer</small>
+              <strong>{offer.offerNumber || "Noch nicht vergeben"}</strong>
+            </span>
+            <span>
+              <small>Datum</small>
+              <strong>
+                {offer.createdAt ? new Date(offer.createdAt).toLocaleDateString("de-DE") : "—"}
+              </strong>
+            </span>
             <span><small>Gültig bis</small><strong>—</strong></span>
           </section>
 
@@ -601,108 +666,170 @@ export function OfferReviewView() {
             <div className="wm-offer-lines-panel">
               <div className="wm-section-heading">
                 <h2><FileText size={17} aria-hidden="true" />Positionen</h2>
-                <button className="wm-add-button" type="button" onClick={addPosition} disabled={!editable} aria-label="Position hinzufügen">
+                <button
+                  className="wm-add-button"
+                  type="button"
+                  onClick={addPosition}
+                  disabled={!editable}
+                  aria-label="Position hinzufügen"
+                >
                   <Plus size={19} />
                 </button>
               </div>
+
               <div className="wm-offer-table-wrap">
                 <table className="wm-offer-edit-table">
                   <thead>
                     <tr>
-                      <th>Bezeichnung</th><th>Menge</th><th>Einheit</th>
-                      <th>Einzelpreis</th><th>Gesamt</th><th><span className="wm-sr-only">Aktionen</span></th>
+                      <th>Bezeichnung</th>
+                      <th>Menge</th>
+                      <th>Einheit</th>
+                      <th>Einzelpreis</th>
+                      <th>Gesamt</th>
+                      <th><span className="wm-sr-only">Aktionen</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     {positions.map((position) => {
-                      const lineTotal = parseAmount(position.menge) * parseAmount(position.einzelPreis);
+                      const lineTotal =
+                        parseAmount(position.menge) * parseAmount(position.einzelPreis);
+
                       return (
                         <tr key={position.key}>
-                          <td><input aria-label="Bezeichnung" value={position.bezeichnung} disabled={!editable} onChange={(event) => updatePosition(position.key, "bezeichnung", event.target.value)} /></td>
-                          <td><input aria-label="Menge" inputMode="decimal" value={position.menge} disabled={!editable} onChange={(event) => updatePosition(position.key, "menge", event.target.value)} /></td>
-                          <td>
-                            <select aria-label="Einheit" value={position.einheit} disabled={!editable} onChange={(event) => updatePosition(position.key, "einheit", event.target.value)}>
-                              {!["Stk.", "Std.", "m", "m²"].includes(position.einheit) && <option value={position.einheit}>{position.einheit}</option>}
-                              <option>Stk.</option><option>Std.</option><option>m</option><option>m²</option>
-                            </select>
+                          <td className="wm-offer-description-cell">
+                            <div
+                              onBlur={(event) => {
+                                if (!event.currentTarget.contains(event.relatedTarget)) {
+                                  setCatalogField((current) =>
+                                    current?.key === position.key ? null : current,
+                                  );
+                                }
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === "Escape") {
+                                  event.currentTarget.querySelector("input")?.focus();
+                                  setCatalogField(null);
+                                }
+                              }}
+                            >
+                              <input
+                                aria-label="Bezeichnung"
+                                autoComplete="off"
+                                value={position.bezeichnung}
+                                disabled={!editable}
+                                readOnly={catalogAdding}
+                                onFocus={() => setCatalogField((current) =>
+                                  current?.key === position.key
+                                    ? current
+                                    : { key: position.key, query: position.bezeichnung },
+                                )}
+                                onChange={(event) => {
+                                  const query = event.target.value;
+                                  updatePosition(position.key, "bezeichnung", query);
+                                  setCatalogField({ key: position.key, query });
+                                }}
+                              />
+                              {editable &&
+                                catalogField?.key === position.key &&
+                                catalogField.query.trim().length >= 2 && (
+                                  catalogSearch?.field === catalogField ? (
+                                    <>
+                                      {catalogSearch.results.length > 0 && (
+                                        <ul
+                                          className="wm-offer-catalog-results"
+                                          aria-label="Katalogvorschläge"
+                                        >
+                                          {catalogSearch.results.map((item) => (
+                                            <li key={item.id}>
+                                              <button
+                                                type="button"
+                                                aria-disabled={catalogAdding}
+                                                onClick={() => void selectCatalogItem(position.key, item.id)}
+                                              >
+                                                {item.name}
+                                                <small>{item.articleNumber}</small>
+                                              </button>
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      )}
+                                      {(catalogAdding || catalogSearch.message) && (
+                                        <small role="status">
+                                          {catalogAdding ? "Artikel wird geladen …" : catalogSearch.message}
+                                        </small>
+                                      )}
+                                    </>
+                                  ) : <small role="status">Katalog wird durchsucht …</small>
+                                )}
+                            </div>
                           </td>
-                          <td><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
+                          <td>
+                            <input
+                              aria-label="Menge"
+                              inputMode="decimal"
+                              value={position.menge}
+                              disabled={!editable}
+                              onChange={(event) =>
+                                updatePosition(position.key, "menge", event.target.value)
+                              }
+                            />
+                          </td>
+                          <td>
+                            <input
+                              aria-label="Einheit"
+                              value={position.einheit}
+                              disabled={!editable}
+                              onChange={(event) =>
+                                updatePosition(position.key, "einheit", event.target.value)
+                              }
+                            />
+                          </td>
+                          <td>
+                            <input
+                              aria-label="Nettoeinzelpreis in Euro"
+                              inputMode="decimal"
+                              value={position.einzelPreis}
+                              disabled={!editable}
+                              onChange={(event) =>
+                                updatePosition(position.key, "einzelPreis", event.target.value)
+                              }
+                            />
+                          </td>
                           <td className="wm-offer-line-total">{money(lineTotal)}</td>
-                          <td><button className="wm-icon-button wm-delete-position" type="button" disabled={!editable} onClick={() => removePosition(position.key)} aria-label="Position entfernen"><Trash2 size={15} /></button></td>
+                          <td>
+                            <button
+                              className="wm-icon-button wm-delete-position"
+                              type="button"
+                              disabled={!editable || catalogAdding}
+                              onClick={() => removePosition(position.key)}
+                              aria-label="Position entfernen"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}
-                    {!positions.length && <tr><td className="wm-empty-cell" colSpan={6}>Noch keine Positionen vorhanden. Füge eine Position hinzu.</td></tr>}
+                    {!positions.length && (
+                      <tr>
+                        <td className="wm-empty-cell" colSpan={6}>
+                          Noch keine Positionen vorhanden. Füge eine Position hinzu.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
-              <button className="wm-add-position-link" type="button" onClick={addPosition} disabled={!editable}>
-                <Plus size={14} aria-hidden="true" />Position manuell hinzufügen
+
+              <button
+                className="wm-add-position-link"
+                type="button"
+                onClick={addPosition}
+                disabled={!editable}
+              >
+                <Plus size={14} aria-hidden="true" />
+                Position manuell hinzufügen
               </button>
-
-              {editable && (
-                <form
-                  style={{ display: "grid", gap: "0.5rem", marginTop: "1rem" }}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!catalogAdding) void searchCatalog();
-                  }}
-                >
-                  <label htmlFor="offer-catalog-search">Artikel im Katalog suchen</label>
-                  <input
-                    id="offer-catalog-search"
-                    type="search"
-                    placeholder="Name oder Artikelnummer"
-                    value={catalogQuery}
-                    disabled={catalogSearching || catalogAdding}
-                    onChange={(event) => {
-                      setCatalogQuery(event.target.value);
-                      setCatalogResults([]);
-                      setSelectedCatalogId("");
-                      setCatalogSearchMessage("");
-                    }}
-                  />
-                  <button
-                    className="wm-add-position-link"
-                    type="submit"
-                    disabled={catalogSearching || catalogAdding || !catalogQuery.trim()}
-                  >
-                    {catalogSearching ? "Suche läuft …" : "Suchen"}
-                  </button>
-
-                  {catalogSearchMessage && <p role="status">{catalogSearchMessage}</p>}
-
-                  {catalogResults.length > 0 && (
-                    <>
-                      <label htmlFor="offer-catalog-result">Artikel auswählen</label>
-                      <select
-                        id="offer-catalog-result"
-                        value={selectedCatalogId}
-                        disabled={catalogAdding}
-                        onChange={(event) => setSelectedCatalogId(event.target.value)}
-                        style={{ width: "100%", minWidth: 0 }}
-                      >
-                        <option value="">Bitte auswählen</option>
-                        {catalogResults.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.articleNumber} · {item.name} · {item.unit}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        className="wm-add-position-link"
-                        type="button"
-                        disabled={!selectedCatalogId || catalogAdding}
-                        onClick={() => void addCatalogPosition()}
-                      >
-                        {catalogAdding ? "Artikel wird geladen …" : "Artikel übernehmen"}
-                      </button>
-                    </>
-                  )}
-                </form>
-              )}
-
-
             </div>
 
             <aside className="wm-offer-preview-panel">
@@ -716,11 +843,19 @@ export function OfferReviewView() {
                 ) : (
                   <>
                     <FileText size={30} aria-hidden="true" />
-                    <span>{previewLoading ? "PDF-Vorschau wird aktualisiert …" : "Die PDF-Vorschau erscheint hier."}</span>
+                    <span>
+                      {previewLoading
+                        ? "PDF-Vorschau wird aktualisiert …"
+                        : "Die PDF-Vorschau erscheint hier."}
+                    </span>
                   </>
                 )}
               </div>
-              {!positions.length && <p className="wm-dashboard-feedback" role="note">Leeres PDF ist möglich; ein Versand ohne Positionen bleibt gesperrt.</p>}
+              {!positions.length && (
+                <p className="wm-dashboard-feedback" role="note">
+                  Ein Angebot benötigt mindestens eine Position für den Versand.
+                </p>
+              )}
               <p className="wm-preview-pagination">‹ Seite 1 von 1 ›</p>
               <div className="wm-offer-summary">
                 <h3>Zusammenfassung</h3>
@@ -728,9 +863,16 @@ export function OfferReviewView() {
                 <p><span>Material</span><strong>{money(total)}</strong></p>
                 <p><span>Arbeitsleistung</span><strong>{money(0)}</strong></p>
                 <p><span>MwSt. (19 %)</span><strong>{money(total * 0.19)}</strong></p>
-                <p className="wm-offer-grand-total"><span>Gesamtbetrag</span><strong>{money(total * 1.19)}</strong></p>
+                <p className="wm-offer-grand-total">
+                  <span>Gesamtbetrag</span><strong>{money(total * 1.19)}</strong>
+                </p>
               </div>
-              <button className="wm-preview-download" type="button" onClick={() => void downloadPdf()} disabled={busy}>
+              <button
+                className="wm-preview-download"
+                type="button"
+                onClick={() => void downloadPdf()}
+                disabled={busy || catalogAdding}
+              >
                 <ArrowDownToLine size={14} aria-hidden="true" />
                 {generatingPdf ? "PDF wird erstellt …" : "PDF herunterladen"}
               </button>
@@ -738,16 +880,30 @@ export function OfferReviewView() {
           </section>
 
           <div className="wm-offer-edit-actions">
-            <Link className="wm-button wm-button-secondary" to="/dokumente?tab=angebote">Abbrechen</Link>
-            <button className="wm-button wm-button-secondary" type="button" onClick={() => void saveDraft()} disabled={!editable}>
+            <Link className="wm-button wm-button-secondary" to="/dokumente?tab=angebote">
+              Abbrechen
+            </Link>
+            <button
+              className="wm-button wm-button-secondary"
+              type="button"
+              onClick={() => void saveDraft()}
+              disabled={!editable || catalogAdding}
+            >
               {saving ? "Wird gespeichert …" : "Entwurf speichern"}
             </button>
-            <button className="wm-button wm-button-primary" type="button" onClick={() => void send()} disabled={busy || positions.length === 0}>
+            <button
+              className="wm-button wm-button-primary"
+              type="button"
+              onClick={() => void send()}
+              disabled={busy || catalogAdding || positions.length === 0}
+            >
               <Send size={15} aria-hidden="true" />
               {sending ? "Wird versendet …" : "Angebot versenden"}
             </button>
           </div>
-          <p className="wm-profile-hint">Änderungen werden mit „Entwurf speichern“ dauerhaft gespeichert.</p>
+          <p className="wm-profile-hint">
+            Änderungen werden mit „Entwurf speichern“ dauerhaft gespeichert.
+          </p>
         </>
       )}
     </div>

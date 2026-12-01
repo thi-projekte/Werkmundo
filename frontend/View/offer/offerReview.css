@@ -1,0 +1,216 @@
+.wm-offer-edit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.wm-offer-lines-panel,
+.wm-offer-preview-panel {
+  min-width: 0;
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+  border: 1px solid #d5d4d8;
+  border-radius: 9px;
+  background: #fafafa;
+}
+
+.wm-offer-lines-panel .wm-section-heading {
+  margin-bottom: 12px;
+}
+
+.wm-offer-lines-panel .wm-section-heading h2,
+.wm-offer-preview-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.wm-offer-preview-panel h2 {
+  margin-bottom: 11px;
+}
+
+.wm-offer-lines-panel .wm-section-heading h2 svg,
+.wm-offer-preview-panel h2 svg {
+  color: #77777a;
+}
+
+.wm-offer-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.wm-offer-edit-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0 5px;
+  font-size: 1rem;
+}
+
+.wm-offer-edit-table th {
+  padding: 0 5px 4px;
+  color: #77777a;
+  font-size: 0.875rem;
+  font-weight: 550;
+  text-align: left;
+}
+
+.wm-offer-edit-table th:nth-child(2) {
+  width: 4.5rem;
+}
+
+.wm-offer-edit-table th:nth-child(3) {
+  width: 5rem;
+}
+
+.wm-offer-edit-table th:nth-child(4),
+.wm-offer-edit-table th:nth-child(5) {
+  width: 6rem;
+}
+
+.wm-offer-edit-table th:nth-child(6) {
+  width: 2.5rem;
+}
+
+.wm-offer-edit-table td {
+  padding: 0 3px;
+  vertical-align: top;
+}
+
+.wm-offer-edit-table input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 0.625rem;
+  border: 1px solid #d5d4d8;
+  border-radius: 5px;
+  color: #291741;
+  background: #fff;
+  font: inherit;
+}
+
+.wm-offer-edit-table input:focus {
+  border-color: #8bd344;
+  box-shadow: 0 0 0 2px rgba(139, 211, 68, .16);
+}
+
+.wm-offer-edit-table input:focus-visible {
+  outline: 2px solid #6b438f;
+  outline-offset: -2px;
+}
+
+.wm-offer-edit-table .wm-offer-line-total {
+  min-width: 0;
+  padding-top: 0.625rem;
+  color: #291741;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wm-delete-position {
+  width: 26px;
+  height: 26px;
+  border-color: transparent;
+  color: #8cbe5c;
+  background: transparent;
+}
+
+.wm-offer-edit-table .wm-empty-cell {
+  padding: 20px 8px;
+  color: #77777a;
+  text-align: center;
+}
+
+.wm-add-position-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 5px 0;
+  border: 0;
+  color: #76b936;
+  background: transparent;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.wm-offer-catalog-results {
+  max-height: 15rem;
+  overflow-y: auto;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  border: 1px solid #d5d4d8;
+  border-radius: 0.375rem;
+  background: #fff;
+  list-style: none;
+}
+
+.wm-offer-catalog-results button {
+  display: block;
+  width: 100%;
+  padding: 0.625rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.wm-offer-catalog-results button:hover,
+.wm-offer-catalog-results button:focus-visible {
+  background: #f0ebf5;
+}
+
+.wm-offer-catalog-results small {
+  display: block;
+}
+
+@media (max-width: 1250px) {
+  .wm-offer-edit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 850px) {
+  .wm-offer-edit-table,
+  .wm-offer-edit-table tbody {
+    display: block;
+  }
+
+  .wm-offer-edit-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .wm-offer-edit-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    padding: 0.625rem;
+    border: 1px solid #d5d4d8;
+    border-radius: 0.5rem;
+  }
+
+  .wm-offer-edit-table td {
+    min-width: 0;
+    padding: 0;
+  }
+
+  .wm-offer-description-cell,
+  .wm-offer-edit-table .wm-empty-cell {
+    grid-column: 1 / -1;
+  }
+}
