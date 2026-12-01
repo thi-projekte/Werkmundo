@@ -30,11 +30,14 @@ class MegaLlmTranscriptionClientTest {
         JsonNode body = mapper.readTree(client.buildRequestBody("gemini-3-flash-preview", audio, "audio/webm;codecs=opus"));
 
         assertEquals("gemini-3-flash-preview", body.get("model").asText());
-        JsonNode content = body.path("messages").path(0).path("content");
-        assertEquals("text", content.path(0).path("type").asText());
-        assertEquals("image_url", content.path(1).path("type").asText());
+        assertEquals("system", body.path("messages").path(0).path("role").asText());
+        JsonNode content = body.path("messages").path(1).path("content");
+        assertEquals("image_url", content.path(0).path("type").asText());
         assertEquals("data:audio/webm;base64," + Base64.getEncoder().encodeToString(audio),
-                content.path(1).path("image_url").path("url").asText());
+                content.path(0).path("image_url").path("url").asText());
+        assertEquals("text", content.path(1).path("type").asText());
+        assertFalse(content.path(1).path("text").asText().contains("Handwerk"),
+                "Kein Fachkontext im Prompt - verleitet das Modell bei Stille zum Erfinden");
     }
 
     @Test
@@ -56,6 +59,16 @@ class MegaLlmTranscriptionClientTest {
     void emptyOrMissingContentGivesEmptyTranscript() throws Exception {
         assertEquals("", client.parseTranscript("{\"choices\":[]}"));
         assertEquals("", client.parseTranscript("{\"choices\":[{\"message\":{\"content\":null}}]}"));
+    }
+
+    @Test
+    void noSpeechMarkerAndNonWordAnswersGiveEmptyTranscript() {
+        assertEquals("", MegaLlmTranscriptionClient.cleanTranscript("[KEINE_SPRACHE]"));
+        assertEquals("", MegaLlmTranscriptionClient.cleanTranscript(" [KEINE_SPRACHE]\n"));
+        assertEquals("", MegaLlmTranscriptionClient.cleanTranscript("0"));
+        assertEquals("", MegaLlmTranscriptionClient.cleanTranscript("..."));
+        assertEquals("3 Meter Kabel", MegaLlmTranscriptionClient.cleanTranscript(" 3 Meter Kabel "));
+        assertEquals("Fünfzehn Schrauben", MegaLlmTranscriptionClient.cleanTranscript("Fünfzehn Schrauben"));
     }
 
     @Test
