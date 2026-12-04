@@ -284,6 +284,12 @@
   font-size: 12px;
 }
 
+.wm-recording-dashboard .wm-field-hint {
+  margin: 0;
+  color: #5d5470;
+  font-size: 12px;
+}
+
 .wm-recording-dashboard .wm-input {
   box-sizing: border-box;
   width: 100%;
