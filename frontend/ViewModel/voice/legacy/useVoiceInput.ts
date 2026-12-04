@@ -102,10 +102,10 @@ export const useVoiceInput = () => {
     analyserRef.current = analyser;
     startVisualisation();
 
-    // EIN MediaRecorder für die gesamte Aufnahme. Niedrige Bitrate,
-    // damit 20 Minuten deutlich unter dem Upload-Limit bleiben (~5 MB).
+    // EIN MediaRecorder für die gesamte Aufnahme. 48 kbit/s Opus: deutlich
+    // verständlicher als 32 kbit/s, 20 Minuten bleiben bei ~7 MB.
     const mediaRecorder = new MediaRecorder(stream, {
-      audioBitsPerSecond: 32000,
+      audioBitsPerSecond: 48000,
     });
     mediaRecorderRef.current = mediaRecorder;
     chunksRef.current = [];
