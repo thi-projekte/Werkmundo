@@ -61,8 +61,6 @@ export const HomeView = () => {
   const [draftTitle, setDraftTitle] = useState("");
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
-  // true, solange im Textfeld der erkannte Text einer Sprachaufnahme steht
-  const [fromVoice, setFromVoice] = useState(false);
 
   const {
     volume,
@@ -152,17 +150,14 @@ export const HomeView = () => {
 
     try {
       const speechSnippet = await transcribeAudio();
-      // Erkannten Text erst zeigen und korrigieren lassen: Bei leiser oder verrauschter
-      // Aufnahme verhört sich die Spracherkennung, und ein falsches Wort führt sonst
-      // unbemerkt zu falschen Positionen. Die Aufnahme ist danach abgeschlossen.
-      reset();
-      setTranscript(speechSnippet);
-      setFromVoice(true);
-      setTextError(false);
-      setMode("text");
+      if (saveAsDraft) {
+        await speichereEntwurf(speechSnippet);
+      } else if (selectedCustomer !== null) {
+        await erstelleAngebotUndWeiter(selectedCustomer, speechSnippet);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unbekannter Fehler";
-      setTranscribeError(`Sprache konnte nicht erkannt werden: ${message}`);
+      setTranscribeError(`Angebot konnte nicht erstellt werden: ${message}`);
     } finally {
       setIsTranscribing(false);
     }
@@ -287,10 +282,7 @@ export const HomeView = () => {
             type="button"
             className={mode === "voice" ? "is-active" : ""}
             aria-pressed={mode === "voice"}
-            onClick={() => {
-              setMode("voice");
-              setFromVoice(false);
-            }}
+            onClick={() => setMode("voice")}
           >
             Sprache
           </button>
@@ -389,7 +381,7 @@ export const HomeView = () => {
                 disabled={isTranscribing}
               >
                 {isTranscribing ? (
-                  "Sprache wird erkannt …"
+                  "Wird verarbeitet …"
                 ) : (
                   <>
                     <ArrowRight size={16} aria-hidden="true" />
@@ -406,22 +398,15 @@ export const HomeView = () => {
             {titleField}
             <div className="wm-field">
               <label htmlFor="wm-offer-text">
-                {fromVoice ? "Erkannter Text" : "Auftrag beschreiben"}
+                Auftrag beschreiben
                 <span className="wm-required" aria-hidden="true">*</span>
               </label>
-              {fromVoice && (
-                <p className="wm-field-hint" id="wm-offer-text-hint">
-                  Bitte prüfen: Stimmen Mengen und Artikel? Korrigiere falsch
-                  verstandene Wörter, bevor das Angebot erstellt wird.
-                </p>
-              )}
               <textarea
                 id="wm-offer-text"
                 className="wm-input wm-textarea"
                 required
                 aria-required="true"
                 aria-invalid={textError}
-                aria-describedby={fromVoice ? "wm-offer-text-hint" : undefined}
                 placeholder="Was soll gemacht werden? z. B. Bad 8 m² fliesen, alte Fliesen entfernen, Material inklusive."
                 value={transcript}
                 onChange={(event) => {
