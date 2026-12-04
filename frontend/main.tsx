@@ -10,13 +10,12 @@ const root = document.getElementById("root")!;
 void initKeycloak()
   .catch((error: unknown) => {
     console.error("Keycloak konnte nicht initialisiert werden:", error);
-  })
-  .finally(() => {
-    ReactDOM.createRoot(root).render(
-      <React.StrictMode>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
-      </React.StrictMode>,
-    );
   });
+
+ReactDOM.createRoot(root).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </React.StrictMode>,
+);
