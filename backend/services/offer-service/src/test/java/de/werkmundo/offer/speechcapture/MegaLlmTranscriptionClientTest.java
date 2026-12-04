@@ -83,4 +83,11 @@ class MegaLlmTranscriptionClientTest {
         assertTrue(e.getMessage().contains("MEGALLM_API_KEY"));
         assertFalse(client.isConfigured());
     }
+
+    @Test
+    void retriesWithFallbackModelOrSameModelTwice() {
+        assertEquals(java.util.List.of("gemini-3-flash-preview", "gemini-3-flash-preview"), client.attemptModels());
+        client.fallbackModel = Optional.of("gemini-3.5-flash");
+        assertEquals(java.util.List.of("gemini-3-flash-preview", "gemini-3.5-flash"), client.attemptModels());
+    }
 }
