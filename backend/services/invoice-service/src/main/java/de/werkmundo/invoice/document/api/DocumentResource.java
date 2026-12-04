@@ -29,12 +29,17 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
+import de.werkmundo.invoice.document.infrastructure.PostgresDocumentRepository;
+import jakarta.annotation.security.PermitAll;
+import java.net.URI;
+import java.util.UUID;
 
 @Path("/documents")
 @Produces(MediaType.APPLICATION_JSON)
 @Authenticated
 public class DocumentResource {
     private static final String APPLICATION_PDF = "application/pdf";
+    private static final boolean EMPTY_OFFER_SEND_WORKAROUND_ENABLED = true;
 
     @Inject
     SecurityIdentity identity;
@@ -50,6 +55,9 @@ public class DocumentResource {
 
     @Inject
     Instance<DocumentSender> documentSender;
+
+    @Inject
+    Instance<PostgresDocumentRepository> postgresDocuments;
 
     @POST
     @Path("/invoices/{businessKey}/generate")
@@ -79,7 +87,10 @@ public class DocumentResource {
     public Response generateOfferDocument(
             @PathParam("businessKey") String businessKey, GenerateOfferRequest request) {
         requireReference(businessKey);
-        if (request == null || request.snapshot() == null || request.snapshot().items().isEmpty()) {
+        if (request == null || request.snapshot() == null) {
+            throw new BadRequestException("Offer snapshot is required");
+        }
+        if (!EMPTY_OFFER_SEND_WORKAROUND_ENABLED && request.snapshot().items().isEmpty()) {
             throw new BadRequestException("Offer snapshot with positions is required");
         }
         if (request.recipientEmail() == null || request.recipientEmail().isBlank()) {
@@ -152,28 +163,93 @@ public class DocumentResource {
 
     @POST
     @Path("/offers/{businessKey}/share")
-    public Response shareOffer(@PathParam("businessKey") String businessKey) {
-        return share(DocumentType.OFFER, businessKey);
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response shareOffer(
+            @PathParam("businessKey") String businessKey,
+            OfferShareRequest request) {
+        if (request == null || request.accessLink() == null
+                || request.accessLink().isBlank()) {
+            throw new BadRequestException("Offer access link is required");
+        }
+
+        // Bestehende Aufrufer ohne Dokument-ID verwenden weiterhin den bisherigen Ablauf.
+        if (request.documentId() == null || request.documentId().isBlank()) {
+            return share(DocumentType.OFFER, businessKey, request.accessLink());
+        }
+
+        Document document = findDocument(request.documentId());
+
+        if (document.type() != DocumentType.OFFER
+                || !businessKey.equals(document.referenceId())) {
+            throw new NotFoundException("Offer document was not found");
+        }
+
+        if (document.recipientEmail() == null || document.recipientEmail().isBlank()) {
+            throw new WebApplicationException("Document has no recipient email", 409);
+        }
+
+        if (!documentSender.isResolvable() || !postgresDocuments.isResolvable()) {
+            throw new ServiceUnavailableException("Offer sending is not configured");
+        }
+
+        URI customerLink;
+        try {
+            customerLink = URI.create(request.accessLink());
+        } catch (IllegalArgumentException exception) {
+            throw new BadRequestException("Invalid offer access link");
+        }
+
+        if (customerLink.getHost() == null
+                || !("http".equals(customerLink.getScheme()) || "https".equals(customerLink.getScheme()))
+                || customerLink.getRawQuery() != null
+                || customerLink.getRawFragment() != null
+                || !customerLink.getPath().matches("/angebote/annahme/[^/]+")) {
+            throw new BadRequestException("Invalid offer access link");
+        }
+
+        UUID accessKey = UUID.randomUUID();
+        documentSender.get().sendToCustomer(document, customerLink + "?pdf=" + accessKey);
+        postgresDocuments.get().grantOfferPdfAccess(request.documentId(), accessKey);
+
+        return Response.noContent().build();
+    }
+
+    @GET
+    @Path("/offer-pdfs/{accessKey}")
+    @PermitAll
+    @Produces(APPLICATION_PDF)
+    public Response getSharedOfferPdf(@PathParam("accessKey") UUID accessKey) {
+        if (!postgresDocuments.isResolvable()) {
+            throw new NotFoundException("Offer PDF was not found");
+        }
+
+        Document document = postgresDocuments.get().findSharedOfferPdf(accessKey)
+                .orElseThrow(() -> new NotFoundException("Offer PDF was not found"));
+
+        return pdfResponse(document, true);
     }
 
     @POST
     @Path("/invoices/{businessKey}/share")
     public Response shareInvoice(@PathParam("businessKey") String businessKey) {
-        return share(DocumentType.INVOICE, businessKey);
+        return share(DocumentType.INVOICE, businessKey, null);
     }
 
-    private Response share(DocumentType type, String referenceId) {
+    private Response share(DocumentType type, String referenceId, String accessLink) {
         Document document = findDocument(findByReference(type, referenceId).documentId());
         boolean hasCustomer = document.customerId() != null && !document.customerId().isBlank();
         boolean hasEmail = document.recipientEmail() != null && !document.recipientEmail().isBlank();
         if (!hasCustomer && !hasEmail) {
             throw new WebApplicationException("Document has no recipient", Response.Status.CONFLICT);
         }
+        if (type == DocumentType.OFFER && (accessLink == null || accessLink.isBlank())) {
+            throw new BadRequestException("Offer access link is required");
+        }
         if (!documentSender.isResolvable()) {
             throw new ServiceUnavailableException("Document sending is not configured");
         }
 
-        documentSender.get().sendToCustomer(document);
+        documentSender.get().sendToCustomer(document, accessLink);
         return Response.noContent().build();
     }
 
@@ -233,5 +309,11 @@ public class DocumentResource {
     }
 
     public record OfferPreviewRequest(DocumentSnapshot snapshot) {
+    }
+
+    public record OfferShareRequest(String accessLink, String documentId) {
+        public OfferShareRequest(String accessLink) {
+            this(accessLink, null);
+        }
     }
 }

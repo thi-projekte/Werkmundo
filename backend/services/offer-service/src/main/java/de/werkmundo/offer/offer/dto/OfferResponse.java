@@ -29,6 +29,8 @@ public class OfferResponse {
     /** Von der KI geschätzte Arbeitsdauer in Stunden; {@code null}, wenn nicht ausgesprochen. */
     public BigDecimal geschaetzteArbeitsdauerStunden;
     public String annahmeToken;
+    public String dispatchCompanyEmail;
+    public String dispatchCompanyPhone;
 
     public static OfferResponse fromEntity(Offer offer) {
         if (offer == null) {
@@ -51,6 +53,8 @@ public class OfferResponse {
         response.updatedAt = offer.updatedAt;
         response.gesamtPreis = offer.gesamtPreis;
         response.geschaetzteArbeitsdauerStunden = offer.geschaetzteArbeitsdauerStunden;
+        response.dispatchCompanyEmail = offer.dispatchCompanyEmail;
+        response.dispatchCompanyPhone = offer.dispatchCompanyPhone;
         return response;
     }
 }

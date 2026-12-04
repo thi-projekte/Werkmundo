@@ -29,6 +29,7 @@ export type UserProfile = {
   city?: string;
   country?: string;
   companyEmail?: string;
+  companyPhoneNumber?: string;
   roles?: string[];
   profilePictureUrl?: string;
 };
