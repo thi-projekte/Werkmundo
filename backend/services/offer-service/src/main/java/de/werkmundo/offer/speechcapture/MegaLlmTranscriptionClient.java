@@ -37,6 +37,12 @@ public class MegaLlmTranscriptionClient {
     /** Antwort des Modells, wenn keine verstaendliche Sprache in der Aufnahme ist. */
     static final String NO_SPEECH_MARKER = "[KEINE_SPRACHE]";
 
+    /** Nach so vielen Sekunden wird kein weiterer Versuch gestartet (Proxy-Timeout liegt bei 60 s). */
+    static final long RETRY_BUDGET_SECONDS = 25;
+
+    /** Obergrenze fuer alle Versuche zusammen, knapp unter dem 60-s-Proxy-Timeout. */
+    static final long TOTAL_BUDGET_SECONDS = 55;
+
     static final String SYSTEM_PROMPT = "Du bist ein Spracherkennungssystem (Speech-to-Text). "
             + "Du schreibst ausschließlich auf, was in der Audiodatei tatsächlich gesprochen wird.";
 
@@ -82,30 +88,60 @@ public class MegaLlmTranscriptionClient {
             throw new TranscriptionException("MEGALLM_API_KEY ist am offer-service nicht gesetzt.");
         }
 
-        List<String> models = new ArrayList<>();
-        models.add(model);
-        fallbackModel.filter(m -> !m.isBlank() && !m.equals(model)).ifPresent(models::add);
+        List<String> models = attemptModels();
+        long start = System.nanoTime();
 
         TranscriptionException last = null;
-        for (String modelId : models) {
+        for (int i = 0; i < models.size(); i++) {
+            String modelId = models.get(i);
+            if (i > 0 && secondsSince(start) > RETRY_BUDGET_SECONDS) {
+                // Sonst laeuft der Browser-Request in das 60-s-Proxy-Timeout.
+                LOG.warnf("Kein weiterer Transkriptionsversuch, bereits %d s vergangen.", secondsSince(start));
+                break;
+            }
             try {
-                return call(modelId, audioData, contentType);
+                long remaining = TOTAL_BUDGET_SECONDS - secondsSince(start);
+                String transcript = call(modelId, audioData, contentType, (int) Math.min(timeoutSeconds, remaining));
+                if (!transcript.isEmpty()) {
+                    return transcript;
+                }
+                // Gemini meldet bei einwandfreier Aufnahme gelegentlich [KEINE_SPRACHE]
+                // (getestet 2026-12-04: dieselbe Datei mal erkannt, mal nicht) -> erneut versuchen.
+                LOG.warnf("MegaLLM-Transkription mit %s: keine Sprache erkannt (Versuch %d/%d).",
+                        modelId, i + 1, models.size());
+                last = null;
             } catch (RetryableException e) {
                 LOG.warnf("MegaLLM-Transkription mit %s fehlgeschlagen: %s", modelId, e.getMessage());
                 last = e;
             }
         }
-        throw last;
+        if (last != null) {
+            throw last;
+        }
+        return "";
     }
 
-    private String call(String modelId, byte[] audioData, String contentType) throws TranscriptionException {
+    /** Hauptmodell, dann Fallback; ohne Fallback das Hauptmodell ein zweites Mal. */
+    List<String> attemptModels() {
+        List<String> models = new ArrayList<>();
+        models.add(model);
+        models.add(fallbackModel.filter(m -> !m.isBlank()).orElse(model));
+        return models;
+    }
+
+    private static long secondsSince(long startNanos) {
+        return Duration.ofNanos(System.nanoTime() - startNanos).toSeconds();
+    }
+
+    private String call(String modelId, byte[] audioData, String contentType, int callTimeoutSeconds)
+            throws TranscriptionException {
         String body = buildRequestBody(modelId, audioData, contentType);
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(apiUrl.replaceAll("/+$", "") + "/chat/completions"))
                 .header("Authorization", "Bearer " + apiKey.orElseThrow())
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
-                .timeout(Duration.ofSeconds(timeoutSeconds))
+                .timeout(Duration.ofSeconds(callTimeoutSeconds))
                 .build();
 
         HttpResponse<String> response;
@@ -113,7 +149,7 @@ public class MegaLlmTranscriptionClient {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (java.net.http.HttpTimeoutException e) {
             // Kein zweiter Versuch: sonst laeuft der Browser-Request in das 60-s-Proxy-Timeout.
-            throw new TranscriptionException("MegaLLM antwortet nicht (Timeout nach " + timeoutSeconds + " s).", e);
+            throw new TranscriptionException("MegaLLM antwortet nicht (Timeout nach " + callTimeoutSeconds + " s).", e);
         } catch (IOException e) {
             throw new RetryableException("MegaLLM nicht erreichbar: " + e.getMessage(), e);
         } catch (InterruptedException e) {

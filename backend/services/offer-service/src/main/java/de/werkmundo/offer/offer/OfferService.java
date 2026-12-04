@@ -104,8 +104,9 @@ public class OfferService {
 
     /**
      * Legt das Angebot im Direktmodus als {@code ENTWURF} an. Alle KI-Positionen werden als
-     * manuelle Positionen ({@link OfferPositionType#OTHER}) ohne Preis übernommen, damit der
-     * Handwerker sie in der Angebotsbearbeitung anpassen und bepreisen kann. Die von der KI
+     * manuelle Positionen ({@link OfferPositionType#OTHER}) übernommen, damit der Handwerker sie
+     * in der Angebotsbearbeitung anpassen kann. Hat die KI einen Katalogartikel gewählt, kommen
+     * Name, Einheit und Nettopreis aus dem Katalog, sonst bleibt der Preis 0. Die von der KI
      * geschätzte Arbeitsdauer wird mit dem Stundensatz aus dem user-service als Position ergänzt.
      *
      * @param kiErgebnis Ergebnis des ai-service oder {@code null}, wenn die KI nicht geantwortet hat
@@ -157,11 +158,28 @@ public class OfferService {
                 BigDecimal menge = kiPosition.menge() != null && kiPosition.menge() > 0
                         ? BigDecimal.valueOf(kiPosition.menge())
                         : BigDecimal.ONE;
+                String bezeichnung = kiPosition.bezeichnung().strip();
                 String einheit = kiPosition.einheit() != null && !kiPosition.einheit().isBlank()
                         ? kiPosition.einheit().strip()
                         : "Stk";
-                offer.positions.add(manuellePosition(offer, kiPosition.bezeichnung().strip(),
-                        kiPosition.beschreibung(), menge, einheit, BigDecimal.ZERO, reihenfolge++));
+                BigDecimal einzelPreis = BigDecimal.ZERO;
+
+                // Von der KI gewaehlter Katalogartikel: Name, Einheit und Nettopreis uebernehmen
+                // (wie die Katalogauswahl in der Angebotsbearbeitung). Die Position bleibt eine
+                // manuelle Position ohne katalogProduktId, damit sie bearbeitbar bleibt.
+                MaterialResponse artikel = katalogArtikel(kiPosition.katalogProduktId(), offer.handwerkerId);
+                if (artikel != null) {
+                    if (artikel.name != null && !artikel.name.isBlank()) {
+                        bezeichnung = artikel.name.strip();
+                    }
+                    if (artikel.unit != null && !artikel.unit.isBlank()) {
+                        einheit = artikel.unit.strip();
+                    }
+                    einzelPreis = artikel.netPriceEur().orElse(BigDecimal.ZERO);
+                }
+
+                offer.positions.add(manuellePosition(offer, bezeichnung,
+                        kiPosition.beschreibung(), menge, einheit, einzelPreis, reihenfolge++));
             }
         }
 
@@ -184,6 +202,25 @@ public class OfferService {
                 ? new java.util.ArrayList<>(kiErgebnis.korrekturvorschlaege())
                 : new java.util.ArrayList<>();
         offer.geschaetzteArbeitsdauerStunden = stunden != null ? BigDecimal.valueOf(stunden) : null;
+    }
+
+    /**
+     * Laedt den von der KI gewaehlten Katalogartikel (mit dem Token des Handwerkers).
+     * {@code null} ohne ID oder wenn der Artikel nicht geladen werden kann - die Position wird
+     * dann wie bisher ohne Preis uebernommen.
+     */
+    private MaterialResponse katalogArtikel(String katalogProduktId, String handwerkerId) {
+        if (katalogProduktId == null || katalogProduktId.isBlank()) {
+            return null;
+        }
+        try {
+            return catalogServiceClient.getMaterial(UUID.fromString(katalogProduktId.strip()), handwerkerId);
+        } catch (IllegalArgumentException e) {
+            LOG.warnf("KI lieferte keine gueltige Katalog-ID '%s', Position ohne Preis", katalogProduktId);
+        } catch (Exception e) {
+            LOG.warnf("Katalogartikel %s nicht abrufbar, Position ohne Preis: %s", katalogProduktId, e.getMessage());
+        }
+        return null;
     }
 
     private static OfferPosition manuellePosition(Offer offer, String bezeichnung, String beschreibung,
