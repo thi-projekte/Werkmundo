@@ -19,6 +19,7 @@ import { OfferReviewView } from "./View/offer/OfferReviewView";
 import { OfferShareView } from "./View/offer/OfferShareView";
 import { LogoutView } from "./View/user/LogoutView";
 import { RequireAuth } from "./View/user/RequireAuth";
+import { CustomerOfferView } from "./View/offer/CustomerOfferView";
 
 function HomeView() {
   return (
@@ -84,6 +85,8 @@ export default function App() {
       <Route path="/impressum" element={<ImprintView />} />
       <Route path="/datenschutz" element={<PrivacyView />} />
       <Route path="/angebot/versendet" element={<OfferShareView />} />
+      <Route path="/angebote/annahme/:token" element={<CustomerOfferView />} />
+      <Route path="/angebote/annahme/:token/kontakt" element={<CustomerOfferView contact />} />
       <Route path="/abmelden" element={<LogoutView />} />
       <Route path="/logout" element={<LogoutView />} />
       <Route

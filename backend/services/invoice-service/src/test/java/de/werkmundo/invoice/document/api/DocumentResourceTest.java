@@ -74,6 +74,7 @@ class DocumentResourceTest {
     void readsAndSharesStoredOfferDocument() {
         String documentId = repository.get().save(new Document(DocumentType.OFFER, "stored-offer",
                 "handwerker-42", "kunde-1", null, "angebot-stored-offer.pdf", TEST_PDF));
+        String accessLink = "http://localhost:5173/angebote/annahme/token-123";
 
         given().when().get("/documents/offers/stored-offer")
                 .then().statusCode(200)
@@ -83,8 +84,23 @@ class DocumentResourceTest {
                 .body("fileName", equalTo("angebot-stored-offer.pdf"));
         given().when().get(METADATA_ROUTE + "/pdf", documentId)
                 .then().statusCode(200).contentType("application/pdf");
-        given().when().post("/documents/offers/stored-offer/share").then().statusCode(204);
+        given().contentType("application/json")
+                .body(Map.of("accessLink", accessLink))
+                .when().post("/documents/offers/stored-offer/share").then().statusCode(204);
         assertEquals("kunde-1", adapters.lastSent().customerId());
+        assertEquals(accessLink, adapters.lastAccessLink());
+    }
+
+    @Test
+    @TestSecurity(user = "handwerker-42")
+    void requiresAccessLinkWhenSharingOffer() {
+        repository.get().save(new Document(DocumentType.OFFER, "offer-without-link",
+                "handwerker-42", "kunde-1", null, "angebot-offer-without-link.pdf", TEST_PDF));
+
+        given().contentType("application/json")
+                .body("{}")
+                .when().post("/documents/offers/offer-without-link/share")
+                .then().statusCode(400);
     }
 
     @Test
@@ -155,8 +171,8 @@ class DocumentResourceTest {
 
     @Test
     @TestSecurity(user = "handwerker-42")
-    void doesNotPersistOfferWithoutPositions() {
-        given().contentType("application/json")
+    void createsOfferDocumentWithoutPositions() {
+        String id = given().contentType("application/json")
                 .body("""
                         {
                           "snapshot": {
@@ -167,15 +183,22 @@ class DocumentResourceTest {
                             "netAmount": 0,
                             "taxLines": [],
                             "totalAmount": 0,
-                            "currency": "EUR",
-                            "notes": "ENTWURF: Keine Angebotspositionen vorhanden."
+                            "currency": "EUR"
                           },
                           "customerId": "kunde-1",
                           "recipientEmail": "kunde@example.com"
                         }
                         """)
                 .when().post("/documents/offers/offer-empty/generate")
-                .then().statusCode(400);
+                .then().statusCode(201).extract().path("documentId");
+
+        given().when().get(METADATA_ROUTE, id).then().statusCode(200)
+                .body("type", equalTo("OFFER"))
+                .body("referenceId", equalTo("offer-empty"));
+        byte[] pdf = given().when().get(METADATA_ROUTE + "/pdf", id)
+                .then().statusCode(200).contentType("application/pdf")
+                .extract().asByteArray();
+        assertArrayEquals(TEST_PDF, pdf);
     }
 
     @Test
@@ -184,7 +207,9 @@ class DocumentResourceTest {
         String id = repository.get().save(new Document(DocumentType.OFFER, "foreign-offer", "handwerker-42",
                 "kunde-1", null, "angebot-foreign-offer.pdf", TEST_PDF));
         given().when().get(METADATA_ROUTE + "/pdf", id).then().statusCode(404);
-        given().when().post("/documents/offers/foreign-offer/share").then().statusCode(404);
+        given().contentType("application/json")
+                .body(Map.of("accessLink", "http://localhost:5173/angebote/annahme/token"))
+                .when().post("/documents/offers/foreign-offer/share").then().statusCode(404);
         given().when().get("/documents").then().statusCode(200).body("size()", equalTo(0));
     }
 
@@ -223,9 +248,14 @@ class DocumentResourceTest {
     @ApplicationScoped
     static class TestAdapters {
         private final AtomicReference<Document> lastSent = new AtomicReference<>();
+        private final AtomicReference<String> lastAccessLink = new AtomicReference<>();
 
         Document lastSent() {
             return lastSent.get();
+        }
+
+        String lastAccessLink() {
+            return lastAccessLink.get();
         }
 
         @Produces
@@ -244,7 +274,10 @@ class DocumentResourceTest {
 
         @Produces
         DocumentSender documentSender() {
-            return lastSent::set;
+            return (document, accessLink) -> {
+                lastSent.set(document);
+                lastAccessLink.set(accessLink);
+            };
         }
 
         @Produces

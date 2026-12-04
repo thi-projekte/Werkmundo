@@ -187,8 +187,45 @@ public class OfferResource {
     @Path("/angebote/annahme/{token}")
     @PermitAll
     public Response getPublicOffer(@PathParam("token") String token) {
-        OfferResponse response = offerService.getPublicOffer(token);
-        return Response.ok(response).build();
+        OfferResponse offer = offerService.getPublicOffer(token);
+
+        if (!java.util.Set.of(
+                "VERSENDET", "ANGENOMMEN", "ABGELEHNT", "AENDERUNG_GEWUENSCHT"
+        ).contains(offer.status)) {
+            throw new jakarta.ws.rs.NotFoundException("Angebot nicht verfügbar.");
+        }
+
+        var positions = offer.positions == null
+                ? java.util.List.<PublicOfferPosition>of()
+                : offer.positions.stream()
+                        .map(position -> new PublicOfferPosition(
+                                position.bezeichnung,
+                                position.menge == null ? "" : position.menge.toString(),
+                                position.einheit,
+                                position.positionsPreis))
+                        .toList();
+
+            return Response.ok(new PublicOffer(
+                        offer.offerNumber, offer.title, offer.status, positions,
+                        offer.dispatchCompanyEmail, offer.dispatchCompanyPhone))
+                .header("Cache-Control", "no-store")
+                .build();
+    }
+
+        public record PublicOffer(
+            String offerNumber,
+            String title,
+            String status,
+            java.util.List<PublicOfferPosition> positions,
+            String companyEmail,
+            String companyPhoneNumber) {
+    }
+
+    public record PublicOfferPosition(
+            String bezeichnung,
+            String menge,
+            String einheit,
+            java.math.BigDecimal positionsPreis) {
     }
 
     /**
@@ -256,6 +293,38 @@ public class OfferResource {
         offerService.setStatusVersendet(businessKey);
         return Response.ok().build();
     }
+
+    @POST
+    @Path("/offers/{businessKey}/mail-dispatch-number")
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed("OWNER")
+    public Response reserveMailDispatchNumber(@PathParam("businessKey") String businessKey) {
+        String offerNumber = offerService.reserveMailDispatchNumber(businessKey, jwt.getSubject());
+        return Response.ok(java.util.Map.of("offerNumber", offerNumber)).build();
+    }
+
+    @POST
+    @Path("/offers/{businessKey}/mail-dispatch-confirmation")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @RolesAllowed("OWNER")
+    public Response confirmMailDispatch(
+            @PathParam("businessKey") String businessKey,
+            @Valid DispatchContact contact) {
+        offerService.confirmMailDispatch(
+                businessKey,
+                jwt.getSubject(),
+                contact == null ? null : contact.companyEmail(),
+                contact == null ? null : contact.companyPhoneNumber());
+        return Response.noContent().build();
+    }
+
+    public record DispatchContact(
+            @jakarta.validation.constraints.Email
+            @jakarta.validation.constraints.Size(max = 254) String companyEmail,
+            @jakarta.validation.constraints.Size(max = 40)
+            @jakarta.validation.constraints.Pattern(regexp = "[+0-9 ()/\\-.]+") String companyPhoneNumber) {
+    }
+
 
     /**
      * Ändert den Status eines Angebots manuell durch den Handwerker.

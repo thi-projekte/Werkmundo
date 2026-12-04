@@ -16,7 +16,10 @@ function Invoke-Docker {
         $result = & docker @Arguments
         $commandExitCode = $LASTEXITCODE
     } finally { $ErrorActionPreference = $oldPreference }
-    if ($commandExitCode -ne 0) { throw "Docker stopped with exit code $commandExitCode. Existing data was not deleted." }
+    if ($commandExitCode -ne 0) {
+    $result | Out-Host
+    throw "Docker stopped with exit code $commandExitCode. Existing data was not deleted."
+}
     return $result
 }
 
