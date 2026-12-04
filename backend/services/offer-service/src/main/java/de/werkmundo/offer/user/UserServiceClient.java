@@ -28,6 +28,13 @@ public interface UserServiceClient {
     StundensatzResponse getStundensatz();
 
     /**
+     * Ruft die Verrechnungssaetze je Mitarbeitergruppe (Meister, Geselle, ...) ab.
+     */
+    @GET
+    @Path("/profile/labor-rates")
+    LaborRatesResponse getVerrechnungssaetze();
+
+    /**
      * Ruft die Anfahrtskostenkonfiguration des Handwerkers ab.
      *
      * @return Konfigurationsobjekt mit Modell, Beträgen und Handwerkeradresse

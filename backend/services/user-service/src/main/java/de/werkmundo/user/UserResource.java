@@ -9,6 +9,7 @@ import de.werkmundo.user.api.dto.CompanyUpdateRequest;
 import de.werkmundo.user.api.dto.CustomerCreateRequest;
 import de.werkmundo.user.api.dto.CustomerResponse;
 import de.werkmundo.user.api.dto.CustomerUpdateRequest;
+import de.werkmundo.user.api.dto.LaborRatesDto;
 import de.werkmundo.user.api.dto.ProfileUpdateRequest;
 import de.werkmundo.user.api.dto.PasswordResetRequest;
 import de.werkmundo.user.api.dto.RegistrationRequest;
@@ -80,6 +81,27 @@ public class UserResource {
         response.put("stundensatz", user.hourlyRate != null ? user.hourlyRate : 0.0);
 
         return Response.ok(response).build();
+    }
+
+    /** Verrechnungssaetze je Mitarbeitergruppe (Meister, Geselle, ...) aus dem Profil. */
+    @GET
+    @Path("/profile/labor-rates")
+    @RolesAllowed({"OWNER", "EMPLOYEE"})
+    public LaborRatesDto getLaborRates() {
+        return LaborRatesDto.fromJson(currentUserService.syncUserWithDatabase().laborRatesJson);
+    }
+
+    @PUT
+    @Path("/profile/labor-rates")
+    @RolesAllowed({"OWNER"})
+    public Response updateLaborRates(LaborRatesDto data) {
+        String fehler = data == null ? "Body fehlt" : data.validate();
+        if (fehler != null) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(Map.of("message", fehler)).build();
+        }
+        UserEntity user = currentUserService.syncUserWithDatabase();
+        companyService.updateLaborRates(user.id, data);
+        return Response.ok(LaborRatesDto.fromJson(data.toJson())).build();
     }
 
     @GET

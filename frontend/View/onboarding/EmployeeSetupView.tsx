@@ -21,7 +21,7 @@ export function EmployeeSetupView() {
         className="wm-setup-card"
         onSubmit={(event) => {
           event.preventDefault();
-          continueToInvoices();
+          void continueToInvoices();
         }}
       >
         <div className="wm-setup-intro">

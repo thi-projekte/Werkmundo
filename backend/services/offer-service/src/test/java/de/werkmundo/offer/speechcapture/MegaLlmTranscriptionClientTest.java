@@ -38,6 +38,8 @@ class MegaLlmTranscriptionClientTest {
         assertEquals("text", content.path(1).path("type").asText());
         assertFalse(content.path(1).path("text").asText().contains("Handwerk"),
                 "Kein Fachkontext im Prompt - verleitet das Modell bei Stille zum Erfinden");
+        assertFalse(MegaLlmTranscriptionClient.PROMPT.matches("(?s).*\\d.*"),
+                "Keine Beispielwerte im Prompt - das Modell gibt sie sonst statt des Gesagten zurueck");
     }
 
     @Test

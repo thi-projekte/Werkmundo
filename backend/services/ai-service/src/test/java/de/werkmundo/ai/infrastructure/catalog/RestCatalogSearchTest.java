@@ -17,17 +17,20 @@ class RestCatalogSearchTest {
     private final List<String> handwerker = new ArrayList<>();
 
     /**
-     * Verhaelt sich wie der catalog-service: ganzer Begriff als Teilstring, ohne Gross/Klein.
+     * Verhaelt sich wie der catalog-service: jedes Wort muss als Teilstring vorkommen, ohne Gross/Klein.
      * Bewusst ein Lambda statt einer Klasse - Quarkus wuerde eine Klasse als Bean aufnehmen.
      */
     private CatalogSearchClient fake(List<CatalogCandidateDto> artikel) {
         return (query, limit, handwerkerId) -> {
             anfragen.add(query);
             handwerker.add(handwerkerId);
-            String q = query.toLowerCase(Locale.ROOT);
+            String[] woerter = query.toLowerCase(Locale.ROOT).trim().split("\s+");
             return new CatalogSearchResponse(artikel.stream()
-                    .filter(a -> String.join(" ", a.articleNumber(), a.name(), a.description(), a.category())
-                            .toLowerCase(Locale.ROOT).contains(q))
+                    .filter(a -> {
+                        String text = String.join(" ", a.articleNumber(), a.name(), a.description(), a.category())
+                                .toLowerCase(Locale.ROOT);
+                        return java.util.Arrays.stream(woerter).allMatch(text::contains);
+                    })
                     .limit(limit)
                     .toList());
         };
@@ -42,7 +45,10 @@ class RestCatalogSearchTest {
             a("2", "EV-38", "Eckventil 3/8 Zoll mit Filter"),
             a("3", "KR-15", "Kupferrohr 15x1 mm, 5 m"),
             a("4", "SR-4", "Spanplattenschraube 4x40"),
-            a("5", "WB-11", "Wallbox 11 kW"))));
+            a("5", "WB-11", "Wallbox 11 kW"),
+            a("6", "GS1022LAN", "Steckdose 1-fach SCHUKO 45x45 aluminium"),
+            a("7", "GS1022WHI", "Steckdose 1-fach SCHUKO 45x45 weiß"),
+            a("8", "BRA1201", "Blende CEE-Steckdose Aluminium"))));
 
     @Test
     void ganzerBegriffMitTrefferBrauchtKeineWortsuche() {
@@ -87,5 +93,24 @@ class RestCatalogSearchTest {
             throw new IllegalStateException("down");
         });
         assertEquals(List.of(), kaputt.search("Kabel", 15, "hw"));
+    }
+
+    @Test
+    void steckdoseMitAluGehaeuseFindetAluSteckdosenZuerst() {
+        List<ProduktKandidat> treffer = search.search("Steckdose Aluminium-Gehäuse", 15, "hw-1");
+        assertEquals(List.of("6", "8"), treffer.subList(0, 2).stream().map(ProduktKandidat::id).toList(),
+                "Artikel mit Steckdose UND Aluminium vor reinen Steckdosen");
+        assertTrue(treffer.stream().anyMatch(k -> k.id().equals("7")), "lockere Stufe liefert weitere Steckdosen");
+    }
+
+    @Test
+    void suchstufenVonStrengNachLocker() {
+        assertEquals(List.of(
+                        List.of("Steckdosen Alu Gehäuse"),
+                        List.of("steckdos gehäus alu"),
+                        List.of("gehäus alu", "steckdos alu", "steckdos gehäus"),
+                        List.of("steckdos", "gehäus", "alu")),
+                RestCatalogSearch.suchstufen("Steckdosen Alu Gehäuse",
+                        RestCatalogSearch.suchwoerter("Steckdosen Alu Gehäuse")));
     }
 }

@@ -6,6 +6,7 @@ import {
   type CompanySetupForm,
 } from "../../Model/onboarding/setupForms";
 import { updateOnboardingStatus } from "../../Model/onboarding/onboardingStatus";
+import { saveLaborRates } from "../../infrastructure/api/userApi";
 
 function readCompanySetup(): CompanySetupForm {
   const saved = sessionStorage.getItem(COMPANY_SETUP_STORAGE_KEY);
@@ -68,15 +69,19 @@ export function useCompanySetupViewModel() {
       employees: current.employees.filter((_, employeeIndex) => employeeIndex !== index),
     }));
 
-  const continueToInvoices = () => {
+  const continueToInvoices = async () => {
     setError("");
     try {
+      // Im Profil speichern: die KI-Angebotserstellung bepreist damit z. B. "7 Meisterstunden".
+      await saveLaborRates(form.employees);
       sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify(form));
       updateOnboardingStatus({ employees: true });
       navigate("/einrichtung/rechnungen");
-    } catch (storageError) {
-      console.error("Die Mitarbeiterdaten konnten nicht gespeichert werden:", storageError);
-      setError("Deine Angaben konnten nicht gespeichert werden. Bitte versuche es erneut.");
+    } catch (saveError) {
+      console.error("Die Mitarbeiterdaten konnten nicht gespeichert werden:", saveError);
+      setError(saveError instanceof Error && saveError.message.startsWith("Bitte")
+        ? saveError.message
+        : "Deine Angaben konnten nicht gespeichert werden. Bitte versuche es erneut.");
     }
   };
 
