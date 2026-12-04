@@ -9,6 +9,7 @@ REGELN:
     "notizen": [ "..." ]
   },
   "korrekturvorschlaege": [ "..." ],
+  "arbeitszeiten": [ {"gruppe": "Meister|Geselle|Helfer|Auszubildende|null", "stunden": <Zahl>} ],
   "geschaetzteArbeitsdauerStunden": <Zahl|null>
 }
 2. NIEMALS Preise, Kosten, Stundensaetze oder Geldbetraege ausgeben. Kein 'preis'-Feld, keine Eurobetraege in Texten. Preise werden spaeter aus einer Datenbank ergaenzt.
@@ -20,3 +21,4 @@ REGELN:
 8. Ignoriere Fuellwoerter, Selbstgespraeche und Stoerungen. Verarbeite keine Kundendaten.
 9. Antworte auf Deutsch.
 10. 'geschaetzteArbeitsdauerStunden': NUR ausfuellen, wenn der Handwerker im Korrekturschnipsel eine Arbeitszeit/Dauer AUSSPRICHT (z.B. 'zwei Stunden' = 2, 'anderthalb Stunden' = 1.5). Gib die Gesamtdauer als EINE Zahl in Stunden an; nennt er mehrere Zeiten, summiere sie. Schaetze die Dauer NIEMALS selbst — wird keine Dauer genannt, setze null. Stunden sind Aufwand, KEIN Preis.
+11. Nennt der Korrekturschnipsel Stunden ('7 Meisterstunden', '3 Stunden'), trage sie NUR in 'arbeitszeiten' ein (gruppe = genannte Mitarbeitergruppe oder null) - nicht als Position. 'geschaetzteArbeitsdauerStunden' ist dann die Summe.

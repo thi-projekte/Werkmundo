@@ -1,4 +1,9 @@
 import { authorizedFetch, authorizedJson } from "../http/apiClient";
+import {
+  formatHourlyRate,
+  parseHourlyRate,
+  type Employee,
+} from "../../Model/onboarding/setupForms";
 
 export type CustomerProfile = {
   id: number;
@@ -74,6 +79,39 @@ export async function getProfilePicturePreview(path: string): Promise<string> {
   const response = await authorizedFetch(url.toString(), { headers: { Accept: "image/*" } });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return URL.createObjectURL(await response.blob());
+}
+
+type LaborRatesResponse = {
+  verrechnungssaetze: { gruppe: string; stundensatz: number }[];
+};
+
+/**
+ * Verrechnungssätze je Mitarbeitergruppe aus dem Profil (Datenbank).
+ * Die KI-Angebotserstellung bepreist damit z. B. "7 Meisterstunden".
+ */
+export async function getLaborRates(): Promise<Employee[]> {
+  const data = await authorizedJson<LaborRatesResponse>(`${userServiceUrl}/profile/labor-rates`);
+  return (data.verrechnungssaetze ?? []).map((satz) => ({
+    group: satz.gruppe,
+    hourlyRate: formatHourlyRate(satz.stundensatz),
+  }));
+}
+
+export async function saveLaborRates(employees: Employee[]): Promise<void> {
+  const verrechnungssaetze = employees
+    .filter((employee) => employee.group.trim() !== "")
+    .map((employee) => {
+      const stundensatz = parseHourlyRate(employee.hourlyRate);
+      if (stundensatz === null) {
+        throw new Error(`Bitte einen gültigen Verrechnungssatz für ${employee.group} eintragen.`);
+      }
+      return { gruppe: employee.group.trim(), stundensatz };
+    });
+  await authorizedJson<LaborRatesResponse>(`${userServiceUrl}/profile/labor-rates`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ verrechnungssaetze }),
+  });
 }
 
 export function getCustomers(): Promise<CustomerProfile[]> {

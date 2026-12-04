@@ -184,24 +184,87 @@ public class OfferService {
         }
 
         Double stunden = kiErgebnis.geschaetzteArbeitsdauerStunden();
-        if (stunden != null && stunden > 0) {
-            BigDecimal stundensatz = BigDecimal.ZERO;
-            try {
-                var antwort = userServiceClient.getStundensatz();
-                if (antwort != null && antwort.stundensatz != null) {
-                    stundensatz = antwort.stundensatz;
-                }
-            } catch (Exception e) {
-                LOG.warnf("Stundensatz nicht abrufbar, Arbeitszeit ohne Preis: %s", e.getMessage());
+        List<AiAnalyzeResult.Arbeitszeit> arbeitszeiten = kiErgebnis.arbeitszeiten() == null
+                ? List.of()
+                : kiErgebnis.arbeitszeiten().stream()
+                        .filter(a -> a != null && a.stunden() != null && a.stunden() > 0)
+                        .toList();
+        if (!arbeitszeiten.isEmpty()) {
+            // Je ausgesprochener Gruppe ("7 Meisterstunden") eine Position mit dem Satz aus dem Profil.
+            Stundensaetze saetze = ladeStundensaetze();
+            for (AiAnalyzeResult.Arbeitszeit arbeitszeit : arbeitszeiten) {
+                String gruppe = arbeitszeit.gruppe() == null || arbeitszeit.gruppe().isBlank()
+                        ? null : arbeitszeit.gruppe().strip();
+                offer.positions.add(manuellePosition(offer,
+                        gruppe == null ? "Arbeitszeit" : "Arbeitszeit " + gruppe, null,
+                        BigDecimal.valueOf(arbeitszeit.stunden()), "h", saetze.fuer(gruppe), reihenfolge++));
             }
+            if (stunden == null) {
+                stunden = arbeitszeiten.stream().mapToDouble(AiAnalyzeResult.Arbeitszeit::stunden).sum();
+            }
+        } else if (stunden != null && stunden > 0) {
             offer.positions.add(manuellePosition(offer, "Arbeitszeit", null,
-                    BigDecimal.valueOf(stunden), "h", stundensatz, reihenfolge));
+                    BigDecimal.valueOf(stunden), "h", ladeStundensaetze().fuer(null), reihenfolge));
         }
 
         offer.korrekturvorschlaege = kiErgebnis.korrekturvorschlaege() != null
                 ? new java.util.ArrayList<>(kiErgebnis.korrekturvorschlaege())
                 : new java.util.ArrayList<>();
         offer.geschaetzteArbeitsdauerStunden = stunden != null ? BigDecimal.valueOf(stunden) : null;
+    }
+
+    /** Laedt Standard-Stundensatz und Verrechnungssaetze je Gruppe; Fehler → Satz 0. */
+    private Stundensaetze ladeStundensaetze() {
+        BigDecimal standard = null;
+        List<de.werkmundo.offer.user.LaborRatesResponse.Satz> gruppen = List.of();
+        try {
+            var antwort = userServiceClient.getStundensatz();
+            if (antwort != null && antwort.stundensatz != null && antwort.stundensatz.signum() > 0) {
+                standard = antwort.stundensatz;
+            }
+        } catch (Exception e) {
+            LOG.warnf("Stundensatz nicht abrufbar: %s", e.getMessage());
+        }
+        try {
+            var antwort = userServiceClient.getVerrechnungssaetze();
+            if (antwort != null && antwort.verrechnungssaetze != null) {
+                gruppen = antwort.verrechnungssaetze;
+            }
+        } catch (Exception e) {
+            LOG.warnf("Verrechnungssaetze nicht abrufbar: %s", e.getMessage());
+        }
+        return new Stundensaetze(standard, gruppen);
+    }
+
+    /**
+     * Stundensaetze des Handwerkers. {@link #fuer(String)}: Satz der genannten Gruppe
+     * ("Meister" passt auch zu "Meisterin"), sonst der Standard-Stundensatz, sonst der erste
+     * hinterlegte Gruppensatz, sonst 0 (dann traegt der Handwerker den Preis selbst ein).
+     */
+    record Stundensaetze(BigDecimal standard, List<de.werkmundo.offer.user.LaborRatesResponse.Satz> gruppen) {
+
+        BigDecimal fuer(String gruppe) {
+            List<de.werkmundo.offer.user.LaborRatesResponse.Satz> gueltig = gruppen.stream()
+                    .filter(s -> s != null && s.gruppe != null && s.stundensatz != null)
+                    .toList();
+            if (gruppe != null) {
+                String g = normalisiere(gruppe);
+                for (var satz : gueltig) {
+                    String n = normalisiere(satz.gruppe);
+                    if (n.equals(g) || n.startsWith(g) || g.startsWith(n)) {
+                        return satz.stundensatz;
+                    }
+                }
+            }
+            if (standard != null) {
+                return standard;
+            }
+            return gueltig.isEmpty() ? BigDecimal.ZERO : gueltig.get(0).stundensatz;
+        }
+
+        private static String normalisiere(String s) {
+            return s.strip().toLowerCase(java.util.Locale.GERMAN);
+        }
     }
 
     /**

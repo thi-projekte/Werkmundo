@@ -23,10 +23,10 @@ import java.util.Set;
  * Produktsuche ueber den echten catalog-service. Aktiv mit {@code CATALOG_MOCK_ENABLED=false}.
  * Fehler werden als "kein Treffer" behandelt (leere Liste), damit die Verarbeitung weiterlaeuft.
  *
- * <p>Der catalog-service sucht den <b>ganzen</b> Suchbegriff als Teilstring. Eine KI-Bezeichnung
- * wie "Eckventile Bad" oder "Kupferrohr 15 mm" findet so oft nichts. Daher: erst der ganze
- * Begriff, und wenn das nicht reicht, zusaetzlich die einzelnen Woerter in Grundform
- * ("eckventile" → "eckventil"). Die Treffer werden danach sortiert, wie viele Suchwoerter sie
+ * <p>Der catalog-service verlangt, dass jedes Wort der Anfrage vorkommt (Reihenfolge egal). Eine
+ * KI-Bezeichnung wie "Steckdosen Aluminium-Gehaeuse" findet so oft nichts. Daher wird stufenweise
+ * gelockert: ganzer Begriff, alle Woerter in Grundform ("steckdosen" → "steckdos"), je ein Wort
+ * weniger, einzelne Woerter. Die Treffer werden danach sortiert, wie viele Suchwoerter sie
  * enthalten; die Auswahl trifft danach das LLM (Call 2).
  */
 @ApplicationScoped
@@ -35,9 +35,9 @@ public class RestCatalogSearch implements CatalogSearchPort {
 
     private static final Logger LOG = Logger.getLogger(RestCatalogSearch.class);
 
-    /** Hoechstens so viele Einzelwoerter werden zusaetzlich gesucht (die laengsten zuerst). */
+    /** Hoechstens so viele Suchwoerter werden ausgewertet (die laengsten zuerst). */
     static final int MAX_WORD_SEARCHES = 4;
-    /** Treffer pro Einzelwort-Suche, bevor neu sortiert wird. */
+    /** Treffer pro gelockerter Suche, bevor neu sortiert wird. */
     static final int WORD_SEARCH_LIMIT = 25;
 
     private static final Set<String> STOPWOERTER = Set.of(
@@ -58,30 +58,61 @@ public class RestCatalogSearch implements CatalogSearchPort {
         }
         String q = query.strip();
         try {
-            List<ProduktKandidat> exakt = remoteSearch(q, limit, handwerkerId);
             List<String> woerter = suchwoerter(q);
-            if (exakt.size() >= limit || woerter.isEmpty()
-                    || (woerter.size() == 1 && woerter.get(0).equalsIgnoreCase(q))) {
-                return exakt;
-            }
-
             Map<String, ProduktKandidat> alle = new LinkedHashMap<>();
-            exakt.forEach(k -> alle.putIfAbsent(schluessel(k), k));
-            for (String wort : woerter) {
-                remoteSearch(wort, WORD_SEARCH_LIMIT, handwerkerId)
-                        .forEach(k -> alle.putIfAbsent(schluessel(k), k));
-            }
             Set<String> exaktIds = new LinkedHashSet<>();
-            exakt.forEach(k -> exaktIds.add(schluessel(k)));
+
+            // Der catalog-service verlangt, dass ALLE Woerter vorkommen. Daher von streng nach locker:
+            // ganzer Begriff → alle Grundformen → je ein Wort weniger → einzelne Woerter.
+            for (List<String> stufe : suchstufen(q, woerter)) {
+                for (String anfrage : stufe) {
+                    List<ProduktKandidat> treffer = remoteSearch(anfrage, anfrage.equals(q) ? limit : WORD_SEARCH_LIMIT,
+                            handwerkerId);
+                    for (ProduktKandidat k : treffer) {
+                        alle.putIfAbsent(schluessel(k), k);
+                        if (anfrage.equals(q)) {
+                            exaktIds.add(schluessel(k));
+                        }
+                    }
+                }
+                if (alle.size() >= limit) {
+                    break;
+                }
+            }
 
             List<ProduktKandidat> sortiert = rank(new ArrayList<>(alle.values()), woerter, exaktIds, limit);
-            LOG.debugf("Katalogsuche '%s': %d exakt, %d nach Wortsuche (%s).",
-                    q, exakt.size(), sortiert.size(), woerter);
+            LOG.debugf("Katalogsuche '%s' (%s): %d Kandidaten.", q, woerter, sortiert.size());
             return sortiert;
         } catch (RuntimeException e) {
             LOG.warnf("catalog-service-Suche fehlgeschlagen, behandle als 'kein Treffer': %s", e.getMessage());
             return List.of();
         }
+    }
+
+    /** Suchanfragen von streng nach locker, jede Stufe eine Liste von Anfragen. */
+    static List<List<String>> suchstufen(String query, List<String> woerter) {
+        List<List<String>> stufen = new ArrayList<>();
+        stufen.add(List.of(query));
+        if (woerter.isEmpty()) {
+            return stufen;
+        }
+        String alleWoerter = String.join(" ", woerter);
+        if (!alleWoerter.equalsIgnoreCase(query)) {
+            stufen.add(List.of(alleWoerter));
+        }
+        if (woerter.size() >= 3) {
+            List<String> ohneEines = new ArrayList<>();
+            for (int i = 0; i < woerter.size(); i++) {
+                List<String> rest = new ArrayList<>(woerter);
+                rest.remove(i);
+                ohneEines.add(String.join(" ", rest));
+            }
+            stufen.add(ohneEines);
+        }
+        if (woerter.size() >= 2) {
+            stufen.add(woerter);
+        }
+        return stufen;
     }
 
     private List<ProduktKandidat> remoteSearch(String q, int limit, String handwerkerId) {

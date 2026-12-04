@@ -12,8 +12,19 @@ import java.util.List;
 public record AiAnalyzeResult(
         Positionen strukturierteAngebotspositionen,
         List<String> korrekturvorschlaege,
-        Double geschaetzteArbeitsdauerStunden
+        Double geschaetzteArbeitsdauerStunden,
+        List<Arbeitszeit> arbeitszeiten
 ) {
+
+    public AiAnalyzeResult(Positionen strukturierteAngebotspositionen, List<String> korrekturvorschlaege,
+                           Double geschaetzteArbeitsdauerStunden) {
+        this(strukturierteAngebotspositionen, korrekturvorschlaege, geschaetzteArbeitsdauerStunden, List.of());
+    }
+
+    /** Ausgesprochene Arbeitszeit, z. B. "7 Meisterstunden" → ("Meister", 7); gruppe kann null sein. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Arbeitszeit(String gruppe, Double stunden) {
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Positionen(List<Position> leistungen, List<Position> material, List<String> notizen) {

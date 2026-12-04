@@ -6,6 +6,7 @@ import de.werkmundo.offer.ai.AiDirectClient;
 import de.werkmundo.offer.catalog.CatalogServiceClient;
 import de.werkmundo.offer.catalog.MaterialResponse;
 import de.werkmundo.offer.processengine.ProcessEngineClient;
+import de.werkmundo.offer.user.LaborRatesResponse;
 import de.werkmundo.offer.user.StundensatzResponse;
 import de.werkmundo.offer.user.UserServiceClient;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -192,5 +193,42 @@ class CreateOfferWithDirectAiTest {
                 .statusCode(201)
                 .body("positions[0].bezeichnung", equalTo("Kabel"))
                 .body("positions[0].einzelPreis", equalTo(0.0f));
+    }
+
+    @Test
+    void bepreistArbeitszeitJeMitarbeitergruppeMitDemProfilsatz() {
+        StundensatzResponse standard = new StundensatzResponse();
+        standard.stundensatz = new BigDecimal("60.00");
+        when(userServiceClient.getStundensatz()).thenReturn(standard);
+        LaborRatesResponse saetze = new LaborRatesResponse();
+        saetze.verrechnungssaetze = List.of(
+                new LaborRatesResponse.Satz("Geselle", new BigDecimal("75.00")),
+                new LaborRatesResponse.Satz("Meister", new BigDecimal("115.00")));
+        when(userServiceClient.getVerrechnungssaetze()).thenReturn(saetze);
+
+        AiAnalyzeResult ergebnis = new AiAnalyzeResult(
+                new AiAnalyzeResult.Positionen(List.of(), List.of(), List.of()),
+                List.of(), 9.0,
+                List.of(new AiAnalyzeResult.Arbeitszeit("Meister", 7.0),
+                        new AiAnalyzeResult.Arbeitszeit(null, 2.0)));
+        when(aiDirectClient.analysiere(anyString(), eq(OWNER), anyString())).thenReturn(Optional.of(ergebnis));
+
+        given()
+                .contentType("application/json")
+                .body("""
+                        {"customerId": "7", "speechSnippet": "7 Meisterstunden und 2 Stunden"}
+                        """)
+                .when()
+                .post("/offers")
+                .then()
+                .statusCode(201)
+                .body("positions", hasSize(2))
+                .body("positions[0].bezeichnung", equalTo("Arbeitszeit Meister"))
+                .body("positions[0].einheit", equalTo("h"))
+                .body("positions[0].einzelPreis", equalTo(115.0f))
+                .body("positions[0].positionsPreis", equalTo(805.0f))
+                .body("positions[1].bezeichnung", equalTo("Arbeitszeit"))
+                .body("positions[1].einzelPreis", equalTo(60.0f))
+                .body("gesamtPreis", equalTo(925.0f));
     }
 }

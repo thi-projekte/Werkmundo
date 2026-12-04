@@ -13,6 +13,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -78,18 +79,53 @@ public class PostgresMaterialRepository implements MaterialRepository, CatalogRe
         }
     }
 
+    /** Hoechstens so viele Suchwoerter werden ausgewertet. */
+    static final int MAX_SEARCH_WORDS = 8;
+
+    /**
+     * Suche im aktiven Katalog. Jedes Wort der Suche muss (als Teilstring, ohne Gross/Klein) in
+     * Artikelnummer, Name, Hersteller, Beschreibung oder Kategorie vorkommen - die Reihenfolge der
+     * Woerter ist egal ("Steckdose alu" findet "Steckdose 1-fach SCHUKO ... aluminium").
+     * Sortierung nach Relevanz: exakte Artikelnummer, ganzer Begriff im Namen, Anzahl der Woerter
+     * im Namen, Name beginnt mit einem der Woerter, kuerzerer Name, Artikelnummer.
+     * Ein einzelnes Wort verhaelt sich wie bisher (Teilstringsuche).
+     */
     @Override
     public List<CatalogItem> search(String ownerId, String query, int limit) {
-        String sql = """
-                SELECT * FROM material WHERE owner_id = %s
-                AND strpos(lower(concat_ws(' ', article_number, name, manufacturer, description, category)), lower(?)) > 0
-                ORDER BY (lower(article_number) = lower(?)) DESC, article_number LIMIT ?
-                """.formatted(ACTIVE_OWNER);
-        try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, ownerId);
-            statement.setString(2, query);
-            statement.setString(3, query);
-            statement.setInt(4, limit);
+        List<String> words = searchWords(query);
+        String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        StringBuilder sql = new StringBuilder("SELECT * FROM material WHERE owner_id = ").append(ACTIVE_OWNER);
+        List<Object> params = new ArrayList<>();
+        params.add(ownerId);
+        String text = "lower(concat_ws(' ', article_number, name, manufacturer, description, category))";
+        for (String word : words) {
+            sql.append(" AND strpos(").append(text).append(", ?) > 0");
+            params.add(word);
+        }
+        if (words.isEmpty()) {
+            sql.append(" ORDER BY article_number");
+        } else {
+            sql.append(" ORDER BY (lower(article_number) = ?) DESC, (strpos(lower(name), ?) > 0) DESC, (");
+            params.add(needle);
+            params.add(needle);
+            for (int i = 0; i < words.size(); i++) {
+                sql.append(i == 0 ? "" : " + ").append("(strpos(lower(name), ?) > 0)::int");
+                params.add(words.get(i));
+            }
+            sql.append(") DESC, (");
+            for (int i = 0; i < words.size(); i++) {
+                sql.append(i == 0 ? "" : " OR ").append("strpos(lower(name), ?) = 1");
+                params.add(words.get(i));
+            }
+            sql.append(") DESC, length(name), article_number");
+        }
+        sql.append(" LIMIT ?");
+        params.add(limit);
+
+        try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                statement.setObject(i + 1, params.get(i));
+            }
             try (var rows = statement.executeQuery()) {
                 List<CatalogItem> result = new ArrayList<>();
                 while (rows.next()) result.add(item(rows));
@@ -98,6 +134,15 @@ public class PostgresMaterialRepository implements MaterialRepository, CatalogRe
         } catch (SQLException e) {
             throw new IllegalStateException("Katalog konnte nicht durchsucht werden", e);
         }
+    }
+
+    static List<String> searchWords(String query) {
+        if (query == null || query.isBlank()) return List.of();
+        return java.util.Arrays.stream(query.trim().toLowerCase(Locale.ROOT).split("\s+"))
+                .filter(word -> !word.isEmpty())
+                .distinct()
+                .limit(MAX_SEARCH_WORDS)
+                .toList();
     }
 
     @Override

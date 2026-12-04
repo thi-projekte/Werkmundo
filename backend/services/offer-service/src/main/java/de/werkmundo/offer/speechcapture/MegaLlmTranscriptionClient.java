@@ -48,11 +48,13 @@ public class MegaLlmTranscriptionClient {
 
     // Bewusst OHNE Hinweis auf Handwerk/Material: mit so einem Kontext erfindet Gemini bei Stille
     // oder Rauschen komplette Auftraege (Fliesen, Parkett, ...), getestet am 2026-12-01.
+    // Ebenso OHNE Beispielwerte: das fruehere Beispiel "15 Schrauben" kam bei echter
+    // Mikrofonaufnahme statt des Gesagten zurueck (2026-12-04).
     static final String PROMPT = """
             Schreibe wortgetreu auf, was in dieser Audioaufnahme auf Deutsch gesagt wird.
             Regeln:
-            - Nur die tatsächlich gesprochenen Wörter. Nichts erfinden, nichts ergänzen, nichts zusammenfassen.
-            - Zahlen und Mengen als Ziffern (z. B. "3 Meter", "15 Schrauben").
+            - Nur die tatsächlich gesprochenen Wörter, vollständig von Anfang bis Ende. Nichts erfinden, nichts ergänzen, nichts weglassen, nichts zusammenfassen.
+            - Gesprochene Zahlen schreibst du als Ziffern.
             - Keine Einleitung, kein Kommentar, keine Anführungszeichen.
             - Wenn keine verständliche Sprache zu hören ist (Stille, Rauschen), antworte exakt mit: """
             + NO_SPEECH_MARKER;
