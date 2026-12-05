@@ -265,6 +265,31 @@ class InvoiceResourceTest {
                 .post("/rechnungen")
                 .then()
                 .statusCode(409);
+
+        QuarkusTransaction.requiringNew().run(() ->
+                assertEquals(0, Invoice.count("offerBusinessKey", offer.businessKey)));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+    }
+
+    @Test
+    void shouldRejectForeignAcceptedOfferWithoutCreatingInvoice() {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer storedOffer = Offer.findById(offer.id);
+            storedOffer.handwerkerId = "other-owner";
+        });
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("businessKey", offer.businessKey))
+                .when()
+                .post("/rechnungen")
+                .then()
+                .statusCode(403);
+
+        QuarkusTransaction.requiringNew().run(() ->
+                assertEquals(0, Invoice.count("offerBusinessKey", offer.businessKey)));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
     }
 
     /**

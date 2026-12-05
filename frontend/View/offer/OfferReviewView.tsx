@@ -8,6 +8,7 @@ import "./offerReview.css";
 import  OfferSendDialog from "./OfferSendDialog";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ApiError } from "../../infrastructure/http/apiClient";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -690,6 +691,20 @@ const createOfferInvoice = async () => {
 
     setInvoiceFeedback("Das Rechnungs-PDF wurde heruntergeladen.");
   } catch (failure: unknown) {
+    if (!invoiceAvailable && failure instanceof ApiError) {
+      if (failure.status === 403) {
+        setInvoiceFeedback("Du darfst nur für eigene Angebote eine Rechnung erstellen.");
+        return;
+      }
+      if (failure.status === 404) {
+        setInvoiceFeedback("Das Angebot ist nicht mehr verfügbar. Bitte lade die Ansicht neu.");
+        return;
+      }
+      if (failure.status === 409) {
+        setInvoiceFeedback("Für die Rechnung muss das Angebot angenommen sein. Bitte lade die Ansicht neu.");
+        return;
+      }
+    }
     const message = invoiceAvailable
       ? "Die Rechnung ist gespeichert. Das PDF konnte nicht geladen werden."
       : "Die Rechnung konnte nicht erstellt werden.";
