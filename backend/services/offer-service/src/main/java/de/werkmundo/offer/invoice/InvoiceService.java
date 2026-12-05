@@ -23,6 +23,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
+import de.werkmundo.offer.common.OfferPositionType;
+import jakarta.persistence.LockModeType;
+import java.math.RoundingMode;
 
 /**
  * Service zur Erstellung und Verwaltung von Rechnungen.
@@ -67,6 +70,11 @@ public class InvoiceService {
      */
     @Transactional
     public InvoiceResponse createInvoice(CreateInvoiceRequest request) {
+        return createInvoice(request, false);
+    }
+
+    @Transactional
+    public InvoiceResponse createInvoice(CreateInvoiceRequest request, boolean assignNumber) {
 
         // 1. Angebot laden
         Offer offer = Offer.find("businessKey", request.businessKey).firstResult();
@@ -88,11 +96,7 @@ public class InvoiceService {
             Log.info("Angebot " + request.businessKey + " in Status " + offer.status);
         }
 
-        // 3. Rechnungsnummer generieren
-        String rechnungsnummer = invoiceNumberGenerator.nextNumber();
-        Log.info("Rechnungsnummer " + rechnungsnummer + " generiert.");
-
-        // 4. Kundendaten-Snapshot laden
+        // 3. Kundendaten-Snapshot laden
         CustomerDTO customer = userServiceClient.getCustomer(Long.parseLong(offer.customerId));
         if (customer == null) {
             throw new WebApplicationException(
@@ -101,9 +105,9 @@ public class InvoiceService {
             Log.info("Kundendaten erfolgreich geladen.");
         }
 
-        // 5. Invoice anlegen
+        // 4. Invoice anlegen
         Invoice invoice = new Invoice();
-        invoice.rechnungsnummer = rechnungsnummer;
+        invoice.rechnungsnummer = assignNumber ? invoiceNumberGenerator.nextNumber() : null;
         invoice.offerBusinessKey = offer.businessKey;
         Log.info("Invoice erfolgreich angelegt.");
 
@@ -117,7 +121,7 @@ public class InvoiceService {
         invoice.kundeOrt = customer.city;
         Log.info("Kundendaten-Snapshot erfolgreich initialisiert.");
 
-        // 6. InvoicePosition-Einträge aus OfferPosition kopieren
+        // 5. InvoicePosition-Einträge aus OfferPosition kopieren
         for (OfferPosition offerPos : offer.positions) {
             InvoicePosition invoicePos = new InvoicePosition();
             invoicePos.invoice = invoice;
@@ -143,7 +147,7 @@ public class InvoiceService {
 
         invoice.persist();
 
-        LOG.infof("Rechnung %s für Angebot %s erstellt.", rechnungsnummer, offer.businessKey);
+        LOG.infof("Rechnung %s für Angebot %s erstellt.", invoice.id, offer.businessKey);
 
         return InvoiceResponse.fromEntity(invoice);
     }
@@ -163,6 +167,120 @@ public class InvoiceService {
                 .map(InvoiceResponse::fromEntity)
                 .toList();
     }
+
+    public record PositionInput(
+        Long id,
+        String bezeichnung,
+        BigDecimal menge,
+        String einheit,
+        BigDecimal einzelPreis
+) {}
+
+@Transactional
+public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput> positions) {
+    Invoice invoice = lockOwnedInvoice(id, ownerId);
+    if (invoice.rechnungsnummer != null) {
+        throw new WebApplicationException("Die Rechnung wurde bereits nummeriert.", 409);
+    }
+
+    replacePositions(invoice, positions);
+    return InvoiceResponse.fromEntity(invoice);
+}
+
+@Transactional
+public InvoiceResponse prepareSending(Long id, String ownerId, List<PositionInput> positions) {
+    Invoice invoice = lockOwnedInvoice(id, ownerId);
+
+    if (invoice.sentAt != null) {
+        throw new WebApplicationException("Die Rechnung wurde bereits versendet.", 409);
+    }
+    if (invoice.kundeEmail == null || invoice.kundeEmail.isBlank()) {
+        throw new WebApplicationException("Die Kunden-E-Mail fehlt.", 400);
+    }
+    if (invoice.rechnungsnummer == null) {
+        replacePositions(invoice, positions);
+        invoice.rechnungsnummer = invoiceNumberGenerator.nextNumber();
+    }
+
+    return InvoiceResponse.fromEntity(invoice);
+}
+
+@Transactional
+public InvoiceResponse markSent(Long id, String ownerId) {
+    Invoice invoice = lockOwnedInvoice(id, ownerId);
+    if (invoice.rechnungsnummer == null) {
+        throw new WebApplicationException("Die Rechnung hat noch keine Nummer.", 409);
+    }
+    if (invoice.sentAt == null) {
+        invoice.sentAt = LocalDateTime.now();
+    }
+    return InvoiceResponse.fromEntity(invoice);
+}
+
+private Invoice lockOwnedInvoice(Long id, String ownerId) {
+    Invoice invoice = Invoice.find(
+            "id = ?1 AND offerBusinessKey IN "
+                    + "(SELECT businessKey FROM Offer WHERE handwerkerId = ?2)",
+            id, ownerId)
+            .withLock(LockModeType.PESSIMISTIC_WRITE)
+            .firstResult();
+
+    if (invoice == null) {
+        throw new WebApplicationException("Rechnung nicht gefunden.", 404);
+    }
+    return invoice;
+}
+
+private void replacePositions(Invoice invoice, List<PositionInput> inputs) {
+    if (inputs == null || inputs.isEmpty()) {
+        throw new WebApplicationException("Mindestens eine Position ist erforderlich.", 400);
+    }
+
+    var existing = new java.util.HashMap<Long, InvoicePosition>();
+    for (InvoicePosition position : invoice.positions) {
+        existing.put(position.id, position);
+    }
+
+    var ordered = new java.util.ArrayList<InvoicePosition>();
+    BigDecimal netAmount = BigDecimal.ZERO;
+
+    for (PositionInput input : inputs) {
+        if (input == null || input.bezeichnung() == null || input.bezeichnung().isBlank()
+                || input.menge() == null || input.menge().signum() <= 0
+                || input.menge().stripTrailingZeros().scale() > 4
+                || input.einzelPreis() == null || input.einzelPreis().signum() < 0
+                || input.einzelPreis().stripTrailingZeros().scale() > 2) {
+            throw new WebApplicationException("Eine Rechnungsposition ist ungültig.", 400);
+        }
+
+        InvoicePosition position;
+        if (input.id() == null) {
+            position = new InvoicePosition();
+            position.invoice = invoice;
+            position.type = OfferPositionType.OTHER;
+            invoice.positions.add(position);
+        } else {
+            position = existing.remove(input.id());
+            if (position == null) {
+                throw new WebApplicationException("Unbekannte oder doppelte Positions-ID.", 400);
+            }
+        }
+
+        position.bezeichnung = input.bezeichnung().trim();
+        position.menge = input.menge();
+        position.einheit = input.einheit() == null ? "" : input.einheit().trim();
+        position.einzelPreis = input.einzelPreis();
+        position.positionsPreis = position.menge.multiply(position.einzelPreis)
+                .setScale(2, RoundingMode.HALF_UP);
+        position.reihenfolge = ordered.size();
+        ordered.add(position);
+        netAmount = netAmount.add(position.positionsPreis);
+    }
+
+    invoice.positions.removeAll(existing.values());
+    invoice.gesamtPreis = netAmount;
+    invoice.flush();
+}
 
     /**
      * Gibt eine einzelne Rechnung anhand ihrer internen DB-ID zurück.
