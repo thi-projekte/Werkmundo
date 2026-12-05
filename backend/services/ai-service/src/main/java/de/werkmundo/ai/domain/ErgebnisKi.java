@@ -11,7 +11,8 @@ import java.util.Objects;
  * {
  *   "strukturierteAngebotspositionen": { "leistungen": [...], "material": [...], "notizen": [...] },
  *   "korrekturvorschlaege": ["..."],
- *   "geschaetzteArbeitsdauerStunden": 2.5
+ *   "geschaetzteArbeitsdauerStunden": 7,
+ *   "arbeitszeiten": [ { "gruppe": "Meister", "stunden": 7 } ]
  * }
  * </pre>
  *
@@ -21,20 +22,35 @@ import java.util.Objects;
  *
  * @param strukturierteAngebotspositionen erzeugte bzw. korrigierte Positionen
  * @param korrekturvorschlaege            Hinweise/Rueckfragen an den Handwerker
- * @param geschaetzteArbeitsdauerStunden  ausgesprochene Gesamtdauer in Stunden oder {@code null}
+ * @param geschaetzteArbeitsdauerStunden  ausgesprochene Gesamtdauer in Stunden oder {@code null};
+ *                                        ohne Angabe die Summe der {@code arbeitszeiten}
+ * @param arbeitszeiten                   ausgesprochene Arbeitszeiten je Mitarbeitergruppe
  */
 public record ErgebnisKi(
         Angebotspositionen strukturierteAngebotspositionen,
         List<String> korrekturvorschlaege,
-        Double geschaetzteArbeitsdauerStunden
+        Double geschaetzteArbeitsdauerStunden,
+        List<Arbeitszeit> arbeitszeiten
 ) {
 
     public ErgebnisKi {
         korrekturvorschlaege = korrekturvorschlaege == null ? List.of() : korrekturvorschlaege.stream().filter(Objects::nonNull).toList();
+        arbeitszeiten = arbeitszeiten == null ? List.of() : arbeitszeiten.stream()
+                .filter(a -> a != null && a.stunden() != null && a.stunden() > 0)
+                .toList();
+        if (geschaetzteArbeitsdauerStunden == null && !arbeitszeiten.isEmpty()) {
+            geschaetzteArbeitsdauerStunden = arbeitszeiten.stream().mapToDouble(Arbeitszeit::stunden).sum();
+        }
+    }
+
+    public ErgebnisKi(Angebotspositionen strukturierteAngebotspositionen,
+                      List<String> korrekturvorschlaege,
+                      Double geschaetzteArbeitsdauerStunden) {
+        this(strukturierteAngebotspositionen, korrekturvorschlaege, geschaetzteArbeitsdauerStunden, List.of());
     }
 
     /** Kopie mit ersetzten Angebotspositionen. */
     public ErgebnisKi withPositionen(Angebotspositionen positionen) {
-        return new ErgebnisKi(positionen, korrekturvorschlaege, geschaetzteArbeitsdauerStunden);
+        return new ErgebnisKi(positionen, korrekturvorschlaege, geschaetzteArbeitsdauerStunden, arbeitszeiten);
     }
 }

@@ -18,6 +18,13 @@ public class DeepgramClient {
     @ConfigProperty(name = "deepgram.api-key")
     String apiKey;
 
+    /** nova-3: neuestes Deepgram-Modell fuer Aufnahmen (/v1/listen), unterstuetzt Deutsch. */
+    @ConfigProperty(name = "deepgram.model", defaultValue = "nova-3")
+    String model;
+
+    @ConfigProperty(name = "deepgram.language", defaultValue = "de")
+    String language;
+
     @Inject
     ObjectMapper objectMapper;
 
@@ -34,7 +41,7 @@ public class DeepgramClient {
             String requestContentType = contentType != null ? contentType : "audio/webm";
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.deepgram.com/v1/listen?language=de&model=nova-2"))
+                    .uri(URI.create(listenUrl()))
                     .header("Authorization", "Token " + apiKey)
                     .header("Content-Type", requestContentType)
                     .POST(HttpRequest.BodyPublishers.ofByteArray(audioData))
@@ -55,6 +62,12 @@ public class DeepgramClient {
             Thread.currentThread().interrupt();
             throw new DeepgramException("Deepgram transcription was interrupted", e);
         }
+    }
+
+    /** smart_format: Zahlen als Ziffern ("3 Meter"), Satzzeichen. */
+    String listenUrl() {
+        return "https://api.deepgram.com/v1/listen?model=" + model.trim()
+                + "&language=" + language.trim() + "&smart_format=true&punctuate=true";
     }
 
     String parseTranscript(String jsonResponse) throws DeepgramException {

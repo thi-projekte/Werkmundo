@@ -75,17 +75,16 @@ public class Call2Selector {
 
     /** Waehlt fuer eine einzelne Materialposition das Katalogprodukt. */
     Position selectFor(Position position, String handwerkerId) {
-        // Suche nur mit der bezeichnung: die Katalogsuche ist token-restriktiv, eine lange
-        // beschreibung drueckt die Trefferzahl auf 0. Die beschreibung bekommt das LLM als Kontext.
+        // Suche nur mit der bezeichnung: eine lange beschreibung drueckt die Trefferzahl auf 0.
+        // Die beschreibung bekommt das LLM als Kontext.
         String query = position.bezeichnung() == null ? "" : position.bezeichnung().trim();
-
         List<ProduktKandidat> candidates = catalogSearch.search(query, CANDIDATE_LIMIT, handwerkerId);
-        if (candidates.isEmpty()) {
-            LOG.debugf("Call 2: keine Kandidaten fuer '%s'.", position.bezeichnung());
-            return position;
-        }
 
         if (!llm.isConfigured()) {
+            if (candidates.isEmpty()) {
+                LOG.debugf("Call 2: keine Kandidaten fuer '%s'.", position.bezeichnung());
+                return position;
+            }
             ProduktKandidat top = candidates.get(0);
             LOG.debugf("Call 2: kein LLM -> Baseline (Top-Kandidat) fuer '%s': %s.",
                     position.bezeichnung(), top.articleNumber());
@@ -93,32 +92,100 @@ public class Call2Selector {
         }
 
         try {
-            String raw = llm.complete(promptBuilder.systemPrompt(), promptBuilder.userContent(position, candidates));
-            String pick = answerParser.parsePick(raw);
-
-            if (Call2AnswerParser.KEIN_TREFFER.equals(pick)) {
-                LOG.debugf("Call 2: LLM -> KEIN_TREFFER fuer '%s'.", position.bezeichnung());
-                return position;
+            // Zuerst nur unter den Artikeln, die das gesuchte Produkt SIND ("Steckdose ..."), statt
+            // solchen, die es nur erwaehnen ("Anschlussblock 5 Steckdosen", "Blende CEE-Steckdose").
+            List<ProduktKandidat> hauptprodukte = hauptprodukte(query, candidates);
+            ProduktKandidat chosen = hauptprodukte.isEmpty() ? null : waehle(position, hauptprodukte);
+            if (chosen == null && hauptprodukte.size() < candidates.size()) {
+                chosen = waehle(position, candidates);
             }
-
-            ProduktKandidat chosen = candidates.stream()
-                    .filter(c -> pick.equalsIgnoreCase(c.articleNumber()))
-                    .findFirst()
-                    .orElse(null);
             if (chosen == null) {
-                LOG.warnf("Call 2: LLM-Auswahl '%s' ist nicht in der Kandidatenliste fuer '%s'.",
-                        pick, position.bezeichnung());
+                // Katalog nutzt oft andere Fachbegriffe ("FI-Schutzschalter" vs. "Fehlerstrom-
+                // Schutzschalter") -> einmal mit alternativen Suchbegriffen des LLM nachsuchen.
+                List<ProduktKandidat> alternativ = alternativeKandidaten(position, candidates, handwerkerId);
+                if (!alternativ.isEmpty()) {
+                    chosen = waehle(position, alternativ);
+                }
+            }
+            if (chosen == null) {
+                LOG.debugf("Call 2: kein passender Katalogartikel fuer '%s'.", position.bezeichnung());
                 return position;
             }
-
             LOG.infof("Call 2: '%s' -> %s (%s).", position.bezeichnung(), chosen.articleNumber(), chosen.name());
             return position.withKatalogProduktId(chosen.id());
 
         } catch (RuntimeException e) {
+            if (candidates.isEmpty()) {
+                LOG.errorf(e, "Call 2 fehlgeschlagen fuer '%s', keine Kandidaten.", position.bezeichnung());
+                return position;
+            }
             ProduktKandidat top = candidates.get(0);
             LOG.errorf(e, "Call 2 fehlgeschlagen fuer '%s' -> Baseline Top-Kandidat %s.",
                     position.bezeichnung(), top.articleNumber());
             return position.withKatalogProduktId(top.id());
         }
+    }
+
+    /**
+     * Kandidaten, deren Name mit dem Produktwort der Bezeichnung beginnt (erstes Wort, ohne
+     * Pluralendung): "Steckdose Aluminium" -> "Steckdose 1-fach SCHUKO ... aluminium".
+     */
+    static List<ProduktKandidat> hauptprodukte(String bezeichnung, List<ProduktKandidat> candidates) {
+        String[] teile = bezeichnung.toLowerCase(java.util.Locale.GERMAN).split("[^\\p{L}\\p{N}-]+");
+        String kopf = teile.length == 0 ? "" : teile[0];
+        if (teile.length > 0 && kopf.isEmpty() && teile.length > 1) {
+            kopf = teile[1];
+        }
+        for (String endung : List.of("en", "n", "e", "s")) {
+            if (kopf.endsWith(endung) && kopf.length() - endung.length() >= 4) {
+                kopf = kopf.substring(0, kopf.length() - endung.length());
+                break;
+            }
+        }
+        if (kopf.length() < 4) {
+            return candidates;
+        }
+        String stamm = kopf;
+        return candidates.stream()
+                .filter(k -> k.name() != null && k.name().toLowerCase(java.util.Locale.GERMAN).startsWith(stamm))
+                .toList();
+    }
+
+    /** LLM waehlt aus den Kandidaten; {@code null} bei KEIN_TREFFER oder erfundener Nummer. */
+    private ProduktKandidat waehle(Position position, List<ProduktKandidat> candidates) {
+        String raw = llm.complete(promptBuilder.systemPrompt(), promptBuilder.userContent(position, candidates));
+        String pick = answerParser.parsePick(raw);
+        if (Call2AnswerParser.KEIN_TREFFER.equals(pick)) {
+            LOG.debugf("Call 2: LLM -> KEIN_TREFFER fuer '%s'.", position.bezeichnung());
+            return null;
+        }
+        ProduktKandidat chosen = candidates.stream()
+                .filter(c -> pick.equalsIgnoreCase(c.articleNumber()))
+                .findFirst()
+                .orElse(null);
+        if (chosen == null) {
+            LOG.warnf("Call 2: LLM-Auswahl '%s' ist nicht in der Kandidatenliste fuer '%s'.",
+                    pick, position.bezeichnung());
+        }
+        return chosen;
+    }
+
+    /** Neue Kandidaten zu den Fachbegriffen, die das LLM fuer die Position vorschlaegt. */
+    private List<ProduktKandidat> alternativeKandidaten(Position position, List<ProduktKandidat> bisher,
+                                                        String handwerkerId) {
+        List<String> begriffe = answerParser.parseSuchbegriffe(
+                llm.complete(promptBuilder.suchbegriffeSystemPrompt(), promptBuilder.suchbegriffeUserContent(position)));
+        java.util.Map<String, ProduktKandidat> neu = new java.util.LinkedHashMap<>();
+        java.util.Set<String> schonGesehen = new java.util.HashSet<>();
+        bisher.forEach(k -> schonGesehen.add(String.valueOf(k.id())));
+        for (String begriff : begriffe) {
+            for (ProduktKandidat k : catalogSearch.search(begriff, CANDIDATE_LIMIT, handwerkerId)) {
+                if (!schonGesehen.contains(String.valueOf(k.id()))) {
+                    neu.putIfAbsent(String.valueOf(k.id()), k);
+                }
+            }
+        }
+        LOG.debugf("Call 2: Fachbegriffe %s fuer '%s' -> %d neue Kandidaten.", begriffe, position.bezeichnung(), neu.size());
+        return neu.values().stream().limit(CANDIDATE_LIMIT).toList();
     }
 }

@@ -82,4 +82,62 @@ class Call2SelectorTest {
         assertNull(result.katalogProduktId());
         assertEquals("Exotenartikel", result.bezeichnung());
     }
+
+    @Test
+    void ohneTreffer_suchtMitFachbegriffenDesLlmNach() {
+        Position fi = new Position("FI-Schutzschalter", null, 1.0, "Stk");
+        ProduktKandidat rcd = new ProduktKandidat("2001", "CDA440D", "Fehlerstrom-Schutzschalter 4P 40A 30mA", "", "Stk", "");
+        when(catalog.search(anyString(), anyInt(), any())).thenReturn(List.of());
+        when(catalog.search(org.mockito.ArgumentMatchers.eq("Fehlerstrom-Schutzschalter"), anyInt(), any()))
+                .thenReturn(List.of(rcd));
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.complete(anyString(), anyString())).thenAnswer(inv -> {
+            String user = inv.getArgument(1);
+            return user.contains("KANDIDATEN")
+                    ? "{\"articleNumber\":\"CDA440D\"}"
+                    : "{\"suchbegriffe\":[\"Fehlerstrom-Schutzschalter\",\"RCD\"]}";
+        });
+        assertEquals("2001", selector.selectFor(fi, "hw-1").katalogProduktId());
+    }
+
+    @Test
+    void suchbegriffeWerdenRobustGelesen() {
+        Call2AnswerParser parser = new Call2AnswerParser(new ObjectMapper());
+        assertEquals(List.of("Ausschalter", "Wechselschalter"),
+                parser.parseSuchbegriffe("```json\n{\"suchbegriffe\": [\"Ausschalter\", \"Wechselschalter\", \"Ausschalter\"]}\n```"));
+        assertEquals(List.of(), parser.parseSuchbegriffe("kein json"));
+    }
+
+    @Test
+    void waehltZuerstUnterArtikelnDieDasProduktSind() {
+        Position dose = new Position("Steckdose Aluminium", "5 Steckdosen mit Alugehaeuse", 5.0, "Stk");
+        when(catalog.search(anyString(), anyInt(), any())).thenReturn(List.of(
+                new ProduktKandidat("1", "NRS0005B00", "Anschlussblock 5 Steckdosen Aluminium eloxiert", "", "Stk", ""),
+                new ProduktKandidat("2", "GS1022LAN", "Steckdose 1-fach SCHUKO 45x45 aluminium", "", "Stk", ""),
+                new ProduktKandidat("3", "BRA1201", "Blende CEE-Steckdose aus Aluminium", "", "Stk", "")));
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.complete(anyString(), anyString())).thenAnswer(inv -> {
+            String user = inv.getArgument(1);
+            return user.contains("NRS0005B00") ? "{\"articleNumber\":\"NRS0005B00\"}" : "{\"articleNumber\":\"GS1022LAN\"}";
+        });
+        assertEquals("2", selector.selectFor(dose, "hw-1").katalogProduktId());
+    }
+
+    @Test
+    void hauptprodukteNachProduktwort() {
+        List<ProduktKandidat> k = List.of(
+                new ProduktKandidat("1", "A", "Anschlussblock 5 Steckdosen", "", "Stk", ""),
+                new ProduktKandidat("2", "B", "Steckdose 1-fach", "", "Stk", ""));
+        assertEquals(List.of("2"), Call2Selector.hauptprodukte("Steckdosen weiss", k).stream().map(ProduktKandidat::id).toList());
+        assertEquals(List.of(), Call2Selector.hauptprodukte("FI-Schutzschalter", k));
+    }
+
+    @Test
+    void mengeWirdAusDerBeschreibungEntfernt() {
+        assertEquals("Steckdosen mit Alugehäuse", Call2PromptBuilder.ohneMenge("5 Steckdosen mit Alugehäuse"));
+        assertEquals("Steckdosen weiß", Call2PromptBuilder.ohneMenge("drei Steckdosen weiß"));
+        assertEquals("Kabelkanal", Call2PromptBuilder.ohneMenge("10 m Kabelkanal").replaceFirst("^m ", ""));
+        assertEquals("Einbau", Call2PromptBuilder.ohneMenge("Einbau"));
+        assertEquals("(keine)", Call2PromptBuilder.ohneMenge(null));
+    }
 }

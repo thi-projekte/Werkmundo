@@ -63,4 +63,26 @@ public class Call2AnswerParser {
         Matcher norm = ARTICLE.matcher(art.trim().toUpperCase());
         return norm.find() ? norm.group() : art.trim();
     }
+
+    /** Liest {@code {"suchbegriffe": [...]}}; bei unlesbarer Antwort eine leere Liste. */
+    public java.util.List<String> parseSuchbegriffe(String rawOutput) {
+        String t = rawOutput == null ? "" : rawOutput.trim();
+        t = FENCE_START.matcher(t).replaceAll("");
+        t = FENCE_END.matcher(t).replaceAll("").trim();
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            JsonNode arr = objectMapper.readTree(t).get("suchbegriffe");
+            if (arr != null && arr.isArray()) {
+                for (JsonNode n : arr) {
+                    String s = n == null || n.isNull() ? "" : n.asText().strip();
+                    if (!s.isEmpty() && s.length() <= 60 && !out.contains(s)) {
+                        out.add(s);
+                    }
+                }
+            }
+        } catch (Exception unlesbar) {
+            return java.util.List.of();
+        }
+        return out.size() > 3 ? out.subList(0, 3) : out;
+    }
 }
