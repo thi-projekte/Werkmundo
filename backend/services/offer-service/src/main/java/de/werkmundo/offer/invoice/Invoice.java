@@ -9,6 +9,8 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.time.LocalDateTime;
+import jakarta.persistence.OrderBy;
 
 /**
  * Entität für eine Rechnung.
@@ -28,8 +30,11 @@ public class Invoice extends BaseEntity {
      * Eindeutige Rechnungsnummer im Format RE-{Jahr}-{NNN}.
      * UNIQUE-Constraint auf Datenbankebene sichert Einzigartigkeit ab.
      */
-    @Column(name = "rechnungsnummer", unique = true, nullable = false)
+    @Column(name = "rechnungsnummer", unique = true)
     public String rechnungsnummer;
+
+    @Column(name = "sent_at")
+    public LocalDateTime sentAt;
 
     @Column(name = "offer_business_key", nullable = false)
     public String offerBusinessKey;
@@ -65,5 +70,6 @@ public class Invoice extends BaseEntity {
     public BigDecimal gesamtPreis;
 
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("reihenfolge ASC, id ASC")
     public List<InvoicePosition> positions = new ArrayList<>();
 }

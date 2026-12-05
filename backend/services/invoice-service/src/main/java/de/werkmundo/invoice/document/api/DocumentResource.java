@@ -60,6 +60,28 @@ public class DocumentResource {
     Instance<PostgresDocumentRepository> postgresDocuments;
 
     @POST
+    @Path("/invoices/{businessKey}/preview")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(APPLICATION_PDF)
+    public Response previewInvoiceDocument(
+            @PathParam("businessKey") String businessKey,
+            GenerateInvoiceRequest request) {
+        requireReference(businessKey);
+
+        if (request == null || request.rechnungsentwurf() == null) {
+            throw new BadRequestException("Invoice draft is required");
+        }
+        if (!invoicePdfGenerator.isResolvable()) {
+            throw new ServiceUnavailableException("Invoice PDF generation is not configured");
+        }
+
+        byte[] pdf = invoicePdfGenerator.get().generate(request.rechnungsentwurf());
+        return Response.ok(pdf, APPLICATION_PDF)
+                .header("Cache-Control", "private, no-store")
+                .build();
+    }
+
+    @POST
     @Path("/invoices/{businessKey}/generate")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response generateInvoiceDocument(

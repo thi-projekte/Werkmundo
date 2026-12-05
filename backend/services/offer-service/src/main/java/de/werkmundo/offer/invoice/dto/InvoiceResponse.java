@@ -21,6 +21,7 @@ public class InvoiceResponse {
     public BigDecimal gesamtPreis;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
+    public LocalDateTime sentAt;
 
     /** Kundendaten als strukturiertes JSON-Objekt (Snapshot). */
     public KundendatenSnapshot kundendaten;
@@ -57,6 +58,7 @@ public class InvoiceResponse {
         response.gesamtPreis = invoice.gesamtPreis;
         response.createdAt = invoice.createdAt;
         response.updatedAt = invoice.updatedAt;
+        response.sentAt = invoice.sentAt;
         response.positions = invoice.positions != null
                 ? new java.util.ArrayList<>(invoice.positions)
                 : null;

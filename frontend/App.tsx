@@ -14,6 +14,7 @@ import { HomeView as VoiceHomeView } from "./View/voice/components/HomeView";
 import { CustomerListView } from "./View/customer/CustomerListView";
 import { CustomerDetailView } from "./View/customer/CustomerDetailView";
 import { DocumentListView } from "./View/document/DocumentListView";
+import { InvoiceView } from "./View/document/InvoiceView";
 import { ProfileView } from "./View/user/ProfileView";
 import { OfferReviewView } from "./View/offer/OfferReviewView";
 import { OfferShareView } from "./View/offer/OfferShareView";
@@ -106,6 +107,7 @@ export default function App() {
         <Route path="/unternehmen" element={<Navigate to="/kunden" replace />} />
         <Route path="/profil" element={<ProfileView />} />
         <Route path="/angebote/:businessKey/bearbeiten" element={<OfferReviewView />} />
+        <Route path="/rechnungen/:invoiceId/bearbeiten" element={<InvoiceView />} />
       </Route>
       <Route path="*" element={<NotFoundView />} />
     </Routes>
