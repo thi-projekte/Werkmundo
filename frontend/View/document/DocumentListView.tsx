@@ -1,27 +1,79 @@
+/// <reference path="../../vite-env.d.ts" />
 import "../dashboard/components/dashboard.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { FileText, Search } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import {
   getDocumentOffers,
   getInvoices,
   type InvoiceRecord,
 } from "../../infrastructure/api/documentApi";
-import type { OfferRecord } from "../../infrastructure/api/offerApi";
+import { getCustomers, type CustomerProfile } from "../../infrastructure/api/userApi";
+import {
+  getOffer,
+  updateOfferDecision,
+  type OfferRecord,
+} from "../../infrastructure/api/offerApi";
 
 type DocumentTab = "angebote" | "rechnungen";
+
+const euro = new Intl.NumberFormat("de-DE", {
+  style: "currency",
+  currency: "EUR",
+});
 
 function formatDate(value?: string) {
   if (!value) return "Datum nicht verfügbar";
   const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? "Datum nicht verfügbar" : date.toLocaleDateString("de-DE");
+  return Number.isNaN(date.valueOf())
+    ? "Datum nicht verfügbar"
+    : date.toLocaleDateString("de-DE");
 }
 
-function formatPrice(value: number | string) {
-  const amount = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(amount)
-    ? new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(amount)
-    : "—";
+function formatGrossPrice(value?: number | string | null) {
+  if (value == null || String(value).trim() === "") return "–";
+
+  const net = Number(value);
+  if (!Number.isFinite(net)) return "–";
+
+  const tax = Number((net * 0.19).toFixed(2));
+  return euro.format(net + tax);
+}
+
+function customerLabel(customer?: CustomerProfile) {
+  return customer?.companyName?.trim()
+    || [customer?.firstName, customer?.lastName].filter(Boolean).join(" ")
+    || customer?.email
+    || "";
+}
+
+function invoiceCustomerLabel(invoice: InvoiceRecord) {
+  return [invoice.kundendaten?.vorname, invoice.kundendaten?.nachname]
+    .filter(Boolean)
+    .join(" ")
+    || invoice.kundendaten?.email
+    || "Kundenname nicht verfügbar";
+}
+
+function getRejectionComment(offer: OfferRecord): string | undefined {
+  if (offer.status !== "ABGELEHNT") return undefined;
+
+  const prefix = "Kundenkommentar: ";
+  const latestDecision = (offer.statusHistory ?? [])
+    .filter((entry) => ["ANGENOMMEN", "ABGELEHNT", "AENDERUNG_GEWUENSCHT"].includes(entry.status))
+    .sort((a, b) =>
+      (b.zeitpunkt ?? "").localeCompare(a.zeitpunkt ?? "")
+      || (b.id ?? 0) - (a.id ?? 0),
+    )[0];
+
+  if (
+    latestDecision?.status === "ABGELEHNT"
+    && latestDecision.notiz?.startsWith(prefix)
+  ) {
+    return latestDecision.notiz.slice(prefix.length);
+  }
+
+  return undefined;
 }
 
 function statusLabel(status: string) {
@@ -29,96 +81,186 @@ function statusLabel(status: string) {
     VERSENDET: "Versendet",
     ANGENOMMEN: "Angenommen",
     ABGELEHNT: "Abgelehnt",
+    AENDERUNG_GEWUENSCHT: "Änderung gewünscht",
     ENTWURF: "Entwurf",
     IN_BEARBEITUNG: "In Bearbeitung",
   };
+
   return labels[status] ?? status.replace(/_/g, " ");
 }
 
 export function DocumentListView() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab: DocumentTab = searchParams.get("tab") === "rechnungen" ? "rechnungen" : "angebote";
+  const tab: DocumentTab =
+    searchParams.get("tab") === "rechnungen" ? "rechnungen" : "angebote";
+
   const [offers, setOffers] = useState<OfferRecord[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+  const [customers, setCustomers] = useState<CustomerProfile[]>([]);
+  const [customersError, setCustomersError] = useState(false);
   const [offersError, setOffersError] = useState<string | null>(null);
   const [invoicesError, setInvoicesError] = useState<string | null>(null);
   const [offersLoading, setOffersLoading] = useState(true);
   const [invoicesLoading, setInvoicesLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [pendingDecision, setPendingDecision] = useState<string | null>(null);
+  const [decisionError, setDecisionError] = useState("");
   const [statusFilter, setStatusFilter] = useState("alle");
 
   useEffect(() => {
     let active = true;
+
+    void getCustomers()
+      .then((result) => {
+        if (active) setCustomers(result);
+      })
+      .catch(() => {
+        if (active) setCustomersError(true);
+      });
+
     void getDocumentOffers()
       .then((result) => {
         if (active) setOffers(result);
       })
-      .catch((loadError: unknown) => {
-        if (active) setOffersError(
-          loadError instanceof Error
-            ? `Angebote konnten nicht geladen werden: ${loadError.message}`
-            : "Angebote konnten nicht geladen werden.",
-        );
+      .catch((failure: unknown) => {
+        if (active) {
+          setOffersError(
+            failure instanceof Error
+              ? `Angebote konnten nicht geladen werden: ${failure.message}`
+              : "Angebote konnten nicht geladen werden.",
+          );
+        }
       })
       .finally(() => {
         if (active) setOffersLoading(false);
       });
+
     void getInvoices()
       .then((result) => {
         if (active) setInvoices(result);
       })
-      .catch((loadError: unknown) => {
-        if (active) setInvoicesError(
-          loadError instanceof Error
-            ? `Rechnungen konnten nicht geladen werden: ${loadError.message}`
-            : "Rechnungen konnten nicht geladen werden.",
-        );
+      .catch((failure: unknown) => {
+        if (active) {
+          setInvoicesError(
+            failure instanceof Error
+              ? `Rechnungen konnten nicht geladen werden: ${failure.message}`
+              : "Rechnungen konnten nicht geladen werden.",
+          );
+        }
       })
       .finally(() => {
         if (active) setInvoicesLoading(false);
       });
+
     return () => {
       active = false;
     };
   }, []);
 
+  const customersById = useMemo(
+    () => new Map(customers.map((customer) => [String(customer.id), customer])),
+    [customers],
+  );
+
+  const offersByKey = useMemo(
+    () => new Map(offers.map((offer) => [offer.businessKey, offer])),
+    [offers],
+  );
+
   const filteredOffers = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("de");
+
     return offers.filter((offer) => {
-      const matchesQuery = !query || [offer.title, offer.businessKey, offer.status]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase("de")
-        .includes(query);
+      const matchesQuery = !query || [
+        offer.title,
+        offer.offerNumber,
+        offer.businessKey,
+        offer.status,
+        statusLabel(offer.status),
+        customerLabel(customersById.get(String(offer.customerId))),
+      ].filter(Boolean).join(" ").toLocaleLowerCase("de").includes(query);
+
       const matchesStatus = statusFilter === "alle" || offer.status === statusFilter;
       return matchesQuery && matchesStatus;
     });
-  }, [offers, search, statusFilter]);
+  }, [offers, customersById, search, statusFilter]);
 
   const filteredInvoices = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("de");
+
     return invoices.filter((invoice) =>
       !query || [
         invoice.rechnungsnummer,
         invoice.offerBusinessKey,
+        offersByKey.get(invoice.offerBusinessKey)?.title,
         invoice.kundendaten?.vorname,
         invoice.kundendaten?.nachname,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase("de")
-        .includes(query),
+        invoice.kundendaten?.email,
+      ].filter(Boolean).join(" ").toLocaleLowerCase("de").includes(query),
     );
-  }, [invoices, search]);
+  }, [invoices, offersByKey, search]);
 
-  const setTab = (nextTab: DocumentTab) => {
-    setSearchParams(nextTab === "angebote" ? { tab: "angebote" } : { tab: "rechnungen" });
+  const decisionDialogRef = useRef<HTMLDialogElement>(null);
+  const [decisionToConfirm, setDecisionToConfirm] = useState<{
+    offer: OfferRecord;
+    status: "ANGENOMMEN" | "ABGELEHNT";
+  } | null>(null);
+
+  function openDecisionDialog(
+    offer: OfferRecord,
+    status: "ANGENOMMEN" | "ABGELEHNT",
+  ) {
+    setDecisionToConfirm({ offer, status });
+    decisionDialogRef.current?.showModal();
+  }
+
+  async function recordDecision(
+    offer: OfferRecord,
+    status: "ANGENOMMEN" | "ABGELEHNT",
+  ) {
+    if (pendingDecision) return;
+
+    setPendingDecision(offer.businessKey);
+    setDecisionError("");
+
+    try {
+      await updateOfferDecision(offer.businessKey, status);
+
+      setOffers((current) =>
+        current.map((item) =>
+          item.businessKey === offer.businessKey ? { ...item, status } : item,
+        ),
+      );
+
+      try {
+        const updated = await getOffer(offer.businessKey);
+        setOffers((current) =>
+          current.map((item) =>
+            item.businessKey === updated.businessKey ? updated : item,
+          ),
+        );
+      } catch {
+        setDecisionError("Die Entscheidung wurde gespeichert. Lade die Seite neu, um die Angebotsdaten zu aktualisieren.");
+      }
+    } catch (failure: unknown) {
+      setDecisionError(
+        failure instanceof Error ? failure.message : "Die Entscheidung konnte nicht gespeichert werden.",
+      );
+    } finally {
+      setPendingDecision(null);
+    }
+  }
+
+  function setTab(nextTab: DocumentTab) {
+    setSearchParams({ tab: nextTab });
     setStatusFilter("alle");
-  };
+  }
 
   const loading = tab === "angebote" ? offersLoading : invoicesLoading;
   const error = tab === "angebote" ? offersError : invoicesError;
-  const isEmpty = tab === "angebote" ? filteredOffers.length === 0 : filteredInvoices.length === 0;
+  const isEmpty = tab === "angebote"
+    ? filteredOffers.length === 0
+    : filteredInvoices.length === 0;
 
   return (
     <div className="dashboard-page wm-dashboard wm-document-page">
@@ -131,15 +273,37 @@ export function DocumentListView() {
 
       <section className="wm-list-panel wm-document-panel">
         <div className="wm-document-tabs" role="tablist" aria-label="Dokumenttyp">
-          <button type="button" role="tab" aria-selected={tab === "angebote"} className={tab === "angebote" ? "is-active" : ""} onClick={() => setTab("angebote")}>Angebote</button>
-          <button type="button" role="tab" aria-selected={tab === "rechnungen"} className={tab === "rechnungen" ? "is-active" : ""} onClick={() => setTab("rechnungen")}>Rechnungen</button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "angebote"}
+            className={tab === "angebote" ? "is-active" : ""}
+            onClick={() => setTab("angebote")}
+          >
+            Angebote
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "rechnungen"}
+            className={tab === "rechnungen" ? "is-active" : ""}
+            onClick={() => setTab("rechnungen")}
+          >
+            Rechnungen
+          </button>
         </div>
 
         <div className="wm-document-toolbar">
           <label className="wm-search-field">
             <Search size={16} aria-hidden="true" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Suche nach Name, Adresse, Rechnungsnummer, etc." />
+            <input
+              aria-label="Dokumente suchen"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Nach Kunde, Titel oder Dokumentnummer suchen"
+            />
           </label>
+
           {tab === "angebote" && (
             <label className="wm-filter-select">
               <span className="wm-sr-only">Angebote filtern</span>
@@ -149,46 +313,242 @@ export function DocumentListView() {
                 <option value="VERSENDET">Versendet</option>
                 <option value="ANGENOMMEN">Angenommen</option>
                 <option value="ABGELEHNT">Abgelehnt</option>
+                <option value="AENDERUNG_GEWUENSCHT">Änderung gewünscht</option>
               </select>
             </label>
           )}
         </div>
 
-        {error && <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{error}</p>}
+        {tab === "angebote" && customersError && (
+          <p className="wm-dashboard-feedback" role="status">
+            Kundennamen konnten nicht geladen werden.
+          </p>
+        )}
+
+        {error && (
+          <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{error}</p>
+        )}
+
+        {tab === "angebote" && decisionError && (
+          <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
+            {decisionError}
+          </p>
+        )}
+
         {loading ? (
-          <p className="wm-dashboard-feedback">{tab === "angebote" ? "Angebote" : "Rechnungen"} werden geladen …</p>
+          <p className="wm-dashboard-feedback">
+            {tab === "angebote" ? "Angebote" : "Rechnungen"} werden geladen …
+          </p>
         ) : error ? null : isEmpty ? (
           <div className="wm-empty-state">
             {search || statusFilter !== "alle"
               ? "Keine passenden Dokumente gefunden."
-              : `Noch keine ${tab} vorhanden.`}
+              : tab === "angebote"
+                ? "Noch keine Angebote vorhanden."
+                : "Noch keine Rechnungen vorhanden."}
           </div>
         ) : tab === "angebote" ? (
           <ul className="wm-document-items">
             {filteredOffers.map((offer) => (
               <li key={offer.businessKey}>
-                <Link to={`/angebote/${encodeURIComponent(offer.businessKey)}/bearbeiten`}>
-                  <span><strong>{offer.title || `Angebot ${offer.businessKey}`}</strong><small>Erstellt am {formatDate(offer.createdAt)} · {statusLabel(offer.status)}</small></span>
-                  <span className={`wm-document-status wm-status-${offer.status.toLocaleLowerCase("de")}`}>{statusLabel(offer.status)}</span>
-                  <strong className="wm-document-amount">{formatPrice(offer.gesamtPreis ?? 0)}</strong>
-                </Link>
+                <div className="wm-offer-document-row">
+                  <Link
+                    className="wm-offer-document-name"
+                    to={`/angebote/${encodeURIComponent(offer.businessKey)}/bearbeiten`}
+                  >
+                    <strong>{offer.title || "Angebot"}</strong>
+                    <small>
+                      {customersById.get(String(offer.customerId))?.companyName?.trim()
+                        || (offer.customerId ? "Kein Unternehmen hinterlegt" : "Kein Kunde zugeordnet")}
+                    </small>
+                  </Link>
+
+                  <span className="wm-offer-document-contact">
+                    <span className="wm-offer-document-meta">
+                      <small>Vorname</small>
+                      <strong>
+                        {customersById.get(String(offer.customerId))?.firstName?.trim() || "–"}
+                      </strong>
+                    </span>
+
+                    <span className="wm-offer-document-meta">
+                      <small>Nachname</small>
+                      <strong>
+                        {customersById.get(String(offer.customerId))?.lastName?.trim() || "–"}
+                      </strong>
+                    </span>
+                  </span>
+
+                  <span className="wm-offer-document-meta">
+                    <small>Angebotsnr.</small>
+                    <strong>{offer.offerNumber || "–"}</strong>
+                  </span>
+
+                  <span className="wm-offer-document-meta">
+                    <small>Erstellt</small>
+                    <strong>{formatDate(offer.createdAt)}</strong>
+                  </span>
+
+                  <span className="wm-offer-document-meta">
+                    <small>Status</small>
+                    <span className={`wm-document-status wm-status-${offer.status.toLowerCase()}`}>
+                      {statusLabel(offer.status)}
+                    </span>
+                    {getRejectionComment(offer) && (
+                      <small className="wm-offer-customer-comment">
+                        Kundenkommentar: {getRejectionComment(offer)}
+                      </small>
+                    )}
+                  </span>
+
+                  <span className="wm-offer-document-meta" style={{ textAlign: "right" }}>
+                    <small>Betrag</small>
+                    <strong className="wm-document-amount">
+                      {formatGrossPrice(offer.gesamtPreis)}
+                    </strong>
+                  </span>
+
+                  <span className="wm-offer-document-actions">
+                    {["ENTWURF", "VERSENDET", "ABGELEHNT"].includes(offer.status) && (
+                      <button
+                        type="button"
+                        className="wm-offer-decision wm-offer-decision-accept"
+                        title="Als angenommen markieren"
+                        aria-label={`${offer.title || "Angebot"} als angenommen markieren`}
+                        disabled={pendingDecision !== null}
+                        onClick={() => openDecisionDialog(offer, "ANGENOMMEN")}
+                      >
+                        <Check size={17} aria-hidden="true" />
+                      </button>
+                    )}
+
+                    {["ENTWURF", "VERSENDET", "ANGENOMMEN"].includes(offer.status) && (
+                      <button
+                        type="button"
+                        className="wm-offer-decision wm-offer-decision-reject"
+                        title="Als abgelehnt markieren"
+                        aria-label={`${offer.title || "Angebot"} als abgelehnt markieren`}
+                        disabled={pendingDecision !== null}
+                        onClick={() => openDecisionDialog(offer, "ABGELEHNT")}
+                      >
+                        <X size={17} aria-hidden="true" />
+                      </button>
+                    )}
+                  </span>
+                </div>
               </li>
             ))}
           </ul>
         ) : (
           <ul className="wm-document-items">
-            {filteredInvoices.map((invoice) => (
-              <li key={invoice.id}>
-                <div>
-                  <span><strong>Rechnung {invoice.rechnungsnummer}</strong><small>{[invoice.kundendaten?.vorname, invoice.kundendaten?.nachname].filter(Boolean).join(" ") || invoice.kundendaten?.email || `Angebot ${invoice.offerBusinessKey}`} · erstellt am {formatDate(invoice.createdAt)}</small></span>
-                  <span className="wm-document-icon"><FileText size={18} aria-hidden="true" /></span>
-                  <strong className="wm-document-amount">{formatPrice(invoice.gesamtPreis)}</strong>
-                </div>
-              </li>
-            ))}
+            {filteredInvoices.map((invoice) => {
+              const offer = offersByKey.get(invoice.offerBusinessKey);
+              const customer = offer
+                ? customersById.get(String(offer.customerId))
+                : undefined;
+
+              return (
+                <li key={invoice.id}>
+                  <div className="wm-offer-document-row">
+                    <Link
+                      className="wm-offer-document-name"
+                      to={`/rechnungen/${invoice.id}/bearbeiten`}
+                    >
+                      <strong>{offer?.title || `Rechnung ${invoice.rechnungsnummer}`}</strong>
+                      <small>{customer?.companyName?.trim() || invoiceCustomerLabel(invoice)}</small>
+                    </Link>
+
+                    <span className="wm-offer-document-contact">
+                      <span className="wm-offer-document-meta">
+                        <small>Vorname</small>
+                        <strong>{invoice.kundendaten?.vorname || customer?.firstName || "–"}</strong>
+                      </span>
+
+                      <span className="wm-offer-document-meta">
+                        <small>Nachname</small>
+                        <strong>{invoice.kundendaten?.nachname || customer?.lastName || "–"}</strong>
+                      </span>
+                    </span>
+
+                    <span className="wm-offer-document-meta">
+                      <small>Rechnungsnr.</small>
+                      <strong>{invoice.rechnungsnummer || "–"}</strong>
+                    </span>
+
+                    <span className="wm-offer-document-meta">
+                      <small>Erstellt</small>
+                      <strong>{formatDate(invoice.createdAt)}</strong>
+                    </span>
+
+                    <span className="wm-offer-document-meta">
+                      <small>Status</small>
+                      <span className="wm-document-status">
+                        {invoice.sentAt ? "Versendet" : invoice.rechnungsnummer ? "Nummeriert" : "Entwurf"}
+                      </span>
+                    </span>
+
+                    <span className="wm-offer-document-meta" style={{ textAlign: "right" }}>
+                      <small>Betrag</small>
+                      <strong className="wm-document-amount">
+                        {formatGrossPrice(invoice.gesamtPreis)}
+                      </strong>
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
+
+      <dialog
+        ref={decisionDialogRef}
+        aria-labelledby="wm-decision-title"
+        aria-describedby="wm-decision-description"
+        onClose={() => setDecisionToConfirm(null)}
+        style={{
+          margin: "auto",
+          width: "min(28rem, calc(100vw - 2rem))",
+          padding: "1.5rem",
+          border: "1px solid #d5d4d8",
+          borderRadius: "12px",
+          color: "#291741",
+        }}
+      >
+        <h2 id="wm-decision-title">Angebotsstatus ändern</h2>
+        {decisionToConfirm && (
+          <p id="wm-decision-description">
+            Soll „{decisionToConfirm.offer.title || "Angebot"}“ als{" "}
+            <strong>
+              {decisionToConfirm.status === "ANGENOMMEN" ? "angenommen" : "abgelehnt"}
+            </strong>{" "}
+            gekennzeichnet werden?
+          </p>
+        )}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "1rem" }}>
+          <button
+            type="button"
+            className="wm-button wm-button-secondary"
+            autoFocus
+            onClick={() => decisionDialogRef.current?.close()}
+          >
+            Abbrechen
+          </button>
+          <button
+            type="button"
+            className="wm-button wm-button-primary"
+            disabled={!decisionToConfirm || pendingDecision !== null}
+            onClick={() => {
+              if (!decisionToConfirm) return;
+              const { offer, status } = decisionToConfirm;
+              decisionDialogRef.current?.close();
+              void recordDecision(offer, status);
+            }}
+          >
+            Bestätigen
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }

@@ -54,6 +54,7 @@ public class Offer extends BaseEntity {
     public static final String STATUS_VERSENDET = "VERSENDET";
     public static final String STATUS_ANGENOMMEN = "ANGENOMMEN";
     public static final String STATUS_ABGELEHNT = "ABGELEHNT";
+    public static final String STATUS_AENDERUNG_GEWUENSCHT = "AENDERUNG_GEWUENSCHT";
     public static final String STATUS_ABGEBROCHEN = "ABGEBROCHEN";
     public static final String STATUS_STORNIERT = "STORNIERT";
 
@@ -74,6 +75,12 @@ public class Offer extends BaseEntity {
 
     @Column(name = "gesamt_preis", precision = 15, scale = 2)
     public BigDecimal gesamtPreis;
+
+    @Column(name = "dispatch_company_email", length = 254)
+    public String dispatchCompanyEmail;
+
+    @Column(name = "dispatch_company_phone", length = 40)
+    public String dispatchCompanyPhone;
 
     /**
      * Von der KI geschätzte Gesamt-Arbeitsdauer in Stunden — nur gesetzt, wenn der

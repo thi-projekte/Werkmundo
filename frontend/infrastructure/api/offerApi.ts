@@ -17,9 +17,16 @@ export type OfferRecord = {
   id: number;
   businessKey: string;
   offerNumber?: string | null;
+  annahmeToken?: string | null;
   customerId?: string;
   title?: string;
   status: string;
+    statusHistory?: {
+    id?: number;
+    status: string;
+    zeitpunkt?: string;
+    notiz?: string | null;
+  }[] | null;
   speechSnippet?: string;
   positions?: OfferPosition[];
   createdAt?: string;
@@ -47,9 +54,11 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
+
   return (await response.json()) as T;
 }
 
@@ -57,17 +66,17 @@ export function createOffer(input: CreateOfferInput): Promise<OfferRecord> {
   return postJson<OfferRecord>("/offers", input);
 }
 
-export function saveOfferDraft(
-  input: SaveOfferDraftInput,
-): Promise<OfferRecord> {
+export function saveOfferDraft(input: SaveOfferDraftInput): Promise<OfferRecord> {
   return postJson<OfferRecord>("/offers/drafts", input);
 }
 
 export async function getOffers(): Promise<OfferRecord[]> {
   const response = await authorizedFetch(`${offerServiceUrl}/offers`);
+
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
+
   return (await response.json()) as OfferRecord[];
 }
 
@@ -75,10 +84,32 @@ export async function getOffer(businessKey: string): Promise<OfferRecord> {
   const response = await authorizedFetch(
     `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}`,
   );
+
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
+
   return (await response.json()) as OfferRecord;
+}
+
+export async function updateOfferDecision(
+  businessKey: string,
+  status: "ANGENOMMEN" | "ABGELEHNT",
+): Promise<void> {
+  const response = await authorizedFetch(
+    `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/status`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `Status konnte nicht gespeichert werden (HTTP ${response.status}).`,
+    );
+  }
 }
 
 export async function assignOfferCustomer(
@@ -130,4 +161,37 @@ export async function updateDraftPositions(
   }
 
   return (await response.json()) as OfferRecord;
+}
+
+export async function confirmOfferMailDispatch(
+  businessKey: string,
+  contact: { companyEmail?: string; companyPhoneNumber?: string },
+): Promise<void> {
+  const response = await authorizedFetch(
+    `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/mail-dispatch-confirmation`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(contact),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Versandstatus konnte nicht gespeichert werden (HTTP ${response.status}).`);
+  }
+}
+
+export async function reserveOfferMailDispatchNumber(
+  businessKey: string,
+): Promise<{ offerNumber: string }> {
+  const response = await authorizedFetch(
+    `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/mail-dispatch-number`,
+    { method: "POST" },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Angebotsnummer konnte nicht vergeben werden (HTTP ${response.status}).`);
+  }
+
+  return response.json();
 }

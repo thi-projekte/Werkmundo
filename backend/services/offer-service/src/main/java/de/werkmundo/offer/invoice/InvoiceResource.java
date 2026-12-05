@@ -18,7 +18,7 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.context.ManagedExecutor;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.jboss.logging.Logger;
-
+import jakarta.ws.rs.PUT;
 import java.util.List;
 
 /**
@@ -76,6 +76,31 @@ public class InvoiceResource {
         String userId = jwt.getSubject();
         List<InvoiceResponse> invoices = invoiceService.getAllInvoicesSorted(userId);
         return Response.ok(invoices).build();
+    }
+
+    public record PositionsRequest(List<InvoiceService.PositionInput> positions) {}
+
+    @PUT
+    @Path("/{id}/positions")
+    @RolesAllowed("OWNER")
+    public InvoiceResponse savePositions(@PathParam("id") Long id, PositionsRequest request) {
+        return invoiceService.savePositions(
+                id, jwt.getSubject(), request == null ? null : request.positions());
+    }
+
+    @POST
+    @Path("/{id}/prepare-send")
+    @RolesAllowed("OWNER")
+    public InvoiceResponse prepareSending(@PathParam("id") Long id, PositionsRequest request) {
+        return invoiceService.prepareSending(
+                id, jwt.getSubject(), request == null ? null : request.positions());
+    }
+
+    @POST
+    @Path("/{id}/mark-sent")
+    @RolesAllowed("OWNER")
+    public InvoiceResponse markSent(@PathParam("id") Long id) {
+        return invoiceService.markSent(id, jwt.getSubject());
     }
 
     /**
@@ -138,7 +163,7 @@ public class InvoiceResource {
         // 1. Rechnung synchron erstellen (so dass der Request-Scope und das OIDC-Token für den user-service aktiv sind)
         CreateInvoiceRequest request = new CreateInvoiceRequest();
         request.businessKey = businessKey;
-        InvoiceResponse invoice = invoiceService.createInvoice(request);
+        InvoiceResponse invoice = invoiceService.createInvoice(request, true);
         LOG.info("Rechnung wurde synchron in der Datenbank erstellt");
 
         // 2. Auth-Header für die asynchrone PE-Benachrichtigung vorbereiten

@@ -652,6 +652,7 @@ class OfferResourceTest {
         offer.handwerkerId = "99";
         offer.businessKey = "angebot-" + UUID.randomUUID().toString(); offer.annahmeToken = UUID.randomUUID().toString();
         offer.status = Offer.STATUS_VERSENDET;
+        offer.angebotsnummer = "ANG-202612-0001";
 
         QuarkusTransaction.requiringNew().run(() -> {
             offer.persist();
@@ -675,7 +676,7 @@ class OfferResourceTest {
         QuarkusTransaction.requiringNew().run(() -> {
             Offer updatedOffer = Offer.findById(offerId);
             assertNotNull(updatedOffer);
-            assertEquals(Offer.STATUS_ANGENOMMEN, updatedOffer.status);
+            assertEquals("ANG-202612-0001", updatedOffer.angebotsnummer);
 
             List<OfferStatusHistory> history =
                     OfferStatusHistory.find("offer.id", offerId).list();

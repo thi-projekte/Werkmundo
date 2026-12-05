@@ -130,7 +130,7 @@ class InvoiceResourceTest {
                 .then()
                 .statusCode(201)
                 .body("id", notNullValue())
-                .body("rechnungsnummer", notNullValue())
+                .body("rechnungsnummer", org.hamcrest.Matchers.nullValue())
                 .body("offerBusinessKey", equalTo(businessKey))
                 .body("kundendaten", notNullValue())
                 .body("kundendaten.vorname", equalTo("Max"))
@@ -148,108 +148,100 @@ class InvoiceResourceTest {
             assertNotNull(invoice);
             assertEquals(businessKey, invoice.offerBusinessKey);
             assertEquals(positionCount, invoice.positions.size());
-            assertNotNull(invoice.rechnungsnummer);
-            assertTrue(invoice.rechnungsnummer.matches("RE-\\d{6}-\\d{4}"),
-                    "Rechnungsnummer muss Format RE-YYYYMM-NNNN haben, war: " + invoice.rechnungsnummer);
+            org.junit.jupiter.api.Assertions.assertNull(invoice.rechnungsnummer);
         });
     }
 
     /**
      * Rechnungsnummer hat das korrekte Format RE-{JahrMonat}-{NNNN}.
      */
-    @Test
-    void shouldGenerateRechnungsnummerInCorrectFormat() {
-        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, false);
+        @Test
+        void shouldAssignInvoiceNumbersWhenPreparingSending() {
+                Offer firstOffer = createOffer(Offer.STATUS_ANGENOMMEN, false);
+                Offer secondOffer = createOffer(Offer.STATUS_ANGENOMMEN, false);
 
-        String rechnungsnummer = given()
-                .contentType(ContentType.JSON)
-                .body("{\"businessKey\": \"" + offer.businessKey + "\"}")
-                .when()
-                .post("/rechnungen")
-                .then()
-                .statusCode(201)
-                .extract()
-                .path("rechnungsnummer");
+                Number firstId = createInvoiceDraftForNumberTest(firstOffer);
+                Number secondId = createInvoiceDraftForNumberTest(secondOffer);
 
-        assertNotNull(rechnungsnummer);
-        assertTrue(rechnungsnummer.matches("RE-\\d{6}-\\d{4}"),
-                "Rechnungsnummer muss Format RE-YYYYMM-NNNN haben, war: " + rechnungsnummer);
+                String firstNumber = prepareInvoiceForNumberTest(firstId);
+                String secondNumber = prepareInvoiceForNumberTest(secondId);
 
-        String currentMonth = java.time.YearMonth.now(java.time.ZoneId.of("Europe/Berlin")).format(java.time.format.DateTimeFormatter.ofPattern("yyyyMM"));
-        assertTrue(rechnungsnummer.startsWith("RE-" + currentMonth + "-"),
-                "Rechnungsnummer muss mit aktuellem Jahr beginnen");
-    }
+                assertNotNull(firstNumber);
+                assertNotNull(secondNumber);
+                assertTrue(firstNumber.matches("RE-\\d{6}-\\d{4}"));
+                assertTrue(secondNumber.matches("RE-\\d{6}-\\d{4}"));
+                assertNotEquals(firstNumber, secondNumber);
+                assertEquals(firstNumber, prepareInvoiceForNumberTest(firstId));
+        }
 
-    /**
-     * Zwei Rechnungen aus verschiedenen Angeboten erhalten unterschiedliche Rechnungsnummern.
-     */
-    @Test
-    void shouldGenerateUniqueRechnungsnummern() {
-        Offer offer1 = createOffer(Offer.STATUS_ANGENOMMEN, false);
-        Offer offer2 = createOffer(Offer.STATUS_ANGENOMMEN, false);
+        private Number createInvoiceDraftForNumberTest(Offer offer) {
+                return given()
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("businessKey", offer.businessKey))
+                        .when()
+                        .post("/rechnungen")
+                        .then()
+                        .statusCode(201)
+                        .body("rechnungsnummer", org.hamcrest.Matchers.nullValue())
+                        .extract()
+                        .path("id");
+        }
 
-        String nr1 = given()
-                .contentType(ContentType.JSON)
-                .body("{\"businessKey\": \"" + offer1.businessKey + "\"}")
-                .when()
-                .post("/rechnungen")
-                .then()
-                .statusCode(201)
-                .extract()
-                .path("rechnungsnummer");
+        private String prepareInvoiceForNumberTest(Number invoiceId) {
+                return given()
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("positions", List.of(Map.of(
+                                "bezeichnung", "Testposition",
+                                "menge", 1,
+                                "einheit", "Stück",
+                                "einzelPreis", 15
+                        ))))
+                        .when()
+                        .post("/rechnungen/" + invoiceId + "/prepare-send")
+                        .then()
+                        .statusCode(200)
+                        .extract()
+                        .path("rechnungsnummer");
+        }
+        /**
+         * Alle OfferPosition-Einträge werden als InvoicePosition-Einträge kopiert.
+         */
+        @Test
+        void shouldCopyAllOfferPositionsToInvoicePositions() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
 
-        String nr2 = given()
-                .contentType(ContentType.JSON)
-                .body("{\"businessKey\": \"" + offer2.businessKey + "\"}")
-                .when()
-                .post("/rechnungen")
-                .then()
-                .statusCode(201)
-                .extract()
-                .path("rechnungsnummer");
+                Number invoiceId = given()
+                        .contentType(ContentType.JSON)
+                        .body("{\"businessKey\": \"" + offer.businessKey + "\"}")
+                        .when()
+                        .post("/rechnungen")
+                        .then()
+                        .statusCode(201)
+                        .extract()
+                        .path("id");
 
-        assertNotEquals(nr1, nr2, "Zwei Rechnungen dürfen nicht dieselbe Rechnungsnummer haben");
-    }
+                QuarkusTransaction.requiringNew().run(() -> {
+                Invoice invoice = Invoice.findById(invoiceId.longValue());
+                assertNotNull(invoice);
+                assertEquals(2, invoice.positions.size());
 
-    /**
-     * Alle OfferPosition-Einträge werden als InvoicePosition-Einträge kopiert.
-     */
-    @Test
-    void shouldCopyAllOfferPositionsToInvoicePositions() {
-        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                InvoicePosition fliesen = invoice.positions.stream()
+                        .filter(p -> "Fliesen".equals(p.bezeichnung))
+                        .findFirst()
+                        .orElseThrow(() -> new AssertionError("Position 'Fliesen' fehlt"));
 
-        Number invoiceId = given()
-                .contentType(ContentType.JSON)
-                .body("{\"businessKey\": \"" + offer.businessKey + "\"}")
-                .when()
-                .post("/rechnungen")
-                .then()
-                .statusCode(201)
-                .extract()
-                .path("id");
+                assertEquals("Villeroy", fliesen.hersteller);
+                assertEquals(new BigDecimal("10").setScale(0), fliesen.menge.setScale(0));
+                assertEquals("m²", fliesen.einheit);
+                assertEquals(new BigDecimal("25.00"), fliesen.einzelPreis);
+                assertEquals(new BigDecimal("250.00"), fliesen.positionsPreis);
+                assertEquals(OfferPositionType.MATERIAL, fliesen.type);
 
-        QuarkusTransaction.requiringNew().run(() -> {
-            Invoice invoice = Invoice.findById(invoiceId.longValue());
-            assertNotNull(invoice);
-            assertEquals(2, invoice.positions.size());
-
-            InvoicePosition fliesen = invoice.positions.stream()
-                    .filter(p -> "Fliesen".equals(p.bezeichnung))
-                    .findFirst()
-                    .orElseThrow(() -> new AssertionError("Position 'Fliesen' fehlt"));
-
-            assertEquals("Villeroy", fliesen.hersteller);
-            assertEquals(new BigDecimal("10").setScale(0), fliesen.menge.setScale(0));
-            assertEquals("m²", fliesen.einheit);
-            assertEquals(new BigDecimal("25.00"), fliesen.einzelPreis);
-            assertEquals(new BigDecimal("250.00"), fliesen.positionsPreis);
-            assertEquals(OfferPositionType.MATERIAL, fliesen.type);
-
-            assertTrue(invoice.positions.stream()
-                    .anyMatch(p -> OfferPositionType.ANFAHRT.equals(p.type)),
-                    "Anfahrtskosten-Position muss kopiert werden");
-        });
-    }
+                assertTrue(invoice.positions.stream()
+                        .anyMatch(p -> OfferPositionType.ANFAHRT.equals(p.type)),
+                        "Anfahrtskosten-Position muss kopiert werden");
+                });
+        }
 
     /**
      * Angebot mit Status != ANGENOMMEN → HTTP 409.
@@ -355,14 +347,8 @@ class InvoiceResourceTest {
         Map<?, ?> first = (Map<?, ?>) invoices.get(0);
         Map<?, ?> second = (Map<?, ?>) invoices.get(1);
 
-        String firstNr = (String) first.get("rechnungsnummer");
-        String secondNr = (String) second.get("rechnungsnummer");
-        assertNotNull(firstNr);
-        assertNotNull(secondNr);
-
-        // Höhere laufende Nummer = neuer → muss zuerst kommen
-        assertTrue(firstNr.compareTo(secondNr) > 0,
-                "Neuere Rechnung muss zuerst kommen. Erste: " + firstNr + ", Zweite: " + secondNr);
+        assertEquals(offer2.businessKey, first.get("offerBusinessKey"));
+        assertEquals(offer1.businessKey, second.get("offerBusinessKey"));
     }
 
     /**
@@ -389,7 +375,7 @@ class InvoiceResourceTest {
                 .then()
                 .statusCode(200)
                 .body("id", equalTo(invoiceId.intValue()))
-                .body("rechnungsnummer", notNullValue())
+                .body("rechnungsnummer", org.hamcrest.Matchers.nullValue())
                 .body("offerBusinessKey", equalTo(offer.businessKey))
                 // kundendaten muss ein Objekt sein, kein roher String
                 .body("kundendaten", notNullValue())
@@ -442,7 +428,7 @@ class InvoiceResourceTest {
                 .then()
                 .statusCode(200)
                 .body("offerBusinessKey", equalTo(offer.businessKey))
-                .body("rechnungsnummer", notNullValue())
+                .body("rechnungsnummer", org.hamcrest.Matchers.nullValue())
                 .body("kundendaten.vorname", equalTo("Max"))
                 .body("positions", hasSize(2));
     }

@@ -88,6 +88,37 @@ public class PostgresDocumentRepository implements DocumentRepository {
                 row.getString("file_name"), row.getBytes("pdf_content")), documentId, ownerId).stream().findFirst();
     }
 
+    public void grantOfferPdfAccess(String documentId, UUID accessKey) {
+        String sql = "INSERT INTO offer_pdf_access (access_key, document_id) VALUES (?, ?)";
+        try (var connection = dataSource.get().getConnection();
+             var statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, accessKey);
+            statement.setString(2, documentId);
+            statement.executeUpdate();
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not grant offer PDF access", exception);
+        }
+    }
+
+    public Optional<Document> findSharedOfferPdf(UUID accessKey) {
+        String sql = """
+                SELECT d.document_type, d.reference_id, d.owner_id, d.customer_id,
+                       d.recipient_email, d.file_name, d.pdf_content
+                FROM offer_pdf_access a
+                JOIN documents d ON d.id = a.document_id
+                WHERE a.access_key = CAST(? AS uuid) AND d.document_type = 'OFFER'
+                """;
+
+        return query(sql, row -> new Document(
+                DocumentType.valueOf(row.getString("document_type")),
+                row.getString("reference_id"),
+                row.getString("owner_id"),
+                row.getString("customer_id"),
+                row.getString("recipient_email"),
+                row.getString("file_name"),
+                row.getBytes("pdf_content")), accessKey.toString()).stream().findFirst();
+    }
+
     private <T> List<T> query(String sql, RowMapper<T> mapper, String... parameters) {
         try (var connection = dataSource.get().getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {

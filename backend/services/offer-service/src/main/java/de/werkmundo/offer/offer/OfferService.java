@@ -39,17 +39,22 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.List;
 import org.jboss.logging.Logger;
+import de.werkmundo.offer.infrastructure.OfferNumberGenerator;
+import jakarta.persistence.LockModeType;
 
 /**
  * Service zur Erstellung und Verwaltung von Angeboten.
  *
- * Enthält die fachliche Logik zum Anlegen eines Angebots sowie
- * zur Übergabe der Angebotsdaten an die Process Engine.
+ * Enth├ñlt die fachliche Logik zum Anlegen eines Angebots sowie
+ * zur ├£bergabe der Angebotsdaten an die Process Engine.
  */
 @ApplicationScoped
 public class OfferService {
 
     private static final Logger LOG = Logger.getLogger(OfferService.class);
+
+    @Inject
+    OfferNumberGenerator offerNumberGenerator;
 
     @Inject
     ProcessEngineClient processEngineClient;
@@ -82,7 +87,7 @@ public class OfferService {
      *
      * <p>Mit {@code AI_DIRECT_ENABLED=true} (Online-Betrieb ohne Process Engine) wird der
      * ai-service direkt aufgerufen und das Ergebnis als bearbeitbarer Entwurf gespeichert.
-     * Sonst wird wie bisher der PE-/KI-Flow über die Process Engine gestartet.
+     * Sonst wird wie bisher der PE-/KI-Flow ├╝ber die Process Engine gestartet.
      *
      * <p>Bewusst nicht {@code @Transactional}: der KI-Aufruf dauert mehrere Sekunden und soll
      * keine DB-Transaktion offen halten.
@@ -128,7 +133,7 @@ public class OfferService {
         history.offer = offer;
         history.notiz = kiErgebnis != null
                 ? "Positionen per KI vorgeschlagen"
-                : "KI nicht verfügbar, Positionen manuell erfassen";
+                : "KI nicht verf├╝gbar, Positionen manuell erfassen";
         offer.statusHistory.add(history);
 
         if (kiErgebnis != null) {
@@ -304,7 +309,7 @@ public class OfferService {
     }
 
     /**
-     * Bisheriger Weg: Angebot speichern und den PE-/KI-Flow über die Process Engine starten.
+     * Bisheriger Weg: Angebot speichern und den PE-/KI-Flow ├╝ber die Process Engine starten.
      */
     @Transactional
     public OfferResponse createOfferViaProcessEngine(CreateOfferRequest request, String jwtToken) {
@@ -327,7 +332,7 @@ public class OfferService {
         offer.persist();
 
         // OS-5: PE-Benachrichtigung darf das bereits persistierte Angebot nicht
-        // zurückrollen. Ein PE-Fehler wird geloggt, aber nicht weitergeworfen.
+        // zur├╝ckrollen. Ein PE-Fehler wird geloggt, aber nicht weitergeworfen.
         try {
             processEngineClient.sendAngebotPayload(offer.businessKey, offer.customerId, offer.handwerkerId,
                     request.speechSnippet, null);
@@ -372,7 +377,7 @@ public class OfferService {
 
         if (!Offer.STATUS_ENTWURF.equals(offer.status)) {
             throw new jakarta.ws.rs.WebApplicationException(
-                    "Positionen können hier nur im Entwurfsstatus geändert werden",
+                    "Positionen k├Ânnen hier nur im Entwurfsstatus ge├ñndert werden",
                     409);
         }
 
@@ -383,8 +388,8 @@ public class OfferService {
 
         if (containsSpecialPositions) {
             throw new jakarta.ws.rs.WebApplicationException(
-                    "Dieser Bearbeitungsweg unterstützt bisher "
-                            + "ausschließlich manuelle Positionen",
+                    "Dieser Bearbeitungsweg unterst├╝tzt bisher "
+                            + "ausschlie├ƒlich manuelle Positionen",
                     409);
         }
 
@@ -403,7 +408,7 @@ public class OfferService {
 
             if (positionPrice.precision() > 15) {
                 throw new jakarta.ws.rs.BadRequestException(
-                        "Der Betrag einer Position ist zu groß");
+                        "Der Betrag einer Position ist zu gro├ƒ");
             }
 
             OfferPosition position = new OfferPosition();
@@ -422,7 +427,7 @@ public class OfferService {
 
         if (total.precision() > 15) {
             throw new jakarta.ws.rs.BadRequestException(
-                    "Die Nettogesamtsumme ist zu groß");
+                    "Die Nettogesamtsumme ist zu gro├ƒ");
         }
 
         offer.positions.clear();
@@ -441,14 +446,14 @@ public class OfferService {
 
         if (customerId == null || customerId <= 0) {
             throw new jakarta.ws.rs.BadRequestException(
-                    "Eine gültige Kunden-ID ist erforderlich");
+                    "Eine g├╝ltige Kunden-ID ist erforderlich");
         }
 
         Offer offer = findOwnOfferOrThrow(businessKey, handwerkerId);
 
         if (!Offer.STATUS_ENTWURF.equals(offer.status)) {
             throw new jakarta.ws.rs.WebApplicationException(
-                    "Der Kunde kann nur bei einem Angebotsentwurf geändert werden",
+                    "Der Kunde kann nur bei einem Angebotsentwurf ge├ñndert werden",
                     409);
         }
 
@@ -469,7 +474,7 @@ public class OfferService {
 
     /**
      * Ruft alle Angebote sortiert nach Erstellungsdatum ab (neueste zuerst).
-     * Wird in einer Transaktion ausgeführt, um LazyInitializationExceptions zu
+     * Wird in einer Transaktion ausgef├╝hrt, um LazyInitializationExceptions zu
      * vermeiden.
      *
      * @return Liste aller Angebote als DTOs
@@ -488,7 +493,7 @@ public class OfferService {
 
     /**
      * Ruft ein bestimmtes Angebot anhand seines businessKeys ab.
-     * Wird in einer Transaktion ausgeführt, damit das Mapping auf das DTO
+     * Wird in einer Transaktion ausgef├╝hrt, damit das Mapping auf das DTO
      * (inkl. der Lazy-Collections positions, statusHistory, korrekturvorschlaege)
      * innerhalb einer aktiven Persistence-Session erfolgt und keine
      * LazyInitializationException auftritt.
@@ -504,24 +509,24 @@ public class OfferService {
 
     /**
      * Initialisiert oder aktualisiert ein Angebot auf Basis eines KI-Ergebnisses
-     * oder den Änderungen des Handwerkers im Frontend:
-     * - Prüft, ob das Angebot existiert und sich in einem gültigen Status befindet
+     * oder den ├änderungen des Handwerkers im Frontend:
+     * - Pr├╝ft, ob das Angebot existiert und sich in einem g├╝ltigen Status befindet
      * (IN_BEARBEITUNG oder KI_FERTIG).
      * - Entfernt bei bestehenden KI_FERTIG-Angeboten die bisherigen
      * Materialpositionen
      * und ersetzt sie durch die neuen KI-/Frontend-Positionen.
-     * - Lädt für jede Materialposition den Preis vom catalog-service (Stub).
+     * - L├ñdt f├╝r jede Materialposition den Preis vom catalog-service (Stub).
      * - Persistiert alle Angebotspositionen inklusive optionaler Anfahrtskosten.
      * - Setzt beim ersten KI-Durchlauf den Status auf KI_FERTIG und legt einen
      * OfferStatusHistory-Eintrag an.
      *
      * <p>
      * Die Process Engine wird hier NICHT mehr informiert. Das geschieht erst,
-     * wenn der Handwerker seine Arbeitsstunden eingetragen und bestätigt hat
+     * wenn der Handwerker seine Arbeitsstunden eingetragen und best├ñtigt hat
      * (via {@link #setArbeitsstunden(Long, SetArbeitsstundenRequest)}).
      *
      * @param id      ID des Angebots
-     * @param request AI- oder Frontend-Result-Daten für die Angebotspositionen
+     * @param request AI- oder Frontend-Result-Daten f├╝r die Angebotspositionen
      */
     @Transactional
     public void initializeOrUpdateOfferFromAiOrFrontend(String businessKey, OfferChangesRequest request) {
@@ -554,7 +559,7 @@ public class OfferService {
         // =========================
         // 2. MATERIAL NEU
         // =========================
-        // Nur die material-Liste der KI wird zu Angebotspositionen — Leistungen
+        // Nur die material-Liste der KI wird zu Angebotspositionen ÔÇö Leistungen
         // werden bewusst ignoriert (kein LEISTUNG-Typ im Angebot).
         List<StructuredOfferPositionDTO> materialPositionen =
                 request.strukturierteAngebotspositionen != null
@@ -566,13 +571,13 @@ public class OfferService {
             // Hersteller UND Beschreibung stammen aus dem Katalogprodukt. Der Hersteller faellt
             // mangels Alternative auf das (i.d.R. leere) DTO zurueck; die Beschreibung bewusst
             // NICHT: ohne Katalogtreffer bleibt sie leer, damit auf dem Angebot sichtbar ist,
-            // dass die Position keinen Treffer hat — statt eine KI-Beschreibung vorzutaeuschen.
+            // dass die Position keinen Treffer hat ÔÇö statt eine KI-Beschreibung vorzutaeuschen.
             String hersteller = posDto.hersteller;
             String beschreibung = null;
             if (posDto.katalogProduktId != null) {
                 try {
                     UUID materialId = UUID.fromString(posDto.katalogProduktId);
-                    // X-Handwerker-Id mitgeben: nötig, wenn der Aufruf vom technischen Caller (PE)
+                    // X-Handwerker-Id mitgeben: n├Âtig, wenn der Aufruf vom technischen Caller (PE)
                     // mit process-engine-Token kommt (catalog ermittelt den Owner dann aus dem Header).
                     // Im User-Flow ignoriert der catalog-service den Header.
                     MaterialResponse material = catalogServiceClient.getMaterial(materialId, offer.handwerkerId);
@@ -595,10 +600,10 @@ public class OfferService {
                     LOG.warnf("Material mit ID %s nicht im Catalog gefunden, Preis wird auf 0 gesetzt",
                             posDto.katalogProduktId);
                 } catch (IllegalArgumentException e) {
-                    LOG.warnf("Ungültige UUID für katalogProduktId '%s', Preis wird auf 0 gesetzt",
+                    LOG.warnf("Ung├╝ltige UUID f├╝r katalogProduktId '%s', Preis wird auf 0 gesetzt",
                             posDto.katalogProduktId);
                 } catch (Exception e) {
-                    LOG.warnf("Catalog-Service nicht erreichbar für ID %s, Preis wird auf 0 gesetzt: %s",
+                    LOG.warnf("Catalog-Service nicht erreichbar f├╝r ID %s, Preis wird auf 0 gesetzt: %s",
                             posDto.katalogProduktId, e.getMessage());
                 }
             }
@@ -632,20 +637,20 @@ public class OfferService {
             BigDecimal menge;
 
             if ("PAUSCHALE".equals(konfig.modell)) {
-                // OS-7: Pauschale benötigt keine Distanz/Kundenadresse — Routing und
+                // OS-7: Pauschale ben├Âtigt keine Distanz/Kundenadresse ÔÇö Routing und
                 // Adressermittlung werden NICHT aufgerufen.
                 anfahrtspreis = berechneAnfahrtskosten(konfig, null);
                 einheit = "pauschal";
                 menge = BigDecimal.ONE;
-                LOG.debugf("Anfahrtskosten-Position angelegt: Modell=PAUSCHALE, Preis=%s €", anfahrtspreis);
+                LOG.debugf("Anfahrtskosten-Position angelegt: Modell=PAUSCHALE, Preis=%s Ôé¼", anfahrtspreis);
             } else {
-                // NUR_KM und PAUSCHALE_PLUS_KM benötigen die Distanz und damit die Kundenadresse
+                // NUR_KM und PAUSCHALE_PLUS_KM ben├Âtigen die Distanz und damit die Kundenadresse
                 String kundenadresse = ermittleKundenadresse(offer.customerId);
                 BigDecimal distanzKm = osrmClient.getDistanzKm(konfig.adresse, kundenadresse);
                 anfahrtspreis = berechneAnfahrtskosten(konfig, distanzKm);
                 einheit = "km";
                 menge = distanzKm;
-                LOG.debugf("Anfahrtskosten-Position angelegt: Modell=%s, Distanz=%s km, Preis=%s €",
+                LOG.debugf("Anfahrtskosten-Position angelegt: Modell=%s, Distanz=%s km, Preis=%s Ôé¼",
                         konfig.modell, distanzKm, anfahrtspreis);
             }
 
@@ -667,13 +672,13 @@ public class OfferService {
             }
 
         } catch (RoutingException e) {
-            // Erwartbarer Fall (Adresse nicht geokodierbar, OSRM nicht erreichbar) → Warnung
-            LOG.warnf("Anfahrtskosten konnten nicht berechnet werden, Position wird übersprungen: %s",
+            // Erwartbarer Fall (Adresse nicht geokodierbar, OSRM nicht erreichbar) ÔåÆ Warnung
+            LOG.warnf("Anfahrtskosten konnten nicht berechnet werden, Position wird ├╝bersprungen: %s",
                     e.getMessage());
         } catch (Exception e) {
             // OS-6: Unerwartete Fehler (User-Service down, Konfig fehlerhaft, NPE) laut mit
             // Stacktrace loggen, damit sie im Test nicht stillschweigend untergehen.
-            LOG.errorf(e, "Unerwarteter Fehler bei Anfahrtskostenberechnung, Position wird übersprungen.");
+            LOG.errorf(e, "Unerwarteter Fehler bei Anfahrtskostenberechnung, Position wird ├╝bersprungen.");
         }
 
         berechneGesamtpreis(offer);
@@ -688,31 +693,31 @@ public class OfferService {
         history.status = Offer.STATUS_KI_FERTIG;
         offer.statusHistory.add(history);
 
-        // OS-11: Korrekturvorschläge am Angebot persistieren, damit sie auch über die
-        // GET-Endpunkte (und nicht nur im PE-Entwurf) verfügbar sind.
+        // OS-11: Korrekturvorschl├ñge am Angebot persistieren, damit sie auch ├╝ber die
+        // GET-Endpunkte (und nicht nur im PE-Entwurf) verf├╝gbar sind.
         offer.korrekturvorschlaege = request.korrekturvorschlaege != null
                 ? new java.util.ArrayList<>(request.korrekturvorschlaege)
                 : new java.util.ArrayList<>();
 
-        // Von der KI geschätzte Arbeitsdauer (nur gesetzt, wenn ausgesprochen) als
-        // Vorbelegung fürs Frontend übernehmen. Bleibt null, wenn die KI nichts liefert.
+        // Von der KI gesch├ñtzte Arbeitsdauer (nur gesetzt, wenn ausgesprochen) als
+        // Vorbelegung f├╝rs Frontend ├╝bernehmen. Bleibt null, wenn die KI nichts liefert.
         offer.geschaetzteArbeitsdauerStunden = request.geschaetzteArbeitsdauerStunden;
 
         offer.persist();
 
-        // Die PE-Korrelation "angebotsentwurf" wird hier NICHT ausgelöst.
+        // Die PE-Korrelation "angebotsentwurf" wird hier NICHT ausgel├Âst.
         // Grund: Diese Methode wird synchron aus dem Camunda-Service-Task /ki-ergebnis
-        // aufgerufen - der Service-Task hat noch kein 200 OK zurückgegeben, der Prozess
+        // aufgerufen - der Service-Task hat noch kein 200 OK zur├╝ckgegeben, der Prozess
         // steht also noch nicht am Catch Event. Der Versand erfolgt aus setArbeitsstunden(),
-        // weil der Endpunkt /arbeitsstunden vom Frontend ausgelöst wird.
+        // weil der Endpunkt /arbeitsstunden vom Frontend ausgel├Âst wird.
     }
 
     /**
      * Verarbeitet die manuell eingetragene Arbeitsdauer des Handwerkers:
      * - Angebot muss sich im Status KI_FERTIG befinden.
-     * - Löscht eine bereits vorhandene Arbeitszeit-Position (Idempotenz bei
+     * - L├Âscht eine bereits vorhandene Arbeitszeit-Position (Idempotenz bei
      * Korrekturen).
-     * - Legt – sofern Stunden > 0 – eine neue Arbeitszeit-Position an (Stunden ×
+     * - Legt ÔÇô sofern Stunden > 0 ÔÇô eine neue Arbeitszeit-Position an (Stunden ├ù
      * Stundensatz).
      *
      * @param id      ID des Angebots
@@ -729,7 +734,7 @@ public class OfferService {
         }
 
         // Idempotenz: bestehende Arbeitszeit-Position entfernen (z. B. bei Korrektur).
-        // OS-8: Identifikation über den Positionstyp statt über den Bezeichnungs-String.
+        // OS-8: Identifikation ├╝ber den Positionstyp statt ├╝ber den Bezeichnungs-String.
         offer.positions.removeIf(p -> p.type == OfferPositionType.ARBEITSZEIT);
 
         if (request.arbeitsdauerStunden.compareTo(BigDecimal.ZERO) > 0) {
@@ -756,10 +761,10 @@ public class OfferService {
                 arbeitszeitPosition.reihenfolge = naechsteReihenfolge;
 
                 offer.positions.add(arbeitszeitPosition);
-                LOG.debugf("Arbeitszeit-Position angelegt: %s h × %s €/h = %s €",
+                LOG.debugf("Arbeitszeit-Position angelegt: %s h ├ù %s Ôé¼/h = %s Ôé¼",
                         request.arbeitsdauerStunden, stundensatz, arbeitspreis);
             } catch (Exception e) {
-                LOG.warnf("Stundensatz konnte nicht abgerufen werden, Arbeitszeit-Position wird übersprungen: %s",
+                LOG.warnf("Stundensatz konnte nicht abgerufen werden, Arbeitszeit-Position wird ├╝bersprungen: %s",
                         e.getMessage());
             }
         } else {
@@ -771,11 +776,11 @@ public class OfferService {
         offer.persist();
         OfferResponse response = OfferResponse.fromEntity(offer);
 
-        // Die PE erwartet "angebotsentwurf" in jedem Fall - unabhängig davon, ob
-        // der Handwerker anschließend genehmigt, ändert oder korrigiert. Erst nach
-        // dieser Korrelation läuft der Prozess weiter zum Event-Gateway, an dem das
-        // Frontend den nächsten Schritt (genehmigungAngebot / korrekturschnipsel)
-        // auswählt.
+        // Die PE erwartet "angebotsentwurf" in jedem Fall - unabh├ñngig davon, ob
+        // der Handwerker anschlie├ƒend genehmigt, ├ñndert oder korrigiert. Erst nach
+        // dieser Korrelation l├ñuft der Prozess weiter zum Event-Gateway, an dem das
+        // Frontend den n├ñchsten Schritt (genehmigungAngebot / korrekturschnipsel)
+        // ausw├ñhlt.
         String angebotsentwurfJson;
         try {
             angebotsentwurfJson = objectMapper.writeValueAsString(response);
@@ -783,7 +788,7 @@ public class OfferService {
             throw new RuntimeException("Serialisierung des Angebotsentwurfs fehlgeschlagen", e);
         }
 
-        // OS-5: PE-Fehler darf das persistierte Angebot nicht zurückrollen.
+        // OS-5: PE-Fehler darf das persistierte Angebot nicht zur├╝ckrollen.
         try {
             processEngineClient.sendAngebotsentwurf(offer.businessKey, angebotsentwurfJson);
         } catch (Exception e) {
@@ -797,7 +802,7 @@ public class OfferService {
     /**
      * Ermittelt die Kundenadresse anhand der customerId.
      * @param customerId ID des Kunden
-     * @return Adresse als String für die Geocodierung
+     * @return Adresse als String f├╝r die Geocodierung
      */
     private String ermittleKundenadresse(String customerId) {
         CustomerDTO customer = userServiceClient.getCustomer(Long.parseLong(customerId));
@@ -805,7 +810,7 @@ public class OfferService {
             throw new IllegalArgumentException("Kunde mit ID " + customerId + " wurde nicht gefunden.");
         }
         if (customer.street == null || customer.street.isBlank() || customer.city == null || customer.city.isBlank()) {
-            throw new IllegalArgumentException("Kunde mit ID " + customerId + " besitzt keine vollständige Adresse (Straße/Ort fehlt).");
+            throw new IllegalArgumentException("Kunde mit ID " + customerId + " besitzt keine vollst├ñndige Adresse (Stra├ƒe/Ort fehlt).");
         }
 
         String street = customer.street.trim();
@@ -830,9 +835,9 @@ public class OfferService {
      * Berechnet den Anfahrtskostenbetrag je nach konfiguriertem Modell.
      *
      * <p>
-     * Für das Modell PAUSCHALE wird {@code distanzKm} nicht benötigt und
-     * darf {@code null} sein. Bei {@code *_KM}-Modellen muss ein gültiger
-     * Wert übergeben werden.
+     * F├╝r das Modell PAUSCHALE wird {@code distanzKm} nicht ben├Âtigt und
+     * darf {@code null} sein. Bei {@code *_KM}-Modellen muss ein g├╝ltiger
+     * Wert ├╝bergeben werden.
      *
      * @param konfig    Anfahrtskostenkonfiguration vom user-service
      * @param distanzKm ermittelte Fahrdistanz in km (bei PAUSCHALE ignoriert)
@@ -852,50 +857,67 @@ public class OfferService {
     }
 
     /**
-     * Nimmt ein Angebot über den Annahme-Token an oder lehnt es ab.
+     * Nimmt ein Angebot ├╝ber den Annahme-Token an oder lehnt es ab.
      *
      * @param token Der Annahme-Token des Angebots
      * @param request Die Entscheidung des Kunden ("angenommen" oder "abgelehnt")
      * @return DTO mit dem Ergebnis der Entscheidung
      */
     @Transactional
-    public OfferAcceptanceResponse acceptOrRejectOffer(String token, OfferAcceptanceRequest request) {
-        if (token == null || token.trim().isEmpty()) {
-            throw new WebApplicationException("Token darf nicht leer sein", 400);
+    public OfferAcceptanceResponse acceptOrRejectOffer(
+            String token, OfferAcceptanceRequest request) {
+        if (token == null || token.isBlank()) {
+            throw new WebApplicationException("Token darf nicht leer sein.", 400);
         }
 
-        Offer offer = Offer.find("annahmeToken", token).firstResult();
+        Offer offer = Offer.find("annahmeToken", token)
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
+                .firstResult();
+
         if (offer == null) {
-            throw new WebApplicationException("Angebot mit Token nicht gefunden", 404);
+            throw new WebApplicationException("Angebot nicht gefunden.", 404);
         }
 
-        if (Offer.STATUS_ANGENOMMEN.equals(offer.status) || Offer.STATUS_ABGELEHNT.equals(offer.status)) {
-            throw new WebApplicationException("Angebot wurde bereits beantwortet (angenommen oder abgelehnt)", 409);
+        if (!Offer.STATUS_VERSENDET.equals(offer.status)) {
+            throw new WebApplicationException(
+                    "Dieses Angebot kann nicht mehr beantwortet werden.", 409);
         }
 
         String entscheidung = request.entscheidung;
-        if (!"angenommen".equals(entscheidung) && !"abgelehnt".equals(entscheidung)) {
-            throw new WebApplicationException("Ungültige Entscheidung. Erlaubt sind 'angenommen' oder 'abgelehnt'.",
-                    400);
+        String newStatus = switch (entscheidung) {
+            case "angenommen" -> Offer.STATUS_ANGENOMMEN;
+            case "abgelehnt" -> Offer.STATUS_ABGELEHNT;
+            case "aenderung_gewuenscht" -> Offer.STATUS_AENDERUNG_GEWUENSCHT;
+            default -> throw new WebApplicationException("Ungültige Entscheidung.", 400);
+        };
+
+        String kommentar = request.kommentar == null ? "" : request.kommentar.strip();
+
+        if (Offer.STATUS_ANGENOMMEN.equals(newStatus)) {
+            ensureOfferNumber(offer);
         }
 
-        String newStatus = "angenommen".equals(entscheidung) ? Offer.STATUS_ANGENOMMEN : Offer.STATUS_ABGELEHNT;
         offer.status = newStatus;
 
         OfferStatusHistory history = new OfferStatusHistory();
         history.offer = offer;
         history.status = newStatus;
-        history.notiz = "Entscheidung über öffentlichen Link: " + entscheidung;
+        history.zeitpunkt = LocalDateTime.now();
+        history.notiz = switch (newStatus) {
+            case Offer.STATUS_ANGENOMMEN -> "Vom Kunden angenommen";
+            case Offer.STATUS_ABGELEHNT -> kommentar.isEmpty()
+                    ? "Vom Kunden abgelehnt"
+                    : "Kundenkommentar: " + kommentar;
+            default -> "Kunde wünscht eine Änderung";
+        };
         offer.statusHistory.add(history);
 
-        offer.persist();
-
-        // PE benachrichtigen nach Transaktions-Commit (AFTER_SUCCESS),
-        // damit der neue Status bereits in der DB sichtbar ist, wenn die PE zurückruft.
         if (Offer.STATUS_ANGENOMMEN.equals(newStatus)) {
-            angebotAngenommenEvent.fire(new OfferStatusPeEvents.AngebotAngenommen(offer.businessKey));
-        } else {
-            angebotAbgelehntEvent.fire(new OfferStatusPeEvents.AngebotAbgelehnt(offer.businessKey));
+            angebotAngenommenEvent.fire(
+                    new OfferStatusPeEvents.AngebotAngenommen(offer.businessKey));
+        } else if (Offer.STATUS_ABGELEHNT.equals(newStatus)) {
+            angebotAbgelehntEvent.fire(
+                    new OfferStatusPeEvents.AngebotAbgelehnt(offer.businessKey));
         }
 
         return new OfferAcceptanceResponse(entscheidung);
@@ -903,7 +925,7 @@ public class OfferService {
 
     /**
      * Methode, die den Status eines angenommenen Angebots durch den Handwerker nach
-     * KI-Durchlauf entsprechend ändert und abspeichert
+     * KI-Durchlauf entsprechend ├ñndert und abspeichert
      *
      * @param id Angebots-ID des angenommenen Angebots
      */
@@ -925,7 +947,7 @@ public class OfferService {
 
         offer.statusHistory.add(history);
 
-        // OS-3: Statusänderung explizit persistieren (Konsistenz zu den übrigen Methoden).
+        // OS-3: Status├ñnderung explizit persistieren (Konsistenz zu den ├╝brigen Methoden).
         // Die PE wird hier NICHT informiert: Laut BPMN "angebotskorrektur" sendet das
         // Frontend die Nachricht "genehmigungAngebot" (Message-Flow "Genehmigung" mit
         // Source = Frontend) direkt an die Process Engine. Der offer-service aktualisiert
@@ -980,6 +1002,7 @@ public class OfferService {
             throw new WebApplicationException("Angebot befindet sich nicht im Status VERSANDBEREIT", 409);
         }
 
+        ensureOfferNumber(offer);
         offer.status = Offer.STATUS_VERSENDET;
 
         OfferStatusHistory history = new OfferStatusHistory();
@@ -989,6 +1012,59 @@ public class OfferService {
         offer.statusHistory.add(history);
 
         offer.persist();
+    }
+
+    @Transactional
+    public void confirmMailDispatch(String businessKey, String userId, String companyEmail, String companyPhoneNumber) {
+        Offer offer = findOwnOfferOrThrow(
+                businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
+
+        if (Offer.STATUS_VERSENDET.equals(offer.status)) {
+            return;
+        }
+
+        if (!Offer.STATUS_ENTWURF.equals(offer.status)
+                && !Offer.STATUS_VERSANDBEREIT.equals(offer.status)) {
+            throw new WebApplicationException(
+                    "Dieses Angebot kann nicht als versendet bestätigt werden.", 409);
+        }
+
+        ensureOfferNumber(offer);
+        offer.dispatchCompanyEmail = companyEmail;
+        offer.dispatchCompanyPhone = companyPhoneNumber;
+        offer.status = Offer.STATUS_VERSENDET;
+
+        OfferStatusHistory history = new OfferStatusHistory();
+        history.offer = offer;
+        history.status = Offer.STATUS_VERSENDET;
+        history.zeitpunkt = LocalDateTime.now();
+        history.notiz = "E-Mail-Versand bestätigt";
+        offer.statusHistory.add(history);
+
+        offer.persist();
+    }
+
+
+    @Transactional
+    public String reserveMailDispatchNumber(String businessKey, String userId) {
+        Offer offer = findOwnOfferOrThrow(
+                businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
+
+        if (!Offer.STATUS_ENTWURF.equals(offer.status)
+                && !Offer.STATUS_VERSANDBEREIT.equals(offer.status)) {
+            throw new WebApplicationException(
+                    "Dieses Angebot kann nicht für den Versand vorbereitet werden.", 409);
+        }
+
+        ensureOfferNumber(offer);
+        return offer.angebotsnummer;
+    }
+
+
+    private void ensureOfferNumber(Offer offer) {
+        if (offer.angebotsnummer == null || offer.angebotsnummer.isBlank()) {
+            offer.angebotsnummer = offerNumberGenerator.nextNumber();
+        }
     }
 
     /**
@@ -1005,74 +1081,108 @@ public class OfferService {
     }
 
     /**
-     * Methode die überprüft, ob es das gewünschte Angebot gibt und der Aufrufer hierfür berechtigt ist
+     * Methode die ├╝berpr├╝ft, ob es das gew├╝nschte Angebot gibt und der Aufrufer hierf├╝r berechtigt ist
      * @param businessKey Attribut des Angebots zu Identifizierung eines Angebots
-     * @param userId ID des Users aus dem JWT Token zur Überprüfung, ob der Nutzer das Angebot lesen darf
+     * @param userId ID des Users aus dem JWT Token zur ├£berpr├╝fung, ob der Nutzer das Angebot lesen darf
      * @return Angebot
      */
+
     public Offer findOwnOfferOrThrow(String businessKey, String userId) {
-        Offer offer = Offer.find("businessKey", businessKey).firstResult();
+        return findOwnOfferOrThrow(businessKey, userId, LockModeType.NONE);
+    }
+
+    private Offer findOwnOfferOrThrow(
+            String businessKey,
+            String userId,
+            LockModeType lockMode) {
+        Offer offer = Offer.find("businessKey", businessKey)
+                .withLock(lockMode)
+                .firstResult();
 
         if (offer == null) {
-            throw new NotFoundException("Angebot mit businessKey " + businessKey + " nicht gefunden.");
+            throw new NotFoundException(
+                    "Angebot mit businessKey " + businessKey + " nicht gefunden.");
         }
 
         if (!Objects.equals(offer.handwerkerId, userId)) {
-            throw new ForbiddenException("Du bist nicht berechtigt, das Angebot mit businessKey " + businessKey + " zu bearbeiten.");
+            throw new ForbiddenException(
+                    "Du bist nicht berechtigt, dieses Angebot zu bearbeiten.");
         }
 
         return offer;
     }
 
+
     /**
-     * Ändert den Status eines Angebots manuell durch den Handwerker.
-     * Dies ist nur erlaubt, wenn das Angebot sich im Status VERSENDET befindet.
+     * ├ändert den Status eines Angebots manuell durch den Handwerker.
+     * Erlaubt für Entwürfe und versendete Angebote.
      * Als Ziel-Status sind nur ANGENOMMEN und ABGELEHNT erlaubt.
-     * Die Process Engine wird entsprechend benachrichtigt.
+     * Die Process Engine wird nur bei zuvor versendeten Angeboten benachrichtigt.
      *
      * @param businessKey  Business-Key des Angebots
      * @param targetStatus Der neue Status (nur ANGENOMMEN oder ABGELEHNT erlaubt)
      * @param userId       ID des Handwerkers aus dem JWT
      */
-    @Transactional
-    public void updateOfferStatusManually(String businessKey, String targetStatus, String userId) {
-        Offer offer = findOwnOfferOrThrow(businessKey, userId);
+        @Transactional
+        public void updateOfferStatusManually(
+                String businessKey,
+                String targetStatus,
+                String userId) {
+            Offer offer = findOwnOfferOrThrow(
+                    businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
 
-        if (!Offer.STATUS_VERSENDET.equals(offer.status)) {
-            throw new WebApplicationException(
-                    "Statusänderung nur erlaubt, wenn das Angebot versendet wurde (aktueller Status: " + offer.status + ")",
-                    409);
+            boolean draft = Offer.STATUS_ENTWURF.equals(offer.status);
+            boolean sent = Offer.STATUS_VERSENDET.equals(offer.status);
+            boolean decided = Offer.STATUS_ANGENOMMEN.equals(offer.status)
+                    || Offer.STATUS_ABGELEHNT.equals(offer.status);
+
+            if (!draft && !sent && !decided) {
+                throw new WebApplicationException(
+                        "Der aktuelle Angebotsstatus erlaubt keine manuelle Entscheidung.",
+                        409);
+            }
+
+            if (!Offer.STATUS_ANGENOMMEN.equals(targetStatus)
+                    && !Offer.STATUS_ABGELEHNT.equals(targetStatus)) {
+                throw new WebApplicationException(
+                        "Nur ANGENOMMEN oder ABGELEHNT sind erlaubt.",
+                        400);
+            }
+
+            if (targetStatus.equals(offer.status)) {
+                return;
+            }
+
+            if (Offer.STATUS_ANGENOMMEN.equals(targetStatus)) {
+                ensureOfferNumber(offer);
+            }
+
+            offer.status = targetStatus;
+
+            OfferStatusHistory history = new OfferStatusHistory();
+            history.offer = offer;
+            history.status = targetStatus;
+            history.zeitpunkt = LocalDateTime.now();
+            history.notiz = "Manuelle Änderung durch Handwerker";
+            offer.statusHistory.add(history);
+
+            offer.persist();
+
+            if (!sent) {
+                return;
+            }
+
+            if (Offer.STATUS_ANGENOMMEN.equals(targetStatus)) {
+                angebotAngenommenEvent.fire(
+                        new OfferStatusPeEvents.AngebotAngenommen(offer.businessKey));
+            } else {
+                angebotAbgelehntEvent.fire(
+                        new OfferStatusPeEvents.AngebotAbgelehnt(offer.businessKey));
+            }
         }
-
-        if (!Offer.STATUS_ANGENOMMEN.equals(targetStatus) && !Offer.STATUS_ABGELEHNT.equals(targetStatus)) {
-            throw new WebApplicationException(
-                    "Ungültiger Zielstatus. Nur ANGENOMMEN oder ABGELEHNT sind manuell erlaubt.",
-                    400);
-        }
-
-        offer.status = targetStatus;
-
-        OfferStatusHistory history = new OfferStatusHistory();
-        history.offer = offer;
-        history.status = targetStatus;
-        history.zeitpunkt = LocalDateTime.now();
-        history.notiz = "Manuelle Änderung durch Handwerker";
-        offer.statusHistory.add(history);
-
-        offer.persist();
-
-        // PE benachrichtigen nach Transaktions-Commit (AFTER_SUCCESS),
-        // damit der neue Status bereits in der DB sichtbar ist, wenn die PE zurückruft.
-        if (Offer.STATUS_ANGENOMMEN.equals(targetStatus)) {
-            angebotAngenommenEvent.fire(new OfferStatusPeEvents.AngebotAngenommen(offer.businessKey));
-        } else {
-            angebotAbgelehntEvent.fire(new OfferStatusPeEvents.AngebotAbgelehnt(offer.businessKey));
-        }
-
-    }
 
     /**
-     * Ruft die Daten für die öffentliche Angebotsansicht ab.
+     * Ruft die Daten f├╝r die ├Âffentliche Angebotsansicht ab.
      *
      * @param token Der sichere Annahme-Token
      * @return Das Angebot als DTO
@@ -1083,12 +1193,12 @@ public class OfferService {
             throw new WebApplicationException("Token darf nicht leer sein", 400);
         }
 
-        Offer offer = Offer.find("annahmeToken", token).firstResult();
+        Offer offer = Offer.find("annahmeToken", token).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
         if (offer == null) {
             throw new WebApplicationException("Angebot mit Token nicht gefunden", 404);
         }
 
-        // Wir erlauben das Abrufen immer (z.B. auch für die Vorschau),
+        // Wir erlauben das Abrufen immer (z.B. auch f├╝r die Vorschau),
         // solange der Token stimmt.
 
         return OfferResponse.fromEntity(offer);
