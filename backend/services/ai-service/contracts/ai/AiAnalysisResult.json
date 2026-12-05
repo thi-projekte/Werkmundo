@@ -16,7 +16,19 @@
       }
     },
     "korrekturvorschlaege": { "type": "array", "items": { "type": "string" }, "description": "Hinweise/Rueckfragen an den Handwerker." },
-    "geschaetzteArbeitsdauerStunden": { "type": ["number", "null"], "description": "Nur gesetzt, wenn der Handwerker eine Dauer ausgesprochen hat; die KI schaetzt nicht selbst." }
+    "geschaetzteArbeitsdauerStunden": { "type": ["number", "null"], "description": "Nur gesetzt, wenn der Handwerker eine Dauer ausgesprochen hat; die KI schaetzt nicht selbst. Summe der arbeitszeiten." },
+    "arbeitszeiten": {
+      "type": "array",
+      "description": "Ausgesprochene Arbeitszeiten je Mitarbeitergruppe, z. B. '7 Meisterstunden'. Optional.",
+      "items": {
+        "type": "object",
+        "required": ["gruppe", "stunden"],
+        "properties": {
+          "gruppe": { "type": ["string", "null"], "description": "Meister, Geselle, Helfer, Auszubildende oder null" },
+          "stunden": { "type": "number" }
+        }
+      }
+    }
   },
   "$defs": {
     "Position": {

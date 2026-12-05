@@ -109,9 +109,10 @@ public class OfferService {
 
     /**
      * Legt das Angebot im Direktmodus als {@code ENTWURF} an. Alle KI-Positionen werden als
-     * manuelle Positionen ({@link OfferPositionType#OTHER}) ohne Preis ├╝bernommen, damit der
-     * Handwerker sie in der Angebotsbearbeitung anpassen und bepreisen kann. Die von der KI
-     * gesch├ñtzte Arbeitsdauer wird mit dem Stundensatz aus dem user-service als Position erg├ñnzt.
+     * manuelle Positionen ({@link OfferPositionType#OTHER}) übernommen, damit der Handwerker sie
+     * in der Angebotsbearbeitung anpassen kann. Hat die KI einen Katalogartikel gewählt, kommen
+     * Name, Einheit und Nettopreis aus dem Katalog, sonst bleibt der Preis 0. Die von der KI
+     * geschätzte Arbeitsdauer wird mit dem Stundensatz aus dem user-service als Position ergänzt.
      *
      * @param kiErgebnis Ergebnis des ai-service oder {@code null}, wenn die KI nicht geantwortet hat
      */
@@ -162,33 +163,132 @@ public class OfferService {
                 BigDecimal menge = kiPosition.menge() != null && kiPosition.menge() > 0
                         ? BigDecimal.valueOf(kiPosition.menge())
                         : BigDecimal.ONE;
+                String bezeichnung = kiPosition.bezeichnung().strip();
                 String einheit = kiPosition.einheit() != null && !kiPosition.einheit().isBlank()
                         ? kiPosition.einheit().strip()
                         : "Stk";
-                offer.positions.add(manuellePosition(offer, kiPosition.bezeichnung().strip(),
-                        kiPosition.beschreibung(), menge, einheit, BigDecimal.ZERO, reihenfolge++));
+                BigDecimal einzelPreis = BigDecimal.ZERO;
+
+                // Von der KI gewaehlter Katalogartikel: Name, Einheit und Nettopreis uebernehmen
+                // (wie die Katalogauswahl in der Angebotsbearbeitung). Die Position bleibt eine
+                // manuelle Position ohne katalogProduktId, damit sie bearbeitbar bleibt.
+                MaterialResponse artikel = katalogArtikel(kiPosition.katalogProduktId(), offer.handwerkerId);
+                if (artikel != null) {
+                    if (artikel.name != null && !artikel.name.isBlank()) {
+                        bezeichnung = artikel.name.strip();
+                    }
+                    if (artikel.unit != null && !artikel.unit.isBlank()) {
+                        einheit = artikel.unit.strip();
+                    }
+                    einzelPreis = artikel.netPriceEur().orElse(BigDecimal.ZERO);
+                }
+
+                offer.positions.add(manuellePosition(offer, bezeichnung,
+                        kiPosition.beschreibung(), menge, einheit, einzelPreis, reihenfolge++));
             }
         }
 
         Double stunden = kiErgebnis.geschaetzteArbeitsdauerStunden();
-        if (stunden != null && stunden > 0) {
-            BigDecimal stundensatz = BigDecimal.ZERO;
-            try {
-                var antwort = userServiceClient.getStundensatz();
-                if (antwort != null && antwort.stundensatz != null) {
-                    stundensatz = antwort.stundensatz;
-                }
-            } catch (Exception e) {
-                LOG.warnf("Stundensatz nicht abrufbar, Arbeitszeit ohne Preis: %s", e.getMessage());
+        List<AiAnalyzeResult.Arbeitszeit> arbeitszeiten = kiErgebnis.arbeitszeiten() == null
+                ? List.of()
+                : kiErgebnis.arbeitszeiten().stream()
+                        .filter(a -> a != null && a.stunden() != null && a.stunden() > 0)
+                        .toList();
+        if (!arbeitszeiten.isEmpty()) {
+            // Je ausgesprochener Gruppe ("7 Meisterstunden") eine Position mit dem Satz aus dem Profil.
+            Stundensaetze saetze = ladeStundensaetze();
+            for (AiAnalyzeResult.Arbeitszeit arbeitszeit : arbeitszeiten) {
+                String gruppe = arbeitszeit.gruppe() == null || arbeitszeit.gruppe().isBlank()
+                        ? null : arbeitszeit.gruppe().strip();
+                offer.positions.add(manuellePosition(offer,
+                        gruppe == null ? "Arbeitszeit" : "Arbeitszeit " + gruppe, null,
+                        BigDecimal.valueOf(arbeitszeit.stunden()), "h", saetze.fuer(gruppe), reihenfolge++));
             }
+            if (stunden == null) {
+                stunden = arbeitszeiten.stream().mapToDouble(AiAnalyzeResult.Arbeitszeit::stunden).sum();
+            }
+        } else if (stunden != null && stunden > 0) {
             offer.positions.add(manuellePosition(offer, "Arbeitszeit", null,
-                    BigDecimal.valueOf(stunden), "h", stundensatz, reihenfolge));
+                    BigDecimal.valueOf(stunden), "h", ladeStundensaetze().fuer(null), reihenfolge));
         }
 
         offer.korrekturvorschlaege = kiErgebnis.korrekturvorschlaege() != null
                 ? new java.util.ArrayList<>(kiErgebnis.korrekturvorschlaege())
                 : new java.util.ArrayList<>();
         offer.geschaetzteArbeitsdauerStunden = stunden != null ? BigDecimal.valueOf(stunden) : null;
+    }
+
+    /** Laedt Standard-Stundensatz und Verrechnungssaetze je Gruppe; Fehler → Satz 0. */
+    private Stundensaetze ladeStundensaetze() {
+        BigDecimal standard = null;
+        List<de.werkmundo.offer.user.LaborRatesResponse.Satz> gruppen = List.of();
+        try {
+            var antwort = userServiceClient.getStundensatz();
+            if (antwort != null && antwort.stundensatz != null && antwort.stundensatz.signum() > 0) {
+                standard = antwort.stundensatz;
+            }
+        } catch (Exception e) {
+            LOG.warnf("Stundensatz nicht abrufbar: %s", e.getMessage());
+        }
+        try {
+            var antwort = userServiceClient.getVerrechnungssaetze();
+            if (antwort != null && antwort.verrechnungssaetze != null) {
+                gruppen = antwort.verrechnungssaetze;
+            }
+        } catch (Exception e) {
+            LOG.warnf("Verrechnungssaetze nicht abrufbar: %s", e.getMessage());
+        }
+        return new Stundensaetze(standard, gruppen);
+    }
+
+    /**
+     * Stundensaetze des Handwerkers. {@link #fuer(String)}: Satz der genannten Gruppe
+     * ("Meister" passt auch zu "Meisterin"), sonst der Standard-Stundensatz, sonst der erste
+     * hinterlegte Gruppensatz, sonst 0 (dann traegt der Handwerker den Preis selbst ein).
+     */
+    record Stundensaetze(BigDecimal standard, List<de.werkmundo.offer.user.LaborRatesResponse.Satz> gruppen) {
+
+        BigDecimal fuer(String gruppe) {
+            List<de.werkmundo.offer.user.LaborRatesResponse.Satz> gueltig = gruppen.stream()
+                    .filter(s -> s != null && s.gruppe != null && s.stundensatz != null)
+                    .toList();
+            if (gruppe != null) {
+                String g = normalisiere(gruppe);
+                for (var satz : gueltig) {
+                    String n = normalisiere(satz.gruppe);
+                    if (n.equals(g) || n.startsWith(g) || g.startsWith(n)) {
+                        return satz.stundensatz;
+                    }
+                }
+            }
+            if (standard != null) {
+                return standard;
+            }
+            return gueltig.isEmpty() ? BigDecimal.ZERO : gueltig.get(0).stundensatz;
+        }
+
+        private static String normalisiere(String s) {
+            return s.strip().toLowerCase(java.util.Locale.GERMAN);
+        }
+    }
+
+    /**
+     * Laedt den von der KI gewaehlten Katalogartikel (mit dem Token des Handwerkers).
+     * {@code null} ohne ID oder wenn der Artikel nicht geladen werden kann - die Position wird
+     * dann wie bisher ohne Preis uebernommen.
+     */
+    private MaterialResponse katalogArtikel(String katalogProduktId, String handwerkerId) {
+        if (katalogProduktId == null || katalogProduktId.isBlank()) {
+            return null;
+        }
+        try {
+            return catalogServiceClient.getMaterial(UUID.fromString(katalogProduktId.strip()), handwerkerId);
+        } catch (IllegalArgumentException e) {
+            LOG.warnf("KI lieferte keine gueltige Katalog-ID '%s', Position ohne Preis", katalogProduktId);
+        } catch (Exception e) {
+            LOG.warnf("Katalogartikel %s nicht abrufbar, Position ohne Preis: %s", katalogProduktId, e.getMessage());
+        }
+        return null;
     }
 
     private static OfferPosition manuellePosition(Offer offer, String bezeichnung, String beschreibung,

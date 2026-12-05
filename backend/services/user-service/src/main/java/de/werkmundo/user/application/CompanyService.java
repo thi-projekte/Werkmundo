@@ -3,6 +3,7 @@ package de.werkmundo.user.application;
 import de.werkmundo.user.UserEntity;
 import de.werkmundo.user.application.port.AuditLogger;
 import de.werkmundo.user.api.dto.CompanyUpdateRequest;
+import de.werkmundo.user.api.dto.LaborRatesDto;
 import de.werkmundo.user.api.dto.TravelConfigDto;
 import de.werkmundo.user.domain.UserRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -68,6 +69,16 @@ public class CompanyService {
                 "COMPANY_DATA_UPDATE",
                 "User updated company metadata"
         );
+    }
+
+    /** Ersetzt die Verrechnungssaetze je Mitarbeitergruppe (vorher validiert). */
+    @Transactional
+    public void updateLaborRates(Long userId, LaborRatesDto data) {
+        UserEntity user = userRepository.findById(userId);
+        if (user == null) {
+            throw new NotFoundException("User not found");
+        }
+        user.laborRatesJson = data.toJson();
     }
 
     @Transactional

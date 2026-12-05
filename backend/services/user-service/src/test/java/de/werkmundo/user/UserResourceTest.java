@@ -509,4 +509,79 @@ public class UserResourceTest {
 
         Mockito.verifyNoInteractions(userService);
     }
+
+    @Test
+    @TestSecurity(user = "testUser", roles = {"OWNER"})
+    public void testGetLaborRatesFromProfile() {
+        UserEntity user = new UserEntity();
+        user.id = 17L;
+        user.laborRatesJson = "[{\"gruppe\":\"Meister\",\"stundensatz\":115.00},{\"gruppe\":\"Geselle\",\"stundensatz\":75}]";
+        Mockito.when(currentUserService.syncUserWithDatabase()).thenReturn(user);
+
+        given()
+                .when().get("/api/users/profile/labor-rates")
+                .then()
+                .statusCode(200)
+                .body("verrechnungssaetze.size()", org.hamcrest.Matchers.is(2))
+                .body("verrechnungssaetze[0].gruppe", org.hamcrest.Matchers.is("Meister"))
+                .body("verrechnungssaetze[0].stundensatz", org.hamcrest.Matchers.is(115.0f));
+    }
+
+    @Test
+    @TestSecurity(user = "testUser", roles = {"OWNER"})
+    public void testGetLaborRatesEmptyWhenNothingStored() {
+        UserEntity user = new UserEntity();
+        user.id = 17L;
+        Mockito.when(currentUserService.syncUserWithDatabase()).thenReturn(user);
+
+        given()
+                .when().get("/api/users/profile/labor-rates")
+                .then()
+                .statusCode(200)
+                .body("verrechnungssaetze.size()", org.hamcrest.Matchers.is(0));
+    }
+
+    @Test
+    @TestSecurity(user = "testUser", roles = {"OWNER"})
+    public void testUpdateLaborRates() {
+        UserEntity user = new UserEntity();
+        user.id = 17L;
+        Mockito.when(currentUserService.syncUserWithDatabase()).thenReturn(user);
+
+        given()
+                .contentType("application/json")
+                .body("{\"verrechnungssaetze\":[{\"gruppe\":\" Meister \",\"stundensatz\":115.5}]}")
+                .when().put("/api/users/profile/labor-rates")
+                .then()
+                .statusCode(200)
+                .body("verrechnungssaetze[0].gruppe", org.hamcrest.Matchers.is("Meister"));
+
+        Mockito.verify(companyService).updateLaborRates(Mockito.eq(17L),
+                Mockito.argThat(dto -> dto.verrechnungssaetze.size() == 1
+                        && new java.math.BigDecimal("115.5").equals(dto.verrechnungssaetze.get(0).stundensatz())));
+    }
+
+    @Test
+    @TestSecurity(user = "testUser", roles = {"OWNER"})
+    public void testUpdateLaborRatesRejectsNegativeRate() {
+        given()
+                .contentType("application/json")
+                .body("{\"verrechnungssaetze\":[{\"gruppe\":\"Meister\",\"stundensatz\":-1}]}")
+                .when().put("/api/users/profile/labor-rates")
+                .then()
+                .statusCode(400);
+
+        Mockito.verifyNoInteractions(companyService);
+    }
+
+    @Test
+    @TestSecurity(user = "testUser", roles = {"EMPLOYEE"})
+    public void testUpdateLaborRatesForbiddenForEmployee() {
+        given()
+                .contentType("application/json")
+                .body("{\"verrechnungssaetze\":[]}")
+                .when().put("/api/users/profile/labor-rates")
+                .then()
+                .statusCode(403);
+    }
 }

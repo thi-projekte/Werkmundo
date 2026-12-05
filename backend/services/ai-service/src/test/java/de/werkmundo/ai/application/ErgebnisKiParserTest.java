@@ -84,4 +84,18 @@ class ErgebnisKiParserTest {
                 {"strukturierteAngebotspositionen":{"leistungen":[],"material":[],"notizen":[]},"korrekturvorschlaege":[]}
                 """).geschaetzteArbeitsdauerStunden());
     }
+
+    @org.junit.jupiter.api.Test
+    void liestArbeitszeitenJeGruppeUndSummiertDieDauer() {
+        var ergebnis = parser.parse("""
+                {"strukturierteAngebotspositionen": {"leistungen": [], "material": [], "notizen": []},
+                 "arbeitszeiten": [{"gruppe": "Meister", "stunden": 7}, {"gruppe": null, "stunden": 2},
+                                   {"gruppe": "Geselle", "stunden": 0}],
+                 "geschaetzteArbeitsdauerStunden": null}
+                """);
+        org.junit.jupiter.api.Assertions.assertEquals(2, ergebnis.arbeitszeiten().size(), "0 Stunden fallen weg");
+        org.junit.jupiter.api.Assertions.assertEquals("Meister", ergebnis.arbeitszeiten().get(0).gruppe());
+        org.junit.jupiter.api.Assertions.assertNull(ergebnis.arbeitszeiten().get(1).gruppe());
+        org.junit.jupiter.api.Assertions.assertEquals(9.0, ergebnis.geschaetzteArbeitsdauerStunden());
+    }
 }
