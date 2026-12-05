@@ -2,6 +2,7 @@ package de.werkmundo.invoice.application;
 
 import de.werkmundo.invoice.document.infrastructure.PostgresDocumentTestProfile;
 import de.werkmundo.invoice.domain.InvoiceRepository;
+import de.werkmundo.invoice.domain.InvoiceStatus;
 import de.werkmundo.invoice.infrastructure.offer.InvoiceOfferLoader;
 import de.werkmundo.invoice.infrastructure.offer.OfferPositionResponse;
 import de.werkmundo.invoice.infrastructure.offer.OfferResponse;
@@ -77,6 +78,7 @@ class CreateInvoiceFromOfferUseCaseTest {
                 .orElseThrow();
 
         assertEquals(businessKey, loaded.offerBusinessKey());
+        assertEquals(InvoiceStatus.ENTWURF, loaded.status());
         assertEquals("Max", loaded.kundendaten().vorname());
         assertEquals("max@example.com", loaded.kundendaten().email());
         assertEquals(new BigDecimal("25.00"), loaded.gesamtPreis());
@@ -84,6 +86,85 @@ class CreateInvoiceFromOfferUseCaseTest {
         assertEquals(new BigDecimal("25.00"),
                 loaded.positions().getFirst().positionsPreis());
         assertNull(loaded.rechnungsnummer());
+    }
+
+    @Test
+    void copiesCustomerAndAgreedPositionsWithoutNumberOrPdf() throws Exception {
+        OfferResponse sourceOffer = offer(owner);
+        CustomerResponse sourceCustomer = customer(42L);
+        long counterBefore;
+        try (var connection = dataSource.getConnection();
+             var statement = connection.createStatement();
+             var result = statement.executeQuery(
+                     "SELECT COALESCE(SUM(last_number), 0) FROM invoice_number_counter")) {
+            result.next();
+            counterBefore = result.getLong(1);
+        }
+
+        var created = useCase((key, auth) -> sourceOffer, (id, auth) -> sourceCustomer)
+                .create(businessKey, owner, AUTHORIZATION);
+        var loaded = repositories.get().findById(created.id(), owner).orElseThrow();
+
+        assertEquals(businessKey, loaded.offerBusinessKey());
+        assertEquals(InvoiceStatus.ENTWURF, loaded.status());
+        assertEquals(new de.werkmundo.invoice.domain.InvoiceCustomerSnapshot(
+                sourceCustomer.firstName(), sourceCustomer.lastName(), sourceCustomer.email(),
+                sourceCustomer.street(), sourceCustomer.houseNumber(),
+                sourceCustomer.zipCode(), sourceCustomer.city()), loaded.kundendaten());
+        var sourcePosition = sourceOffer.positions().getFirst();
+        var position = loaded.positions().getFirst();
+        assertEquals(sourcePosition.bezeichnung(), position.bezeichnung());
+        assertEquals(0, sourcePosition.menge().compareTo(position.menge()));
+        assertEquals(sourcePosition.einheit(), position.einheit());
+        assertEquals(0, sourcePosition.einzelPreis().compareTo(position.einzelPreis()));
+        assertNull(loaded.rechnungsnummer());
+
+        try (var connection = dataSource.getConnection();
+             var statement = connection.createStatement();
+             var result = statement.executeQuery(
+                     "SELECT COALESCE(SUM(last_number), 0) FROM invoice_number_counter")) {
+            result.next();
+            assertEquals(counterBefore, result.getLong(1));
+        }
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(
+                     "SELECT COUNT(*) FROM documents WHERE owner_id = ?")) {
+            statement.setString(1, owner);
+            try (var result = statement.executeQuery()) {
+                result.next();
+                assertEquals(0, result.getInt(1));
+            }
+        }
+    }
+
+    @Test
+    void changingStoredDraftDoesNotChangeSourceOfferOrCustomer() throws Exception {
+        OfferResponse sourceOffer = offer(owner);
+        CustomerResponse sourceCustomer = customer(42L);
+        var created = useCase((key, auth) -> sourceOffer, (id, auth) -> sourceCustomer)
+                .create(businessKey, owner, AUTHORIZATION);
+
+        // Die Bearbeitungs-API gehört zu #137. Hier nur die unabhängige Speicherung prüfen.
+        try (var connection = dataSource.getConnection();
+             var customer = connection.prepareStatement(
+                     "UPDATE invoices SET kunde_vorname = ? WHERE id = ?");
+             var position = connection.prepareStatement(
+                     "UPDATE invoice_positions SET bezeichnung = ? WHERE invoice_id = ?")) {
+            customer.setString(1, "Geänderter Rechnungsempfänger");
+            customer.setObject(2, created.id());
+            assertEquals(1, customer.executeUpdate());
+            position.setString(1, "Geänderte Rechnungsposition");
+            position.setObject(2, created.id());
+            assertEquals(1, position.executeUpdate());
+        }
+
+        var changed = repositories.get().findById(created.id(), owner).orElseThrow();
+        assertEquals("Geänderter Rechnungsempfänger", changed.kundendaten().vorname());
+        assertEquals("Geänderte Rechnungsposition", changed.positions().getFirst().bezeichnung());
+        assertEquals("Max", sourceCustomer.firstName());
+        assertEquals("Material", sourceOffer.positions().getFirst().bezeichnung());
+        assertEquals(new BigDecimal("12.50"), sourceOffer.positions().getFirst().einzelPreis());
+        assertEquals(businessKey, changed.offerBusinessKey());
     }
 
     @Test

@@ -6,6 +6,7 @@ import de.werkmundo.invoice.domain.InvoiceCustomerSnapshot;
 import de.werkmundo.invoice.domain.InvoicePosition;
 import de.werkmundo.invoice.domain.InvoicePositionType;
 import de.werkmundo.invoice.domain.InvoiceRepository;
+import de.werkmundo.invoice.domain.InvoiceStatus;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -215,7 +216,8 @@ class InvoiceIdempotencyTest {
                         new BigDecimal("25.00"),
                         1,
                         InvoicePositionType.MATERIAL
-                ))
+                )),
+                InvoiceStatus.ENTWURF
         );
     }
 }

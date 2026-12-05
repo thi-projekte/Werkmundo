@@ -34,6 +34,15 @@ alternative Speicherimplementierung. Speicherendpunkte antworten dann mit
 
 ## Schnittstellen
 
+`POST /invoices/drafts` erstellt für ein eigenes, angenommenes Angebot einen
+unabhängig gespeicherten Rechnungsentwurf mit Status `ENTWURF` und Referenz
+`offerBusinessKey`. Die Anfrage enthält `businessKey` und einen UUID-Header
+`Idempotency-Key`. Nummernvergabe und PDF-Erstellung erfolgen dabei nicht.
+Der bestehende Adapter liest Positionen aus dem Offer-Service und Kundendaten
+zum Erstellungszeitpunkt aus dem User-Service. Ein eingefrorener Kundendatenstand
+des angenommenen Angebots wird derzeit nicht über die Schnittstelle geliefert.
+Die Angebotsansicht verwendet bislang weiterhin den Rechnungsweg im Offer-Service.
+
 Alle Endpunkte erfordern eine authentifizierte Identität.
 
 | Methode | Pfad | Zweck |

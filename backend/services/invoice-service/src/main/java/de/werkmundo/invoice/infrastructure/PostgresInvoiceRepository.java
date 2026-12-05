@@ -1,6 +1,7 @@
 package de.werkmundo.invoice.infrastructure;
 
 import de.werkmundo.invoice.domain.Invoice;
+import de.werkmundo.invoice.domain.InvoiceStatus;
 import de.werkmundo.invoice.domain.InvoiceCustomerSnapshot;
 import de.werkmundo.invoice.domain.InvoicePosition;
 import de.werkmundo.invoice.domain.InvoicePositionType;
@@ -196,9 +197,9 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
                     id, owner_id, offer_business_key, rechnungsnummer,
                     kunde_vorname, kunde_nachname, kunde_email,
                     kunde_strasse, kunde_hausnummer, kunde_plz, kunde_ort,
-                    gesamt_preis, created_at, updated_at, idempotency_key
+                    gesamt_preis, created_at, updated_at, idempotency_key, status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT ON CONSTRAINT invoices_owner_idempotency_unique
                 DO NOTHING
                 """;
@@ -223,6 +224,7 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
             statement.setObject(
                     14, invoice.updatedAt().atOffset(ZoneOffset.UTC));
             statement.setObject(15, idempotencyKey);
+            statement.setString(16, invoice.status() == null ? null : invoice.status().name());
 
             return statement.executeUpdate() == 1;
         }
@@ -263,6 +265,7 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
             throws SQLException {
 
         UUID id = row.getObject("id", UUID.class);
+        String status = row.getString("status");
 
         var customer = new InvoiceCustomerSnapshot(
                 row.getString("kunde_vorname"),
@@ -283,7 +286,8 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
                 row.getBigDecimal("gesamt_preis"),
                 row.getObject("created_at", OffsetDateTime.class).toInstant(),
                 row.getObject("updated_at", OffsetDateTime.class).toInstant(),
-                readPositions(connection, id)
+                readPositions(connection, id),
+                status == null ? null : InvoiceStatus.valueOf(status)
         );
     }
 
