@@ -1,11 +1,14 @@
 /// <reference path="../../vite-env.d.ts" />
 import "../dashboard/components/dashboard.css";
 import "../offer/offerReview.css";
+import "./invoice.css";
 import { useEffect, useState } from "react";
 import { FileText, UserRound } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import {
   getInvoice,
+  InvoiceValidationError,
+  type InvoiceDetails,
   previewInvoiceDocument,
   generateInvoiceDocument,
   markInvoiceSent,
@@ -35,6 +38,8 @@ export function InvoiceView() {
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [legacyIssuer, setLegacyIssuer] = useState({ name: "", address: "", email: "" });
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const editable = Boolean(invoice && !invoice.rechnungsnummer);
 
@@ -49,6 +54,27 @@ export function InvoiceView() {
         const record = await getInvoice(invoiceId);
         if (!active) return;
 
+        if (!record.details && record.rechnungsnummer) {
+          const profile = await getCurrentUser().catch(() => null);
+          if (!active) return;
+          setLegacyIssuer({
+            name: profile?.companyName || [profile?.firstName, profile?.lastName].filter(Boolean).join(" "),
+            address: [[profile?.street, profile?.houseNumber].filter(Boolean).join(" "),
+              [profile?.zipCode, profile?.city].filter(Boolean).join(" "), profile?.country].filter(Boolean).join(", "),
+            email: profile?.companyEmail || profile?.email || "",
+          });
+        }
+        if (!record.details && !record.rechnungsnummer) {
+          const profile = await getCurrentUser().catch(() => null);
+          record.details = {
+            invoiceDate: new Date().toLocaleDateString("sv-SE"), serviceDate: "",
+            name: profile?.companyName || [profile?.firstName, profile?.lastName].filter(Boolean).join(" "),
+            street: profile?.street || "", houseNumber: profile?.houseNumber || "",
+            zipCode: profile?.zipCode || "", city: profile?.city || "", email: profile?.companyEmail || profile?.email || "",
+            taxNumber: profile?.taxNumber || "", vatId: profile?.vatId || "",
+          };
+        }
+        if (!active) return;
         setInvoice(record);
 
         const offer = await getOffer(record.offerBusinessKey).catch(() => null);
@@ -75,17 +101,7 @@ export function InvoiceView() {
 
     const loadPreview = async () => {
       try {
-        const profile = await getCurrentUser();
-        const pdf = await previewInvoiceDocument(invoice, {
-          name: profile.companyName
-            || [profile.firstName, profile.lastName].filter(Boolean).join(" "),
-          address: [
-            [profile.street, profile.houseNumber].filter(Boolean).join(" "),
-            [profile.zipCode, profile.city].filter(Boolean).join(" "),
-            profile.country,
-          ].filter(Boolean).join(", "),
-          email: profile.companyEmail || profile.email,
-        });
+        const pdf = await previewInvoiceDocument(invoice, issuerFor(invoice));
 
         if (!active) return;
         objectUrl = URL.createObjectURL(pdf);
@@ -106,7 +122,7 @@ export function InvoiceView() {
       window.clearTimeout(previewTimer);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [invoice]);
+  }, [invoice, legacyIssuer]);
 
   const netAmount = Number(invoice?.gesamtPreis ?? 0);
   const taxAmount = Number((netAmount * 0.19).toFixed(2));
@@ -138,39 +154,24 @@ export function InvoiceView() {
   async function submitInvoice(send: boolean) {
     if (!invoice || busy) return;
 
-    const positions = invoice.positions.map(
-      ({ id, bezeichnung, menge, einheit, einzelPreis }) => ({
-        id, bezeichnung, menge, einheit, einzelPreis,
-      }),
-    );
-
     setBusy(true);
     setActionError("");
+    setFieldErrors({});
     setNotice("");
 
     try {
       if (!send) {
-        setInvoice(await saveInvoicePositions(invoice.id, positions));
+        setInvoice(await saveInvoicePositions(invoice.id, invoice));
         setDirty(false);
         setNotice("Rechnung gespeichert.");
         return;
       }
 
-      const profile = await getCurrentUser();
-      const prepared = await prepareInvoiceSending(invoice.id, positions);
+      const prepared = await prepareInvoiceSending(invoice.id, invoice);
       setInvoice(prepared);
       setDirty(false);
 
-      await generateInvoiceDocument(prepared.offerBusinessKey, prepared, {
-        name: profile.companyName
-          || [profile.firstName, profile.lastName].filter(Boolean).join(" "),
-        address: [
-          [profile.street, profile.houseNumber].filter(Boolean).join(" "),
-          [profile.zipCode, profile.city].filter(Boolean).join(" "),
-          profile.country,
-        ].filter(Boolean).join(", "),
-        email: profile.companyEmail || profile.email,
-      });
+      await generateInvoiceDocument(prepared.offerBusinessKey, prepared, issuerFor(prepared));
 
       await shareInvoice(prepared.offerBusinessKey);
 
@@ -184,12 +185,64 @@ export function InvoiceView() {
         setInvoice({ ...prepared, sentAt: new Date().toISOString() });
       }
     } catch (failure) {
+      if (failure instanceof InvoiceValidationError) {
+        setFieldErrors(failure.fieldErrors);
+        if (failure.invoice) {
+          setInvoice(failure.invoice);
+          setDirty(false);
+        }
+      }
       setActionError(
         failure instanceof Error ? failure.message : "Die Aktion ist fehlgeschlagen.",
       );
     } finally {
       setBusy(false);
     }
+  }
+
+  function issuerFor(record: InvoiceRecord) {
+    const d = record.details;
+    if (!d) return legacyIssuer;
+    return {
+      name: d?.name || "",
+      address: [[d?.street, d?.houseNumber].filter(Boolean).join(" "),
+        [d?.zipCode, d?.city].filter(Boolean).join(" ")].filter(Boolean).join(", "),
+      email: d?.email || "",
+    };
+  }
+
+  function fieldError(key: string) {
+    return fieldErrors[key] ? <small id={`error-${key}`} className="wm-dashboard-error" role="alert">{fieldErrors[key]}</small> : null;
+  }
+
+  function inputError(key: string) {
+    return { "aria-invalid": Boolean(fieldErrors[key]), "aria-describedby": fieldErrors[key] ? `error-${key}` : undefined };
+  }
+
+  function detailInput(key: keyof InvoiceDetails, label: string, type = "text") {
+    return <label key={key}>{label}
+      <input type={type} value={invoice?.details?.[key] || ""} disabled={!editable || busy}
+        maxLength={255} {...inputError(`details.${key}`)}
+        onChange={(event) => {
+          setDirty(true); setNotice("");
+          setInvoice((current) => current && ({ ...current,
+            details: { ...current.details, [key]: event.target.value } as InvoiceDetails }));
+        }} />
+      {fieldError(`details.${key}`)}
+    </label>;
+  }
+
+  function customerInput(key: keyof NonNullable<InvoiceRecord["kundendaten"]>, label: string) {
+    return <label key={key}>{label}
+      <input value={invoice?.kundendaten?.[key] || ""} disabled={!editable || busy}
+        maxLength={255} {...inputError(`kundendaten.${key}`)}
+        onChange={(event) => {
+          setDirty(true); setNotice("");
+          setInvoice((current) => current && ({ ...current,
+            kundendaten: { ...current.kundendaten, [key]: event.target.value } }));
+        }} />
+      {fieldError(`kundendaten.${key}`)}
+    </label>;
   }
 
   const customerName = [
@@ -244,6 +297,25 @@ export function InvoiceView() {
             </span>
           </section>
 
+          {(editable || invoice.details) && <section className="wm-invoice-details" aria-label="Rechnungsangaben">
+            <fieldset><legend>Rechnungssteller</legend>
+              {detailInput("name", "Name / Firma")}
+              {detailInput("street", "Straße")}{detailInput("houseNumber", "Hausnummer")}
+              {detailInput("zipCode", "PLZ")}{detailInput("city", "Ort")}
+              {detailInput("taxNumber", "Steuernummer")}{detailInput("vatId", "USt-IdNr.")}
+            </fieldset>
+            <fieldset><legend>Rechnungsempfänger</legend>
+              {customerInput("vorname", "Vorname")}{customerInput("nachname", "Nachname / Firma")}
+              {customerInput("strasse", "Straße")}{customerInput("hausnummer", "Hausnummer")}
+              {customerInput("plz", "PLZ")}{customerInput("ort", "Ort")}
+              {customerInput("email", "E-Mail für den Versand")}
+            </fieldset>
+            <fieldset><legend>Rechnungsdaten</legend>
+              {detailInput("invoiceDate", "Rechnungsdatum", "date")}
+              {detailInput("serviceDate", "Leistungsdatum", "date")}
+              <p>EUR · Umsatzsteuer 19 %</p>
+            </fieldset>
+          </section>}
           <section className="wm-offer-edit-grid">
             <div className="wm-offer-lines-panel">
               <div className="wm-section-heading">
@@ -275,25 +347,29 @@ export function InvoiceView() {
                         <tr key={position.id ?? `new-${index}`}>
                           <td>
                             <input aria-label={`Bezeichnung, Position ${index + 1}`}
-                              value={position.bezeichnung} disabled={!editable || busy}
+                              {...inputError(`positions[${index}].bezeichnung`)} value={position.bezeichnung ?? ""} disabled={!editable || busy}
                               onChange={(event) => update({ bezeichnung: event.target.value })} />
+                            {fieldError(`positions[${index}].bezeichnung`)}
                           </td>
                           <td>
                             <input aria-label={`Menge, Position ${index + 1}`}
                               type="number" min="0.0001" step="0.0001"
-                              value={position.menge} disabled={!editable || busy}
+                              {...inputError(`positions[${index}].menge`)} value={position.menge ?? ""} disabled={!editable || busy}
                               onChange={(event) => update({ menge: event.target.value })} />
+                            {fieldError(`positions[${index}].menge`)}
                           </td>
                           <td>
                             <input aria-label={`Einheit, Position ${index + 1}`}
-                              value={position.einheit ?? ""} disabled={!editable || busy}
+                              {...inputError(`positions[${index}].einheit`)} value={position.einheit ?? ""} disabled={!editable || busy}
                               onChange={(event) => update({ einheit: event.target.value })} />
+                            {fieldError(`positions[${index}].einheit`)}
                           </td>
                           <td>
                             <input aria-label={`Einzelpreis, Position ${index + 1}`}
                               type="number" min="0" step="0.01"
-                              value={position.einzelPreis} disabled={!editable || busy}
+                              {...inputError(`positions[${index}].einzelPreis`)} value={position.einzelPreis ?? ""} disabled={!editable || busy}
                               onChange={(event) => update({ einzelPreis: event.target.value })} />
+                            {fieldError(`positions[${index}].einzelPreis`)}
                           </td>
                           <td className="wm-offer-line-total">
                             {euro.format(Number(position.positionsPreis))}
@@ -318,6 +394,7 @@ export function InvoiceView() {
                   </tbody>
                 </table>
               </div>
+              {fieldError("positions")}
               <button
                 type="button"
                 className="wm-add-position-link"
@@ -346,6 +423,7 @@ export function InvoiceView() {
                 )}
               </div>
 
+              {fieldError("gesamtPreis")}
               <div className="wm-offer-summary">
                 <p><span>Netto</span><strong>{euro.format(netAmount)}</strong></p>
                 <p><span>Umsatzsteuer (19 %)</span><strong>{euro.format(taxAmount)}</strong></p>

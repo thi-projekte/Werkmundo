@@ -192,10 +192,123 @@ class InvoiceResourceTest {
                         .path("id");
         }
 
+        private Map<String, String> validInvoiceDetails() {
+                return Map.of("invoiceDate", "2026-12-06", "serviceDate", "2026-12-01",
+                        "name", "Testbetrieb", "street", "Testweg", "houseNumber", "1",
+                        "zipCode", "12345", "city", "Berlin", "taxNumber", "123/456/78901");
+        }
+
+        @Test
+        void savesChangesBeforeValidationAndAllowsCorrection() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                Number id = createInvoiceDraftForNumberTest(offer);
+                var invalid = given().contentType(ContentType.JSON)
+                        .body(Map.of("details", Map.of("invoiceDate", "2026-02-30"),
+                                "kundendaten", Map.of("email", "ungueltig"),
+                                "positions", List.of(Map.of("bezeichnung", "", "menge", 0,
+                                        "einheit", "", "einzelPreis", -1))))
+                        .post("/rechnungen/" + id + "/prepare-send")
+                        .then().statusCode(422).extract().jsonPath();
+                assertEquals("Gültiges Datum angeben.", invalid.getString("fieldErrors['details.invoiceDate']"));
+                assertNotNull(invalid.getString("fieldErrors['details.name']"));
+                assertNotNull(invalid.getString("fieldErrors['details.taxNumber']"));
+                assertNotNull(invalid.getString("fieldErrors['kundendaten.email']"));
+                assertNotNull(invalid.getString("fieldErrors['positions[0].menge']"));
+                assertNotNull(invalid.getString("fieldErrors['positions[0].bezeichnung']"));
+                assertNotNull(invalid.getString("fieldErrors['positions[0].einheit']"));
+                assertNotNull(invalid.getString("fieldErrors['positions[0].einzelPreis']"));
+                given().get("/rechnungen/" + id).then().statusCode(200)
+                        .body("details.invoiceDate", equalTo("2026-02-30"))
+                        .body("kundendaten.email", equalTo("ungueltig"))
+                        .body("positions[0].menge", equalTo(0.0f))
+                        .body("rechnungsnummer", nullValue());
+                // Auch unvollständige Entwürfe können unabhängig von der Ausstellung gespeichert werden.
+                given().contentType(ContentType.JSON).body(Map.of("positions", List.of()))
+                        .put("/rechnungen/" + id + "/positions").then().statusCode(200);
+                given().contentType(ContentType.JSON).body("null")
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors.positions", notNullValue());
+                given().contentType(ContentType.JSON).body(Map.of(
+                        "details", validInvoiceDetails(),
+                        "kundendaten", Map.of("vorname", "Max", "nachname", "Mustermann",
+                                "email", "max@example.com", "strasse", "Testweg", "hausnummer", "1",
+                                "plz", "12345", "ort", "Berlin"),
+                        "positions", List.of(Map.of("bezeichnung", "Korrigierte Position", "menge", 2,
+                                "einheit", "Stück", "einzelPreis", 15))))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(200)
+                        .body("rechnungsnummer", notNullValue()).body("gesamtPreis", equalTo(30.0f));
+                QuarkusTransaction.requiringNew().run(() -> {
+                        Offer source = Offer.findById(offer.id);
+                        assertEquals("Fliesen", source.snapshot.positions().getFirst().bezeichnung());
+                });
+        }
+
+        @Test
+        void checksStoredAmountsAndTaxDetailsWithoutReplacingPositions() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                Number id = createInvoiceDraftForNumberTest(offer);
+                var details = new java.util.HashMap<>(validInvoiceDetails());
+                details.put("taxNumber", "keine Nummer");
+                details.put("vatId", "DE123");
+                given().contentType(ContentType.JSON).body(Map.of("details", details,
+                        "positions", List.of(Map.of("bezeichnung", "Material", "menge", 1,
+                                "einheit", "Stück", "einzelPreis", 25))))
+                        .put("/rechnungen/" + id + "/positions").then().statusCode(200);
+                QuarkusTransaction.requiringNew().run(() -> {
+                        Invoice stored = Invoice.findById(id.longValue());
+                        stored.gesamtPreis = new BigDecimal("999.00");
+                });
+                given().contentType(ContentType.JSON).body("null")
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors.gesamtPreis", notNullValue())
+                        .body("fieldErrors['details.taxNumber']", notNullValue())
+                        .body("fieldErrors['details.vatId']", notNullValue())
+                        .body("invoice.rechnungsnummer", nullValue());
+                var vatDetails = new java.util.HashMap<>(validInvoiceDetails());
+                vatDetails.remove("taxNumber");
+                vatDetails.put("vatId", "DE123456789");
+                given().contentType(ContentType.JSON).body(Map.of("details", vatDetails,
+                        "positions", List.of(Map.of("bezeichnung", "Material", "menge", 1,
+                                "einheit", "Stück", "einzelPreis", 25))))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(200);
+        }
+
+        @Test
+        void rejectsUnstorablePrecisionWithFieldErrorAndKeepsDraft() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                Number id = createInvoiceDraftForNumberTest(offer);
+                given().contentType(ContentType.JSON).body(Map.of("positions", List.of(Map.of(
+                        "bezeichnung", "Material", "menge", new BigDecimal("1.00001"),
+                        "einheit", "Stück", "einzelPreis", new BigDecimal("1.001")))))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors['positions[0].menge']", notNullValue())
+                        .body("fieldErrors['positions[0].einzelPreis']", notNullValue());
+                given().get("/rechnungen/" + id).then().statusCode(200)
+                        .body("positions", hasSize(2)).body("rechnungsnummer", nullValue());
+        }
+
+        @Test
+        void reportsOversizedTotalAndTextWithoutDatabaseFailure() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                Number id = createInvoiceDraftForNumberTest(offer);
+                var position = Map.of("bezeichnung", "Material", "menge", 1,
+                        "einheit", "Stück", "einzelPreis", new BigDecimal("6000000000000.00"));
+                given().contentType(ContentType.JSON).body(Map.of("positions", List.of(position, position)))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors.gesamtPreis", notNullValue());
+                var details = new java.util.HashMap<>(validInvoiceDetails());
+                details.put("name", "x".repeat(256));
+                given().contentType(ContentType.JSON).body(Map.of("details", details, "positions", List.of()))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors['details.name']", notNullValue());
+                given().get("/rechnungen/" + id).then().statusCode(200)
+                        .body("positions", hasSize(2)).body("rechnungsnummer", nullValue());
+        }
+
         private String prepareInvoiceForNumberTest(Number invoiceId) {
                 return given()
                         .contentType(ContentType.JSON)
-                        .body(Map.of("positions", List.of(Map.of(
+                        .body(Map.of("details", validInvoiceDetails(), "positions", List.of(Map.of(
                                 "bezeichnung", "Testposition",
                                 "menge", 1,
                                 "einheit", "Stück",

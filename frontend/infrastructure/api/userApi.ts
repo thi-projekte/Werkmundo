@@ -23,6 +23,8 @@ export type CustomerProfile = {
 export type CustomerInput = Omit<CustomerProfile, "id">;
 
 export type UserProfile = {
+  taxNumber?: string;
+  vatId?: string;
   id: number;
   email: string;
   firstName?: string;

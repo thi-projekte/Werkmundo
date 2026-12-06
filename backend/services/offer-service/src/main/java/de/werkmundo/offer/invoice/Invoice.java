@@ -64,6 +64,9 @@ public class Invoice extends BaseEntity {
     @Column(name = "kunde_ort")
     public String kundeOrt;
 
+    @jakarta.persistence.Embedded
+    public InvoiceDetails details;
+
     // -----------------------------------------------------------------------
 
     @Column(name = "gesamt_preis", precision = 15, scale = 2)

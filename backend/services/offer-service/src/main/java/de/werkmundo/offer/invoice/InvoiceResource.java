@@ -78,22 +78,27 @@ public class InvoiceResource {
         return Response.ok(invoices).build();
     }
 
-    public record PositionsRequest(List<InvoiceService.PositionInput> positions) {}
+    public record PositionsRequest(List<InvoiceService.PositionInput> positions,
+            InvoiceDetails details, InvoiceResponse.KundendatenSnapshot kundendaten) {}
 
     @PUT
     @Path("/{id}/positions")
     @RolesAllowed("OWNER")
     public InvoiceResponse savePositions(@PathParam("id") Long id, PositionsRequest request) {
         return invoiceService.savePositions(
-                id, jwt.getSubject(), request == null ? null : request.positions());
+                id, jwt.getSubject(), request == null ? null : request.positions(),
+                request == null ? null : request.details(),
+                request == null ? null : request.kundendaten());
     }
 
     @POST
     @Path("/{id}/prepare-send")
     @RolesAllowed("OWNER")
     public InvoiceResponse prepareSending(@PathParam("id") Long id, PositionsRequest request) {
-        return invoiceService.prepareSending(
-                id, jwt.getSubject(), request == null ? null : request.positions());
+        // Eigene Transaktion: Korrekturen bleiben auch bei fehlgeschlagener Prüfung gespeichert.
+        invoiceService.saveForPreparation(id, jwt.getSubject(), request == null ? null : request.positions(),
+                request == null ? null : request.details(), request == null ? null : request.kundendaten());
+        return invoiceService.prepareSending(id, jwt.getSubject());
     }
 
     @POST

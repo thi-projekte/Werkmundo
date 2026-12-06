@@ -175,28 +175,51 @@ public class InvoiceService {
 ) {}
 
 @Transactional
-public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput> positions) {
+public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput> positions,
+        InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
     Invoice invoice = lockOwnedInvoice(id, ownerId);
     if (invoice.rechnungsnummer != null) {
         throw new WebApplicationException("Die Rechnung wurde bereits nummeriert.", 409);
     }
 
-    replacePositions(invoice, positions);
+    saveDraft(invoice, positions, details, customer);
     return InvoiceResponse.fromEntity(invoice);
 }
 
 @Transactional
-public InvoiceResponse prepareSending(Long id, String ownerId, List<PositionInput> positions) {
+public void saveForPreparation(Long id, String ownerId, List<PositionInput> positions,
+        InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
+    Invoice invoice = lockOwnedInvoice(id, ownerId);
+    if (invoice.sentAt != null) throw new WebApplicationException("Die Rechnung wurde bereits versendet.", 409);
+    if (invoice.rechnungsnummer == null && positions != null) {
+        saveDraft(invoice, positions, details, customer);
+    }
+}
+
+private void saveDraft(Invoice invoice, List<PositionInput> positions,
+        InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
+    if (details != null) invoice.details = details;
+    if (customer != null) {
+        invoice.kundeVorname = customer.vorname;
+        invoice.kundeNachname = customer.nachname;
+        invoice.kundeEmail = customer.email;
+        invoice.kundeStrasse = customer.strasse;
+        invoice.kundeHausnummer = customer.hausnummer;
+        invoice.kundePlz = customer.plz;
+        invoice.kundeOrt = customer.ort;
+    }
+    replacePositions(invoice, positions);
+}
+
+@Transactional
+public InvoiceResponse prepareSending(Long id, String ownerId) {
     Invoice invoice = lockOwnedInvoice(id, ownerId);
 
     if (invoice.sentAt != null) {
         throw new WebApplicationException("Die Rechnung wurde bereits versendet.", 409);
     }
-    if (invoice.kundeEmail == null || invoice.kundeEmail.isBlank()) {
-        throw new WebApplicationException("Die Kunden-E-Mail fehlt.", 400);
-    }
     if (invoice.rechnungsnummer == null) {
-        replacePositions(invoice, positions);
+        InvoiceValidation.validate(invoice);
         invoice.rechnungsnummer = invoiceNumberGenerator.nextNumber();
     }
 
@@ -230,7 +253,7 @@ private Invoice lockOwnedInvoice(Long id, String ownerId) {
 }
 
 private void replacePositions(Invoice invoice, List<PositionInput> inputs) {
-    if (inputs == null || inputs.isEmpty()) {
+    if (inputs == null) {
         throw new WebApplicationException("Mindestens eine Position ist erforderlich.", 400);
     }
 
@@ -243,13 +266,9 @@ private void replacePositions(Invoice invoice, List<PositionInput> inputs) {
     BigDecimal netAmount = BigDecimal.ZERO;
 
     for (PositionInput input : inputs) {
-        if (input == null || input.bezeichnung() == null || input.bezeichnung().isBlank()
-                || input.menge() == null || input.menge().signum() <= 0
-                || input.menge().stripTrailingZeros().scale() > 4
-                || input.einzelPreis() == null || input.einzelPreis().signum() < 0
-                || input.einzelPreis().stripTrailingZeros().scale() > 2) {
-            throw new WebApplicationException("Eine Rechnungsposition ist ungültig.", 400);
-        }
+        if (input == null) throw new WebApplicationException("Ungültige Position.", 400);
+        // DB-Präzision vor dem Speichern absichern; fachliche Vollständigkeit erst beim Ausstellen.
+        InvoiceValidation.checkPrecision(input, ordered.size());
 
         InvoicePosition position;
         if (input.id() == null) {
@@ -264,19 +283,20 @@ private void replacePositions(Invoice invoice, List<PositionInput> inputs) {
             }
         }
 
-        position.bezeichnung = input.bezeichnung().trim();
+        position.bezeichnung = input.bezeichnung() == null ? null : input.bezeichnung().trim();
         position.menge = input.menge();
         position.einheit = input.einheit() == null ? "" : input.einheit().trim();
         position.einzelPreis = input.einzelPreis();
-        position.positionsPreis = position.menge.multiply(position.einzelPreis)
-                .setScale(2, RoundingMode.HALF_UP);
+        position.positionsPreis = position.menge == null || position.einzelPreis == null ? null
+                : position.menge.multiply(position.einzelPreis).setScale(2, RoundingMode.HALF_UP);
         position.reihenfolge = ordered.size();
         ordered.add(position);
-        netAmount = netAmount.add(position.positionsPreis);
+        if (position.positionsPreis != null) netAmount = netAmount.add(position.positionsPreis);
     }
 
     invoice.positions.removeAll(existing.values());
     invoice.gesamtPreis = netAmount;
+    InvoiceValidation.checkStorage(invoice);
     invoice.flush();
 }
 
