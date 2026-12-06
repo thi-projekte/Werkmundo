@@ -14,6 +14,9 @@ import org.jboss.logging.Logger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * LLM-Call 2 (Produktauswahl): waehlt fuer jede <b>Materialposition</b> ein Katalogprodukt und
@@ -56,6 +59,15 @@ public class Call2Selector {
      * @param handwerkerId Keycloak-ID des Handwerkers, dessen Katalog durchsucht wird (im Mock irrelevant)
      */
     public ErgebnisKi enrich(ErgebnisKi ergebnis, String handwerkerId) {
+        return enrich(ergebnis, handwerkerId, Long.MAX_VALUE);
+    }
+
+    /**
+     * Wie {@link #enrich(ErgebnisKi, String)}, aber hoechstens bis {@code deadlineNanos}
+     * ({@link System#nanoTime()}). Positionen, deren Auswahl bis dahin nicht fertig ist, bleiben
+     * unveraendert (ohne Katalogartikel) - sie gehen nie verloren.
+     */
+    public ErgebnisKi enrich(ErgebnisKi ergebnis, String handwerkerId, long deadlineNanos) {
         if (ergebnis == null || ergebnis.strukturierteAngebotspositionen() == null) {
             return ergebnis;
         }
@@ -68,9 +80,33 @@ public class Call2Selector {
         for (Position p : material) {
             futures.add(executor.supplyAsync(() -> selectFor(p, handwerkerId)));
         }
-        List<Position> enriched = futures.stream().map(CompletableFuture::join).toList();
+        List<Position> enriched = new ArrayList<>(material.size());
+        for (int i = 0; i < futures.size(); i++) {
+            enriched.add(ergebnisOderOriginal(futures.get(i), material.get(i), deadlineNanos));
+        }
 
         return ergebnis.withPositionen(ergebnis.strukturierteAngebotspositionen().withMaterial(enriched));
+    }
+
+    static Position ergebnisOderOriginal(CompletableFuture<Position> future, Position original,
+                                                 long deadlineNanos) {
+        try {
+            if (deadlineNanos == Long.MAX_VALUE) {
+                return future.join();
+            }
+            long rest = Math.max(0, deadlineNanos - System.nanoTime());
+            return future.get(rest, TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            LOG.warnf("Call 2 fuer '%s' nicht rechtzeitig fertig - Position ohne Katalogartikel.",
+                    original.bezeichnung());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | RuntimeException e) {
+            LOG.warnf("Call 2 fuer '%s' fehlgeschlagen - Position ohne Katalogartikel: %s",
+                    original.bezeichnung(), e.getMessage());
+        }
+        return original;
     }
 
     /** Waehlt fuer eine einzelne Materialposition das Katalogprodukt. */
