@@ -2573,3 +2573,40 @@
   opacity: 1;
 }
 .wm-crm-page .wm-select-validation { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; pointer-events: none; }
+
+/* Onboarding: reuse profile dropdown appearance without changing other pages. */
+.wm-setup-card .wm-select-trigger {
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 16px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid #d5d4d8;
+  border-radius: 8px;
+  background: #fff;
+  color: #291741;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.wm-setup-card .wm-select-trigger:focus-visible,
+.wm-setup-card .wm-select-trigger[aria-expanded=true] {
+  border-color: #8bd344;
+  box-shadow: 0 0 0 2px #8bd34429;
+}
+.wm-setup-card .wm-select-placeholder { color: #808080; }
+.wm-setup-card .wm-custom-select .wm-select-validation {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+}
+.wm-setup-card .wm-custom-select:focus-within { z-index: 21; }

@@ -1,5 +1,7 @@
 import { Plus, Trash2, UserRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { ProfileSelect } from "../dashboard/components/ProfileSelect";
+import "../dashboard/components/dashboard.css";
 import { SetupLayout } from "../shared/WerkmundoShell";
 import { useCompanySetupViewModel } from "../../ViewModel/onboarding/useCompanySetupViewModel";
 
@@ -40,7 +42,7 @@ export function EmployeeSetupView() {
           <div className="wm-employee-grid">
             {form.employees.map((employee, index) => (
               <div className="wm-employee-row" key={`employee-${index}`}>
-                <label>Mitarbeitergruppe*<select required value={employee.group} onChange={(event) => updateEmployee(index, "group", event.target.value)}><option value="">Bitte auswählen</option><option>Geselle</option><option>Meister</option><option>Auszubildende</option><option>Helfer</option></select></label>
+                <label>Mitarbeitergruppe*<ProfileSelect onboarding required value={employee.group} onChange={(value) => updateEmployee(index, "group", value)} label="Mitarbeitergruppe" options={[["", "Bitte auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Auszubildende", "Auszubildende"], ["Helfer", "Helfer"]]} /></label>
                 <label>Verrechnungssatz netto*<span className="wm-rate-input"><input inputMode="decimal" required value={employee.hourlyRate} onChange={(event) => updateEmployee(index, "hourlyRate", event.target.value)} /><span>€/Std.</span></span></label>
                 <button className="wm-employee-remove" type="button" onClick={() => removeEmployee(index)} aria-label={`Mitarbeitergruppe ${index + 1} entfernen`}><Trash2 size={16} /></button>
               </div>

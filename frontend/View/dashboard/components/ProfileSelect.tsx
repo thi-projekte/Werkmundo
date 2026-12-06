@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
-export function ProfileSelect({ value, onChange, options, label, required = false, placeholder, typeahead = false }: { value: string; onChange: (value: string) => void; options: [string, string][]; label: string; required?: boolean; placeholder?: string; typeahead?: boolean }) {
+export function ProfileSelect({ value, onChange, options, label, required = false, placeholder, typeahead = false, onboarding = false }: { value: string; onChange: (value: string) => void; options: [string, string][]; label: string; required?: boolean; placeholder?: string; typeahead?: boolean; onboarding?: boolean }) {
+  const visibleOptions = onboarding ? options.filter(([v]) => v !== "") : options;
   const selectedLabel = options.find(o => o[0] === value)?.[1];
-  const isPlaceholder = placeholder !== undefined && !value;
-  const displayLabel = isPlaceholder ? placeholder : selectedLabel ?? "Bitte auswählen";
+  const isPlaceholder = (placeholder !== undefined && !value) || (onboarding && value === "");
+  const displayLabel = placeholder !== undefined && !value ? placeholder : selectedLabel ?? "Bitte auswählen";
   const [open, setOpen] = useState(false);
   const pendingFocus = useRef<string | null>(null);
   const id = useId();
@@ -32,8 +33,8 @@ export function ProfileSelect({ value, onChange, options, label, required = fals
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); if (!open) { setOpen(true); return; } const buttons = Array.from(menu.current?.querySelectorAll("button") ?? []); const i = buttons.indexOf(document.activeElement as HTMLButtonElement); if (buttons.length) buttons[i < 0 ? (event.key === "ArrowDown" ? 0 : buttons.length - 1) : (i + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus(); }
   }}>
-    {required && <select className="wm-select-validation" tabIndex={-1} aria-hidden="true" required value={value} onChange={() => {}} onInvalid={() => trigger.current?.focus()}>{placeholder !== undefined && !options.some(([v]) => v === "") && <option value="">{placeholder}</option>}{options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select>}
+    {required && <select className="wm-select-validation" tabIndex={-1} aria-hidden="true" required value={value} onChange={() => {}} onInvalid={() => trigger.current?.focus()}>{placeholder !== undefined && !options.some(([v]) => v === "") && <option value="">{placeholder}</option>}{options.map(([v, text]) => <option key={v} value={v} disabled={onboarding && v === ""}>{text}</option>)}</select>}
     <button ref={trigger} className="wm-select-trigger" type="button" aria-label={label + ": " + displayLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}><span className={isPlaceholder ? "wm-select-value wm-select-placeholder" : "wm-select-value"}>{displayLabel}</span><ChevronDown size={16} aria-hidden="true"/></button>
-    {open && <div ref={menu} id={id} className="wm-select-menu" role="listbox" aria-label={label}>{options.map(([v, text]) => <button key={v} data-value={v} type="button" role="option" aria-selected={v === value} onClick={() => choose(v)}><span>{text}</span>{v === value && <Check size={15} aria-hidden="true"/>}</button>)}</div>}
+    {open && <div ref={menu} id={id} className="wm-select-menu" role="listbox" aria-label={label}>{visibleOptions.map(([v, text]) => <button key={v} data-value={v} type="button" role="option" aria-selected={v === value} onClick={() => choose(v)}><span>{text}</span>{v === value && <Check size={15} aria-hidden="true"/>}</button>)}</div>}
   </span>;
 }

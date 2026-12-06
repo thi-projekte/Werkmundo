@@ -590,13 +590,13 @@ body:has(.werkmundo) {
 }
 
 .wm-setup-progress>div strong {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .wm-setup-progress>div small {
   max-width: 230px;
   color: #777;
-  font-size: 8px;
+  font-size: 9px;
 }
 
 .wm-setup-progress.is-compact {
@@ -721,6 +721,17 @@ body:has(.werkmundo) {
   font: inherit;
   font-size: 13px;
 }
+.wm-form-grid select,
+.wm-employee-row select {
+  background-color: #f8f8f8;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23291741' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 36px;
+}
+
 
 .wm-form-grid input:focus,
 .wm-form-grid select:focus,
@@ -1134,4 +1145,29 @@ body:has(.werkmundo) {
 .wm-customer-filter-reset:disabled { cursor: default; opacity: 0.5; }
 @media (max-width: 740px) {
   .wm-customer-filter-grid { grid-template-columns: 1fr; }
+}
+
+
+/* Einheitliche Dropdown-Farben in allen drei Einrichtungsschritten. */
+.wm-setup-card .wm-form-grid select,
+.wm-setup-card .wm-employee-row select {
+  appearance: none;
+  background-color: #f8f8f8;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23291741' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 36px;
+}
+
+.wm-setup-card select option {
+  background-color: #f8f8f8;
+  color: #4a4650;
+}
+
+/* Einheitliches Dropdown-Design der Registrierungsseiten */
+.wm-setup-card .wm-select-trigger {
+    background: #f8f8f8;
+    border: 1px solid var(--wm-border);
+    border-radius: 6px;
+    padding: 0 10px 0 10px;
 }

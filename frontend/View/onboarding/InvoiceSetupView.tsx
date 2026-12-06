@@ -1,5 +1,7 @@
 import { Banknote, ReceiptText } from "lucide-react";
 import type { FormEvent } from "react";
+import { ProfileSelect } from "../dashboard/components/ProfileSelect";
+import "../dashboard/components/dashboard.css";
 import { SetupLayout } from "../shared/WerkmundoShell";
 import { useInvoiceSetupViewModel } from "../../ViewModel/onboarding/useInvoiceSetupViewModel";
 import { useNavigate } from "react-router-dom";
@@ -27,11 +29,11 @@ export function InvoiceSetupView() {
         <section className="wm-form-section">
           <h2><ReceiptText aria-hidden="true" />Steuern und Rechnungsangaben</h2>
           <div className="wm-form-grid">
-            <label>Umsatzsteuerliche Behandlung*<select required value={form.vatTreatment} onChange={(event) => updateField("vatTreatment", event.target.value)}><option value="">Bitte auswählen</option><option>Umsatzsteuerpflichtig</option><option>Kleinunternehmer (§ 19 UStG)</option><option>Steuerbefreit</option></select></label>
-            <label>Steuerliche Kennung*<select required value={form.taxId} onChange={(event) => updateField("taxId", event.target.value)}><option value="">Bitte auswählen</option><option>Steuernummer</option><option>Umsatzsteuer-ID</option></select></label>
+            <label>Umsatzsteuerliche Behandlung*<ProfileSelect onboarding required value={form.vatTreatment} onChange={(value) => updateField("vatTreatment", value)} label="Umsatzsteuerliche Behandlung" options={[["", "Bitte auswählen"], ["Umsatzsteuerpflichtig", "Umsatzsteuerpflichtig"], ["Kleinunternehmer (§ 19 UStG)", "Kleinunternehmer (§ 19 UStG)"], ["Steuerbefreit", "Steuerbefreit"]]} /></label>
+            <label>Steuerliche Kennung*<ProfileSelect onboarding required value={form.taxId} onChange={(value) => updateField("taxId", value)} label="Steuerliche Kennung" options={[["", "Bitte auswählen"], ["Steuernummer", "Steuernummer"], ["Umsatzsteuer-ID", "Umsatzsteuer-ID"]]} /></label>
             <label>Steuernummer oder USt-IdNr.*<input required value={form.taxNumber} onChange={(event) => updateField("taxNumber", event.target.value)} placeholder="Entsprechend deiner Auswahl" /></label>
             <label>Rechnungsnummer-Präfix*<input required value={form.invoicePrefix} onChange={(event) => updateField("invoicePrefix", event.target.value)} placeholder="RE-2026-" /></label>
-            <label>Zahlungsziel*<select required value={form.paymentTerm} onChange={(event) => updateField("paymentTerm", event.target.value)}><option>14 Tage</option><option>7 Tage</option><option>30 Tage</option><option>Sofort fällig</option></select></label>
+            <label>Zahlungsziel*<ProfileSelect onboarding required value={form.paymentTerm} onChange={(value) => updateField("paymentTerm", value)} label="Zahlungsziel" options={[["14 Tage", "14 Tage"], ["7 Tage", "7 Tage"], ["30 Tage", "30 Tage"], ["Sofort fällig", "Sofort fällig"]]} /></label>
             <label>Rechnungs-E-Mail (optional)<input type="email" value={form.invoiceEmail} onChange={(event) => updateField("invoiceEmail", event.target.value)} placeholder="buchhaltung@deinefirma.de" /></label>
           </div>
           <p className="wm-form-note">Unser Tool wird dir fortlaufende, eindeutige Rechnungsnummern später automatisch vergeben. Du legst hier nur das Präfix fest.</p>
