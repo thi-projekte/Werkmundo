@@ -140,4 +140,21 @@ class Call2SelectorTest {
         assertEquals("Einbau", Call2PromptBuilder.ohneMenge("Einbau"));
         assertEquals("(keine)", Call2PromptBuilder.ohneMenge(null));
     }
+
+    @Test
+    void zuLangsameAuswahlBehaeltDiePositionOhneKatalogartikel() {
+        Position original = new Position("Kabel", null, 3.0, "m");
+        java.util.concurrent.CompletableFuture<Position> haengt = new java.util.concurrent.CompletableFuture<>();
+        long deadlineVorbei = System.nanoTime() - 1;
+        assertEquals(original, Call2Selector.ergebnisOderOriginal(haengt, original, deadlineVorbei));
+        assertEquals(true, haengt.isCancelled());
+    }
+
+    @Test
+    void fertigeAuswahlWirdUebernommen() {
+        Position original = new Position("Kabel", null, 3.0, "m");
+        Position gewaehlt = original.withKatalogProduktId("42");
+        assertEquals(gewaehlt, Call2Selector.ergebnisOderOriginal(
+                java.util.concurrent.CompletableFuture.completedFuture(gewaehlt), original, System.nanoTime() + 1_000_000_000L));
+    }
 }

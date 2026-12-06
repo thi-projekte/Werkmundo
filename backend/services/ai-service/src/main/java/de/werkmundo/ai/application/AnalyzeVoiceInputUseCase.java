@@ -6,8 +6,14 @@ import de.werkmundo.ai.domain.ErgebnisKi;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.context.ManagedExecutor;
 import org.jboss.logging.Logger;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Use-Case "Spracheingabe analysieren": LLM-Call 1 → LLM-Call 2 → Ergebnis an die Process Engine.
@@ -28,15 +34,23 @@ public class AnalyzeVoiceInputUseCase {
     private final Call2Selector call2;
     private final WorkflowNotifier workflowNotifier;
     private final ManagedExecutor executor;
+    private final long call1TimeoutSeconds;
+    private final long budgetSeconds;
 
     public AnalyzeVoiceInputUseCase(LlmCall1Generator call1,
                                     Call2Selector call2,
                                     WorkflowNotifier workflowNotifier,
-                                    ManagedExecutor executor) {
+                                    ManagedExecutor executor,
+                                    @ConfigProperty(name = "ai.call1.timeout-seconds", defaultValue = "28")
+                                    long call1TimeoutSeconds,
+                                    @ConfigProperty(name = "ai.analyze.budget-seconds", defaultValue = "42")
+                                    long budgetSeconds) {
         this.call1 = call1;
         this.call2 = call2;
         this.workflowNotifier = workflowNotifier;
         this.executor = executor;
+        this.call1TimeoutSeconds = call1TimeoutSeconds;
+        this.budgetSeconds = budgetSeconds;
     }
 
     /** Startet die Verarbeitung im Hintergrund und kehrt sofort zurueck. */
@@ -53,10 +67,42 @@ public class AnalyzeVoiceInputUseCase {
                 });
     }
 
-    /** Fuehrt Call 1 und Call 2 synchron aus und liefert das Ergebnis (ohne Process Engine). */
+    /**
+     * Fuehrt Call 1 und Call 2 synchron aus und liefert das Ergebnis (ohne Process Engine).
+     *
+     * <p><b>Zeitbudget:</b> Das offer-service wartet nur {@code AI_SERVICE_TIMEOUT_MS} (50 s), der
+     * Proxy 60 s. Ein einzelner haengender MegaLLM-Aufruf darf das Ergebnis nicht kosten: Call 1 hat
+     * hoechstens {@code ai.call1.timeout-seconds}, Call 2 die Restzeit bis
+     * {@code ai.analyze.budget-seconds}. Was Call 2 bis dahin nicht schafft, bleibt als Position
+     * ohne Katalogartikel erhalten.
+     */
     public ErgebnisKi analysiere(AnalyseAuftrag auftrag) {
-        ErgebnisKi ergebnis = call1.generate(auftrag);
-        return call2.enrich(ergebnis, auftrag.handwerkerId());
+        long start = System.nanoTime();
+        long deadline = start + TimeUnit.SECONDS.toNanos(budgetSeconds);
+        ErgebnisKi ergebnis = call1MitTimeout(auftrag);
+        LOG.infof("Call 1 nach %d ms (businessKey=%s).",
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), auftrag.businessKey());
+        return call2.enrich(ergebnis, auftrag.handwerkerId(), deadline);
+    }
+
+    private ErgebnisKi call1MitTimeout(AnalyseAuftrag auftrag) {
+        CompletableFuture<ErgebnisKi> future = executor.supplyAsync(() -> call1.generate(auftrag));
+        try {
+            return future.get(call1TimeoutSeconds, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            throw new LlmException("Die KI hat nicht rechtzeitig geantwortet (Call 1 > "
+                    + call1TimeoutSeconds + " s).", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            if (cause instanceof RuntimeException re) {
+                throw re;
+            }
+            throw new LlmException("Call 1 fehlgeschlagen: " + cause.getMessage(), cause);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new LlmException("Call 1 unterbrochen.", e);
+        }
     }
 
     void analysiereUndMelde(AnalyseAuftrag auftrag) {
