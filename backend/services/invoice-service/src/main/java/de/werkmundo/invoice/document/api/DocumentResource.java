@@ -9,8 +9,12 @@ import de.werkmundo.invoice.document.application.usecase.CreateInvoiceDocumentUs
 import de.werkmundo.invoice.document.domain.Document;
 import de.werkmundo.invoice.document.domain.DocumentMetadata;
 import de.werkmundo.invoice.document.domain.DocumentRepository;
+import de.werkmundo.invoice.document.domain.DocumentSendAttempt;
 import de.werkmundo.invoice.document.domain.DocumentSnapshot;
 import de.werkmundo.invoice.document.domain.DocumentType;
+import de.werkmundo.invoice.document.domain.SendAttemptReservation;
+import de.werkmundo.invoice.infrastructure.offer.OfferResponse;
+import de.werkmundo.invoice.infrastructure.offer.OfferServiceClient;
 import io.quarkus.security.Authenticated;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.enterprise.inject.Instance;
@@ -33,6 +37,8 @@ import de.werkmundo.invoice.document.infrastructure.PostgresDocumentRepository;
 import jakarta.annotation.security.PermitAll;
 import java.net.URI;
 import java.util.UUID;
+import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 @Path("/documents")
 @Produces(MediaType.APPLICATION_JSON)
@@ -58,6 +64,13 @@ public class DocumentResource {
 
     @Inject
     Instance<PostgresDocumentRepository> postgresDocuments;
+
+    @Inject
+    @RestClient
+    Instance<OfferServiceClient> offerService;
+
+    @Inject
+    JsonWebToken jwt;
 
     @POST
     @Path("/invoices/{businessKey}/preview")
@@ -173,6 +186,22 @@ public class DocumentResource {
     }
 
     @GET
+    @Path("/offers/{businessKey}/send-attempts")
+    public List<DocumentSendAttempt> getOfferSendAttempts(@PathParam("businessKey") String businessKey) {
+        requireReference(businessKey);
+        return documentRepository().findSendAttemptsByReferenceAndOwner(
+                DocumentType.OFFER, businessKey, ownerId());
+    }
+
+    @GET
+    @Path("/invoices/{businessKey}/send-attempts")
+    public List<DocumentSendAttempt> getInvoiceSendAttempts(@PathParam("businessKey") String businessKey) {
+        requireReference(businessKey);
+        return documentRepository().findSendAttemptsByReferenceAndOwner(
+                DocumentType.INVOICE, businessKey, ownerId());
+    }
+
+    @GET
     @Path("/{documentId}/pdf")
     @Produces(APPLICATION_PDF)
     public Response downloadDocumentPdf(
@@ -189,29 +218,10 @@ public class DocumentResource {
     public Response shareOffer(
             @PathParam("businessKey") String businessKey,
             OfferShareRequest request) {
+        requireReference(businessKey);
         if (request == null || request.accessLink() == null
                 || request.accessLink().isBlank()) {
             throw new BadRequestException("Offer access link is required");
-        }
-
-        // Bestehende Aufrufer ohne Dokument-ID verwenden weiterhin den bisherigen Ablauf.
-        if (request.documentId() == null || request.documentId().isBlank()) {
-            return share(DocumentType.OFFER, businessKey, request.accessLink());
-        }
-
-        Document document = findDocument(request.documentId());
-
-        if (document.type() != DocumentType.OFFER
-                || !businessKey.equals(document.referenceId())) {
-            throw new NotFoundException("Offer document was not found");
-        }
-
-        if (document.recipientEmail() == null || document.recipientEmail().isBlank()) {
-            throw new WebApplicationException("Document has no recipient email", 409);
-        }
-
-        if (!documentSender.isResolvable() || !postgresDocuments.isResolvable()) {
-            throw new ServiceUnavailableException("Offer sending is not configured");
         }
 
         URI customerLink;
@@ -229,11 +239,20 @@ public class DocumentResource {
             throw new BadRequestException("Invalid offer access link");
         }
 
-        UUID accessKey = UUID.randomUUID();
-        documentSender.get().sendToCustomer(document, customerLink + "?pdf=" + accessKey);
-        postgresDocuments.get().grantOfferPdfAccess(request.documentId(), accessKey);
-
-        return Response.noContent().build();
+        String storedDocumentId = request.documentId() == null || request.documentId().isBlank()
+                ? findByReference(DocumentType.OFFER, businessKey).documentId()
+                : request.documentId();
+        Document document = findDocument(storedDocumentId);
+        if (document.type() != DocumentType.OFFER || !businessKey.equals(document.referenceId())) {
+            throw new NotFoundException("Offer document was not found");
+        }
+        String attemptId = request.attemptId() == null || request.attemptId().isBlank()
+                ? UUID.randomUUID().toString()
+                : request.attemptId();
+        return Response.ok(sendDocument(
+                storedDocumentId, document, customerLink.toString(), request.documentId() != null
+                        && !request.documentId().isBlank(),
+                attemptId, request.resend())).build();
     }
 
     @GET
@@ -253,26 +272,95 @@ public class DocumentResource {
 
     @POST
     @Path("/invoices/{businessKey}/share")
-    public Response shareInvoice(@PathParam("businessKey") String businessKey) {
-        return share(DocumentType.INVOICE, businessKey, null);
+    public DocumentSendAttempt shareInvoice(
+            @PathParam("businessKey") String businessKey, SendRequest request) {
+        requireReference(businessKey);
+        String storedDocumentId = findByReference(DocumentType.INVOICE, businessKey).documentId();
+        Document document = findDocument(storedDocumentId);
+        String attemptId = request == null || request.attemptId() == null || request.attemptId().isBlank()
+                ? UUID.randomUUID().toString()
+                : request.attemptId();
+        return sendDocument(
+                storedDocumentId, document, null, false, attemptId, request != null && request.resend());
     }
 
-    private Response share(DocumentType type, String referenceId, String accessLink) {
-        Document document = findDocument(findByReference(type, referenceId).documentId());
-        boolean hasCustomer = document.customerId() != null && !document.customerId().isBlank();
-        boolean hasEmail = document.recipientEmail() != null && !document.recipientEmail().isBlank();
-        if (!hasCustomer && !hasEmail) {
-            throw new WebApplicationException("Document has no recipient", Response.Status.CONFLICT);
+    private DocumentSendAttempt sendDocument(
+            String storedDocumentId,
+            Document document,
+            String accessLink,
+            boolean grantOfferPdfAccess,
+            String attemptId,
+            boolean explicitResend) {
+        UUID parsedAttemptId;
+        try {
+            parsedAttemptId = UUID.fromString(attemptId);
+        } catch (IllegalArgumentException exception) {
+            throw new BadRequestException("Invalid send attempt id");
         }
-        if (type == DocumentType.OFFER && (accessLink == null || accessLink.isBlank())) {
+
+        if (document.recipientEmail() == null || document.recipientEmail().isBlank()) {
+            throw new WebApplicationException("Document has no recipient email", Response.Status.CONFLICT);
+        }
+        if (document.type() == DocumentType.OFFER && (accessLink == null || accessLink.isBlank())) {
             throw new BadRequestException("Offer access link is required");
         }
         if (!documentSender.isResolvable()) {
             throw new ServiceUnavailableException("Document sending is not configured");
         }
+        DocumentRepository documents = documentRepository();
+        var existingAttempt = documents.findSendAttempt(storedDocumentId, parsedAttemptId.toString());
+        if (existingAttempt.isPresent()) {
+            return existingAttempt.get();
+        }
 
-        documentSender.get().sendToCustomer(document, accessLink);
-        return Response.noContent().build();
+        if (document.type() == DocumentType.OFFER) {
+            validateOfferDispatch(document.referenceId(), explicitResend);
+        }
+
+        SendAttemptReservation reservation = documents.reserveSendAttempt(
+                storedDocumentId, ownerId(), parsedAttemptId.toString(), explicitResend);
+        if (!reservation.shouldSend()) {
+            return reservation.attempt();
+        }
+        Document finalDocument = documents.findByIdAndOwner(storedDocumentId, ownerId())
+                .orElseThrow(() -> new NotFoundException("Document was not found"));
+
+        String customerAccessLink = accessLink;
+        try {
+            if (document.type() == DocumentType.OFFER && grantOfferPdfAccess) {
+                UUID accessKey = UUID.randomUUID();
+                documents.grantOfferPdfAccess(storedDocumentId, accessKey);
+                customerAccessLink += "?pdf=" + accessKey;
+            }
+            documentSender.get().sendToCustomer(finalDocument, customerAccessLink);
+        } catch (RuntimeException failure) {
+            String message = failure.getMessage() == null || failure.getMessage().isBlank()
+                    ? failure.getClass().getSimpleName()
+                    : failure.getMessage();
+            return documents.completeSendAttempt(
+                    storedDocumentId, parsedAttemptId.toString(), false,
+                    message.length() > 2000 ? message.substring(0, 2000) : message);
+        }
+
+        return documents.completeSendAttempt(storedDocumentId, parsedAttemptId.toString(), true, null);
+    }
+
+    private void validateOfferDispatch(String businessKey, boolean explicitResend) {
+        if (!offerService.isResolvable()) {
+            throw new ServiceUnavailableException("Offer status verification is not configured");
+        }
+        String authorization = jwt.getRawToken() == null ? null : "Bearer " + jwt.getRawToken();
+        OfferResponse offer = offerService.get().getOffer(businessKey, authorization);
+        String status = offer == null ? null : offer.status();
+        boolean initialSend = "ENTWURF".equals(status) || "VERSANDBEREIT".equals(status);
+        boolean previouslySent = "VERSENDET".equals(status)
+                || "ANGENOMMEN".equals(status)
+                || "ABGELEHNT".equals(status)
+                || "AENDERUNG_GEWUENSCHT".equals(status);
+        if (!initialSend && !(explicitResend && previouslySent)) {
+            throw new WebApplicationException(
+                    "This offer is no longer valid for sending", Response.Status.CONFLICT);
+        }
     }
 
     private DocumentMetadata findByReference(DocumentType type, String referenceId) {
@@ -333,9 +421,17 @@ public class DocumentResource {
     public record OfferPreviewRequest(DocumentSnapshot snapshot) {
     }
 
-    public record OfferShareRequest(String accessLink, String documentId) {
+    public record OfferShareRequest(
+            String accessLink, String documentId, String attemptId, boolean resend) {
         public OfferShareRequest(String accessLink) {
-            this(accessLink, null);
+            this(accessLink, null, null, false);
         }
+
+        public OfferShareRequest(String accessLink, String documentId) {
+            this(accessLink, documentId, null, false);
+        }
+    }
+
+    public record SendRequest(String attemptId, boolean resend) {
     }
 }

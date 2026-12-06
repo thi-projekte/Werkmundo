@@ -64,6 +64,21 @@ export type CreatedDocument = {
   documentId: string;
 };
 
+export type DocumentSendAttempt = {
+  attemptId: string;
+  documentId: string;
+  recipientEmail: string;
+  attemptedAt: string;
+  completedAt?: string | null;
+  result: "IN_PROGRESS" | "SENT" | "FAILED";
+  errorMessage?: string | null;
+};
+
+export type SendAttemptOptions = {
+  attemptId: string;
+  resend: boolean;
+};
+
 const offerServiceUrl =
   import.meta.env.VITE_OFFER_SERVICE_URL || "http://localhost:8082";
 const documentServiceUrl =
@@ -114,15 +129,27 @@ export function markInvoiceSent(id: number) {
   });
 }
 
-export async function shareInvoice(reference: string): Promise<void> {
-  const response = await authorizedFetch(
-    `${documentServiceUrl}/documents/invoices/${encodeURIComponent(reference)}/share`,
-    { method: "POST" },
+export function getDocumentSendAttempts(
+  type: "OFFER" | "INVOICE",
+  reference: string,
+): Promise<DocumentSendAttempt[]> {
+  return authorizedJson<DocumentSendAttempt[]>(
+    `${documentServiceUrl}/documents/${type === "OFFER" ? "offers" : "invoices"}/${encodeURIComponent(reference)}/send-attempts`,
   );
+}
 
-  if (!response.ok) {
-    throw new ApiError(`Rechnungsversand fehlgeschlagen (HTTP ${response.status}).`, response.status);
-  }
+export function shareInvoice(
+  reference: string,
+  options: SendAttemptOptions,
+): Promise<DocumentSendAttempt> {
+  return authorizedJson<DocumentSendAttempt>(
+    `${documentServiceUrl}/documents/invoices/${encodeURIComponent(reference)}/share`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(options),
+    },
+  );
 }
 
 export function createInvoice(businessKey: string): Promise<InvoiceRecord> {
@@ -225,18 +252,15 @@ export async function fetchDocumentPdf(documentId: string): Promise<Blob> {
 export async function shareOffer(
   businessKey: string,
   accessLink: string,
-  documentId?: string,
-): Promise<void> {
-  const response = await authorizedFetch(
+  documentId: string,
+  options: SendAttemptOptions,
+): Promise<DocumentSendAttempt> {
+  return authorizedJson<DocumentSendAttempt>(
     `${documentServiceUrl}/documents/offers/${encodeURIComponent(businessKey)}/share`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accessLink, documentId }),
+      body: JSON.stringify({ accessLink, documentId, ...options }),
     },
   );
-
-  if (!response.ok) {
-    throw new ApiError(`E-Mail konnte nicht versendet werden (HTTP ${response.status}).`, response.status);
-  }
 }

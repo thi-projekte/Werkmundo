@@ -2,15 +2,21 @@
 
 Java 25 / Quarkus 3.40.1.1. Der aktuelle Stand enthält REST-Endpunkte,
 Besitzerprüfungen, ein PostgreSQL-Repository und eine Flyway-Migration für
-Dokumentmetadaten und PDF-Inhalte. Rechnungs-PDFs werden mit PDFBox erzeugt;
-der Versandadapter ist noch nicht integriert.
+Dokumentmetadaten, PDF-Inhalte und protokollierte Versandversuche.
+Rechnungs-PDFs werden mit PDFBox erzeugt; E-Mails werden über Mailpit
+(lokal) oder den konfigurierten SMTP-Server versendet.
 
 ## Datenbank
 
-Die Migration `src/main/resources/db/migration/V1__create_documents.sql`
-legt die Tabelle `documents` an. Sie enthält Besitzer, Dokumenttyp,
-Referenz, Empfänger, Dateiname, PDF-Bytes (`bytea`) und Erstellungszeitpunkt.
-Abfragen sind nach Besitzer getrennt. SQL-Parameter werden gebunden.
+Die Migration `V1__create_documents.sql` legt `documents` mit Besitzer,
+Dokumenttyp, Referenz, Empfänger, Dateiname, PDF-Bytes (`bytea`) und
+Erstellungszeitpunkt an. `V6__add_document_send_attempts.sql` ergänzt
+`document_send_attempts` mit Dokumentreferenz, Empfänger, Zeitstempeln,
+Ergebnis und Fehlertext. SQL-Parameter werden gebunden.
+
+Pro Besitzer, Typ und Referenz wird ein finales Dokument verwendet. Vor dem
+ersten Versand kann es aktualisiert werden; sobald ein Versandversuch begonnen
+hat, bleiben PDF und Dokumentnummer für weitere Versuche unverändert.
 
 `docker-compose.db.yml` stellt eine eigene PostgreSQL-17-Datenbank auf
 `127.0.0.1:55433` bereit: Datenbank `document_db`, Benutzer `document_user`.
@@ -41,13 +47,22 @@ Alle Endpunkte erfordern eine authentifizierte Identität.
 | GET | `/documents` | Metadaten eigener Dokumente |
 | GET | `/documents/{documentId}` | Metadaten eines eigenen Dokuments |
 | GET | `/documents/offers/{businessKey}` | Metadaten des neuesten eigenen Angebotsdokuments |
+| GET | `/documents/offers/{businessKey}/send-attempts` | Versandhistorie des Angebots |
+| GET | `/documents/invoices/{businessKey}/send-attempts` | Versandhistorie der Rechnung |
 | GET | `/documents/{documentId}/pdf` | PDF als Download |
 | GET | `/documents/{documentId}/pdf?inline=true` | PDF für die Browser-Vorschau |
 | POST | `/documents/invoices/{businessKey}/generate` | Rechnungsdokument aus `rechnungsentwurf` erzeugen |
 | POST | `/documents/offers/{businessKey}/generate` | Angebotsdokument aus `snapshot` erzeugen |
 | POST | `/documents/offers/{businessKey}/preview` | Nicht gespeicherte Angebots-PDF-Vorschau erzeugen |
-| POST | `/documents/offers/{businessKey}/share` | Angebotsdokument versenden |
-| POST | `/documents/invoices/{businessKey}/share` | Rechnungsdokument versenden |
+| POST | `/documents/offers/{businessKey}/share` | Angebotsdokument versenden oder ausdrücklich erneut versenden |
+| POST | `/documents/invoices/{businessKey}/share` | Rechnungsdokument versenden oder ausdrücklich erneut versenden |
+
+Die Versandendpunkte nehmen eine `attemptId` (UUID) und ein `resend`-Flag
+entgegen und liefern den Versuch mit `IN_PROGRESS`, `SENT` oder `FAILED`
+zurück. Wiederholte Anfragen mit derselben ID lösen keinen weiteren Versand
+aus. Ein erneuter Versuch verwendet eine neue ID sowie `resend: true` und
+greift auf dasselbe gespeicherte PDF zurück. Bei Angeboten werden nur noch
+gültige, nicht stornierte Angebote erneut versendet.
 
 Der Rechnungsentwurf enthält unter `rechnungsentwurf` die Felder
 `rechnungsnummer`, `createdAt`, `gesamtPreis`, `kundendaten` und `positions`.
@@ -64,8 +79,6 @@ erstellt werden; ein leeres PDF wird nicht als versendbares Dokument gespeichert
 
 ## Noch fehlende Bausteine
 
-- `DocumentSender`: Es existiert nur das Interface, keine produktive
-  Versandimplementierung. Versand liefert ohne Implementierung `503`.
 - Die produktive OIDC-Konfiguration ist vorbereitet: `KEYCLOAK_AUTH_SERVER_URL`
   und bei Bedarf `KEYCLOAK_CLIENT_ID` setzen. Der Besitzer wird aus dem JWT-Claim
   `sub` abgeleitet. Der gemeinsame Test mit echten Keycloak-Tokens steht aus.
@@ -82,14 +95,15 @@ Mit Java 25 im Serviceverzeichnis:
 .\mvnw.cmd -B '-Dquarkus.http.test-port=18082' test
 ```
 
-Die vorhandenen sieben API-Tests verwenden Testidentitäten, ein
-In-Memory-Repository, drei feste Bytes als PDF und einen simulierten Sender.
+Die API-Tests verwenden Testidentitäten, ein In-Memory-Repository, drei feste
+Bytes als PDF und einen simulierten Sender. Sie prüfen unter anderem
+idempotenten Versand, protokollierte Fehler und den Schutz stornierter Angebote.
 Sie prüfen API-Verhalten und Besitzertrennung. Sie bestätigen weder echte
 PDF-Erzeugung oder E-Mail-Zustellung noch das PostgreSQL-Repository.
 
-Vier zusätzliche PostgreSQL-Tests prüfen binäre Inhalte, Besitzertrennung,
-Dokumentversionen und die Flyway-Migration. Ohne `DOCUMENT_DB_TESTS=true`
-werden ausschließlich diese vier Tests übersprungen. Für den vollständigen
+Zusätzliche PostgreSQL-Tests prüfen binäre Inhalte, Besitzertrennung,
+Dokumentversionen, unveränderte PDFs nach Versandbeginn und die Flyway-Migration.
+Ohne `DOCUMENT_DB_TESTS=true` werden diese Tests übersprungen. Für den vollständigen
 Lauf mit laufender Dokumentdatenbank:
 
 ```powershell
