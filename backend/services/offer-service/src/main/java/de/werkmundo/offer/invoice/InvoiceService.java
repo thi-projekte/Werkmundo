@@ -52,7 +52,6 @@ public class InvoiceService {
      * <ol>
      *   <li>Angebot laden; 404 wenn nicht gefunden</li>
      *   <li>Status-Prüfung ANGENOMMEN; 409 wenn abweichend</li>
-     *   <li>Nächste Rechnungsnummer generieren: RE-{Jahr}-{NNN}</li>
      *   <li>Invoice mit Kundendaten-Snapshot anlegen</li>
      *   <li>InvoicePosition-Einträge aus OfferPosition kopieren</li>
      *   <li>Persistieren, HTTP 201</li>
@@ -63,11 +62,6 @@ public class InvoiceService {
      */
     @Transactional
     public InvoiceResponse createInvoice(CreateInvoiceRequest request) {
-        return createInvoice(request, false);
-    }
-
-    @Transactional
-    public InvoiceResponse createInvoice(CreateInvoiceRequest request, boolean assignNumber) {
 
         // 1. Angebot laden
         Offer offer = Offer.find("businessKey", request.businessKey)
@@ -105,7 +99,6 @@ public class InvoiceService {
 
         // 4. Invoice anlegen
         Invoice invoice = new Invoice();
-        invoice.rechnungsnummer = assignNumber ? invoiceNumberGenerator.nextNumber() : null;
         invoice.offerBusinessKey = offer.businessKey;
         Log.info("Invoice erfolgreich angelegt.");
 
@@ -218,11 +211,22 @@ public InvoiceResponse prepareSending(Long id, String ownerId) {
     if (invoice.sentAt != null) {
         throw new WebApplicationException("Die Rechnung wurde bereits versendet.", 409);
     }
+    return validateAndNumber(invoice);
+}
+
+/** Prozessaufruf: bestehenden gespeicherten Stand sperren und vor der Nummernvergabe prüfen. */
+@Transactional
+public InvoiceResponse prepareSendingForPe(Long id) {
+    Invoice invoice = Invoice.find("id", id).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
+    if (invoice == null) throw new WebApplicationException("Rechnung nicht gefunden.", 404);
+    return validateAndNumber(invoice);
+}
+
+private InvoiceResponse validateAndNumber(Invoice invoice) {
     if (invoice.rechnungsnummer == null) {
         InvoiceValidation.validate(invoice);
         invoice.rechnungsnummer = invoiceNumberGenerator.nextNumber();
     }
-
     return InvoiceResponse.fromEntity(invoice);
 }
 

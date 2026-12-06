@@ -168,7 +168,9 @@ public class InvoiceResource {
         // 1. Rechnung synchron erstellen (so dass der Request-Scope und das OIDC-Token für den user-service aktiv sind)
         CreateInvoiceRequest request = new CreateInvoiceRequest();
         request.businessKey = businessKey;
-        InvoiceResponse invoice = invoiceService.createInvoice(request, true);
+        InvoiceResponse draft = invoiceService.createInvoice(request);
+        // Separater Aufruf: Auch bei Prüfungsfehlern bleibt der Entwurf gespeichert und editierbar.
+        InvoiceResponse invoice = invoiceService.prepareSendingForPe(draft.id);
         LOG.info("Rechnung wurde synchron in der Datenbank erstellt");
 
         // 2. Auth-Header für die asynchrone PE-Benachrichtigung vorbereiten
