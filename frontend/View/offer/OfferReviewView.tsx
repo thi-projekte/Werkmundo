@@ -7,7 +7,7 @@ import "../dashboard/components/dashboard.css";
 import "./offerReview.css";
 import  OfferSendDialog from "./OfferSendDialog";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../infrastructure/http/apiClient";
 import {
   ArrowDownToLine,
@@ -30,7 +30,6 @@ import {
 import {
   fetchDocumentPdf,
   createInvoice,
-  generateInvoiceDocument,
   getInvoices,
   generateOfferDocument,
   previewOfferDocument,
@@ -212,6 +211,7 @@ function createOfferSnapshot(
 
 export function OfferReviewView() {
   const { businessKey = "" } = useParams();
+  const navigate = useNavigate();
   const [offer, setOffer] = useState<OfferRecord | null>(null);
   const [positions, setPositions] = useState<EditablePosition[]>([]);
   const [originalPositions, setOriginalPositions] = useState<EditablePosition[]>([]);
@@ -673,23 +673,7 @@ const createOfferInvoice = async () => {
 
     invoiceAvailable = true;
 
-    const document = await generateInvoiceDocument(
-      businessKey,
-      invoice,
-      documentParties.issuer,
-    );
-    const pdf = await fetchDocumentPdf(document.documentId);
-    const url = URL.createObjectURL(pdf);
-
-    const link = window.document.createElement("a");
-    link.href = url;
-    link.download = `Rechnung-${invoice.rechnungsnummer}.pdf`;
-    window.document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-    setInvoiceFeedback("Das Rechnungs-PDF wurde heruntergeladen.");
+    navigate(`/rechnungen/${invoice.id}/bearbeiten`);
   } catch (failure: unknown) {
     if (!invoiceAvailable && failure instanceof ApiError) {
       if (failure.status === 403) {

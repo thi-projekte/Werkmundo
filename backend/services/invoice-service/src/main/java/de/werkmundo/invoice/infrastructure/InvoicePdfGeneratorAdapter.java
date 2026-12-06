@@ -15,6 +15,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import de.werkmundo.invoice.document.domain.DocumentSnapshot.TaxLine;
+import java.math.RoundingMode;
 
 @ApplicationScoped
 public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
@@ -45,7 +47,12 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
             throw new BadRequestException("Invoice positions are required");
         }
 
-        BigDecimal totalAmount = requiredAmount(invoiceDraft, "gesamtPreis");
+        BigDecimal netAmount = requiredAmount(invoiceDraft, "gesamtPreis");
+        BigDecimal taxRate = new BigDecimal("19");
+        BigDecimal taxAmount = netAmount.multiply(taxRate)
+                .movePointLeft(2)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal grossAmount = netAmount.add(taxAmount);
         List<LineItem> items = new ArrayList<>();
         for (JsonNode position : positions) {
             if (!position.isObject()) {
@@ -79,9 +86,9 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                         join(customer, "strasse", "hausnummer", "plz", "ort"),
                         optionalText(customer, "email")),
                 items,
-                totalAmount,
-                List.of(),
-                totalAmount,
+                netAmount,
+                List.of(new TaxLine("MwSt. (19 %)", taxRate, taxAmount)),
+                grossAmount,
                 "EUR",
                 optionalText(invoiceDraft, "notes"),
                 null);

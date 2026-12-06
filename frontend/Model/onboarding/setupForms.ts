@@ -3,6 +3,22 @@ export type Employee = {
   hourlyRate: string;
 };
 
+/** "115,00" oder "115.5" → 115 bzw. 115.5; leer oder ungültig → null. */
+export function parseHourlyRate(value: string): number | null {
+  const trimmed = value.trim().replace(/\s|€/g, "");
+  if (!trimmed) return null;
+  const normalized = trimmed.includes(",")
+    ? trimmed.replace(/\./g, "").replace(",", ".")
+    : trimmed;
+  const rate = Number(normalized);
+  return Number.isFinite(rate) && rate >= 0 ? rate : null;
+}
+
+/** 115 → "115,00" (Anzeige wie im Eingabefeld). */
+export function formatHourlyRate(rate: number): string {
+  return rate.toFixed(2).replace(".", ",");
+}
+
 export type CompanySetupForm = {
   companyName: string;
   legalForm: string;

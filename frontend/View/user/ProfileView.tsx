@@ -3,7 +3,7 @@ import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import { useEffect, useState, useRef, type Dispatch, type FormEvent, type ChangeEvent, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BriefcaseBusiness, Check, ImagePlus, Minus, Plus, ReceiptText, Trash2, UsersRound, Brush, X } from "lucide-react";
-import { getCurrentUser, getProfilePicturePreview, uploadProfilePicture } from "../../infrastructure/api/userApi";
+import { getCurrentUser, getLaborRates, getProfilePicturePreview, saveLaborRates, uploadProfilePicture } from "../../infrastructure/api/userApi";
 import {
   COMPANY_SETUP_STORAGE_KEY,
   INVOICE_SETUP_STORAGE_KEY,
@@ -118,15 +118,35 @@ export function ProfileView() {
 
   useEffect(() => () => { if (companyPhoto) URL.revokeObjectURL(companyPhoto); }, [companyPhoto]);
 
-  const saveEmployees = (event: FormEvent<HTMLFormElement>) => {
+  // Verrechnungssätze liegen im Profil (Datenbank); die KI bepreist damit z. B. "7 Meisterstunden".
+  useEffect(() => {
+    let cancelled = false;
+    void getLaborRates().then((employees) => {
+      if (cancelled || employees.length === 0) return;
+      setCompany(current => ({ ...current, employees }));
+      const saved = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
+      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees }));
+    }).catch((loadError: unknown) => {
+      console.error("Verrechnungssätze konnten nicht geladen werden:", loadError);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const saveEmployees = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setError("");
     try {
+      await saveLaborRates(company.employees);
       const saved = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
       sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees: company.employees }));
       setEditingEmployees(false);
-      setError("");
       setNotice("Mitarbeiter gespeichert.");
-    } catch { setError("Mitarbeiter konnten nicht gespeichert werden."); }
+    } catch (saveError) {
+      console.error("Mitarbeiter konnten nicht gespeichert werden:", saveError);
+      setError(saveError instanceof Error && saveError.message.startsWith("Bitte")
+        ? saveError.message
+        : "Mitarbeiter konnten nicht gespeichert werden.");
+    }
   };
 
   const cancelEmployees = () => {

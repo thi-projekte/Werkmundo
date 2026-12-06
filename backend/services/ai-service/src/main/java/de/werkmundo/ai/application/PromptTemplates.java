@@ -20,6 +20,7 @@ public class PromptTemplates {
     private final String call1Erstangebot = load("prompts/call1-erstangebot.txt");
     private final String call1Korrektur = load("prompts/call1-korrektur.txt");
     private final String call2Produktauswahl = load("prompts/call2-produktauswahl.txt");
+    private final String call2Suchbegriffe = load("prompts/call2-suchbegriffe.txt");
 
     public String call1Erstangebot() {
         return call1Erstangebot;
@@ -31,6 +32,10 @@ public class PromptTemplates {
 
     public String call2Produktauswahl() {
         return call2Produktauswahl;
+    }
+
+    public String call2Suchbegriffe() {
+        return call2Suchbegriffe;
     }
 
     static String load(String resource) {

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import de.werkmundo.ai.domain.Angebotspositionen;
+import de.werkmundo.ai.domain.Arbeitszeit;
 import de.werkmundo.ai.domain.ErgebnisKi;
 import de.werkmundo.ai.domain.Position;
 
@@ -60,7 +61,24 @@ public class ErgebnisKiParser {
                         readPositions(sap, "material"),
                         readStrings(sap, "notizen")),
                 readStrings(root, "korrekturvorschlaege"),
-                readNumber(root, "geschaetzteArbeitsdauerStunden"));
+                readNumber(root, "geschaetzteArbeitsdauerStunden"),
+                readArbeitszeiten(root));
+    }
+
+    private static List<Arbeitszeit> readArbeitszeiten(JsonNode root) {
+        List<Arbeitszeit> out = new ArrayList<>();
+        JsonNode arr = root.get("arbeitszeiten");
+        if (arr == null || !arr.isArray()) {
+            return out;
+        }
+        for (JsonNode n : arr) {
+            if (n != null && n.isObject()) {
+                String gruppe = readText(n, "gruppe");
+                out.add(new Arbeitszeit(gruppe == null || gruppe.isBlank() ? null : gruppe.strip(),
+                        readNumber(n, "stunden")));
+            }
+        }
+        return out;
     }
 
     private static List<Position> readPositions(JsonNode parent, String field) {

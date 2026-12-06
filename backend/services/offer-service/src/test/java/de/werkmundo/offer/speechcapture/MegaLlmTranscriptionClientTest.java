@@ -38,6 +38,8 @@ class MegaLlmTranscriptionClientTest {
         assertEquals("text", content.path(1).path("type").asText());
         assertFalse(content.path(1).path("text").asText().contains("Handwerk"),
                 "Kein Fachkontext im Prompt - verleitet das Modell bei Stille zum Erfinden");
+        assertFalse(MegaLlmTranscriptionClient.PROMPT.matches("(?s).*\\d.*"),
+                "Keine Beispielwerte im Prompt - das Modell gibt sie sonst statt des Gesagten zurueck");
     }
 
     @Test
@@ -82,5 +84,12 @@ class MegaLlmTranscriptionClientTest {
                 () -> client.transcribe(new byte[]{1}, "audio/webm"));
         assertTrue(e.getMessage().contains("MEGALLM_API_KEY"));
         assertFalse(client.isConfigured());
+    }
+
+    @Test
+    void retriesWithFallbackModelOrSameModelTwice() {
+        assertEquals(java.util.List.of("gemini-3-flash-preview", "gemini-3-flash-preview"), client.attemptModels());
+        client.fallbackModel = Optional.of("gemini-3.5-flash");
+        assertEquals(java.util.List.of("gemini-3-flash-preview", "gemini-3.5-flash"), client.attemptModels());
     }
 }

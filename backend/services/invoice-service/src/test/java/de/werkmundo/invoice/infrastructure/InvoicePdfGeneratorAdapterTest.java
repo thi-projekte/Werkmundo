@@ -57,7 +57,7 @@ class InvoicePdfGeneratorAdapterTest {
         assertEquals("Hauptstrasse 1 12345 Berlin", snapshot.customer().address());
         assertEquals("ada@example.com", snapshot.customer().email());
         assertEquals(new BigDecimal("2"), snapshot.items().get(0).quantity());
-        assertEquals(0, new BigDecimal("30.00").compareTo(snapshot.totalAmount()));
+        assertEquals(0, new BigDecimal("35.70").compareTo(snapshot.totalAmount()));
         assertEquals("EUR", snapshot.currency());
     }
 

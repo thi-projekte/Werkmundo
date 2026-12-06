@@ -3,7 +3,8 @@ import type { OfferRecord } from "./offerApi";
 
 export type InvoiceRecord = {
   id: number;
-  rechnungsnummer: string;
+  rechnungsnummer: string | null;
+  sentAt?: string | null;
   offerBusinessKey: string;
   gesamtPreis: number | string;
   createdAt: string;
@@ -25,6 +26,7 @@ export type InvoicePositionRecord = {
   einheit?: string;
   einzelPreis: number | string;
   positionsPreis: number | string;
+  id?: number;
 };
 
 export type DocumentMetadata = {
@@ -79,6 +81,50 @@ export function getInvoices(): Promise<InvoiceRecord[]> {
   return authorizedJson<InvoiceRecord[]>(`${offerServiceUrl}/rechnungen`);
 }
 
+export function getInvoice(invoiceId: string): Promise<InvoiceRecord> {
+  return authorizedJson<InvoiceRecord>(
+    `${offerServiceUrl}/rechnungen/${encodeURIComponent(invoiceId)}`,
+  );
+}
+
+export type InvoicePositionInput = Pick<
+  InvoicePositionRecord,
+  "id" | "bezeichnung" | "menge" | "einheit" | "einzelPreis"
+>;
+
+export function saveInvoicePositions(id: number, positions: InvoicePositionInput[]) {
+  return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen/${id}/positions`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ positions }),
+  });
+}
+
+export function prepareInvoiceSending(id: number, positions: InvoicePositionInput[]) {
+  return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen/${id}/prepare-send`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ positions }),
+  });
+}
+
+export function markInvoiceSent(id: number) {
+  return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen/${id}/mark-sent`, {
+    method: "POST",
+  });
+}
+
+export async function shareInvoice(reference: string): Promise<void> {
+  const response = await authorizedFetch(
+    `${documentServiceUrl}/documents/invoices/${encodeURIComponent(reference)}/share`,
+    { method: "POST" },
+  );
+
+  if (!response.ok) {
+    throw new ApiError(`Rechnungsversand fehlgeschlagen (HTTP ${response.status}).`, response.status);
+  }
+}
+
 export function createInvoice(businessKey: string): Promise<InvoiceRecord> {
   return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen`, {
     method: "POST",
@@ -100,6 +146,35 @@ export function generateInvoiceDocument(
       body: JSON.stringify({ rechnungsentwurf: { ...invoice, issuer } }),
     },
   );
+}
+
+export async function previewInvoiceDocument(
+  invoice: InvoiceRecord,
+  issuer: InvoiceIssuer,
+): Promise<Blob> {
+  const response = await authorizedFetch(
+    `${documentServiceUrl}/documents/invoices/${encodeURIComponent(invoice.offerBusinessKey)}/preview`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/pdf",
+      },
+      body: JSON.stringify({
+        rechnungsentwurf: {
+          ...invoice,
+          rechnungsnummer: invoice.rechnungsnummer || "ENTWURF",
+          issuer,
+        },
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new ApiError(`PDF-Vorschau fehlgeschlagen (HTTP ${response.status}).`, response.status);
+  }
+
+  return response.blob();
 }
 
 export function generateOfferDocument(

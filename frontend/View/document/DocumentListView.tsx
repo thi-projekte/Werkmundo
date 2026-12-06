@@ -2,7 +2,7 @@
 import "../dashboard/components/dashboard.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Check, FileText, Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import {
   getDocumentOffers,
   getInvoices,
@@ -441,29 +441,62 @@ export function DocumentListView() {
           </ul>
         ) : (
           <ul className="wm-document-items">
-            {filteredInvoices.map((invoice) => (
-              <li key={invoice.id}>
-                <div>
-                  <span>
-                    <strong>
-                      {offersByKey.get(invoice.offerBusinessKey)?.title
-                        || `Rechnung ${invoice.rechnungsnummer}`}
-                    </strong>
-                    <small>
-                      {invoiceCustomerLabel(invoice)}
-                      {" · "}Rechnungsnr. {invoice.rechnungsnummer}
-                      {" · "}{formatDate(invoice.createdAt)}
-                    </small>
-                  </span>
-                  <span className="wm-document-icon">
-                    <FileText size={18} aria-hidden="true" />
-                  </span>
-                  <strong className="wm-document-amount">
-                    {formatGrossPrice(invoice.gesamtPreis)}
-                  </strong>
-                </div>
-              </li>
-            ))}
+            {filteredInvoices.map((invoice) => {
+              const offer = offersByKey.get(invoice.offerBusinessKey);
+              const customer = offer
+                ? customersById.get(String(offer.customerId))
+                : undefined;
+
+              return (
+                <li key={invoice.id}>
+                  <div className="wm-offer-document-row">
+                    <Link
+                      className="wm-offer-document-name"
+                      to={`/rechnungen/${invoice.id}/bearbeiten`}
+                    >
+                      <strong>{offer?.title || `Rechnung ${invoice.rechnungsnummer}`}</strong>
+                      <small>{customer?.companyName?.trim() || invoiceCustomerLabel(invoice)}</small>
+                    </Link>
+
+                    <span className="wm-offer-document-contact">
+                      <span className="wm-offer-document-meta">
+                        <small>Vorname</small>
+                        <strong>{invoice.kundendaten?.vorname || customer?.firstName || "–"}</strong>
+                      </span>
+
+                      <span className="wm-offer-document-meta">
+                        <small>Nachname</small>
+                        <strong>{invoice.kundendaten?.nachname || customer?.lastName || "–"}</strong>
+                      </span>
+                    </span>
+
+                    <span className="wm-offer-document-meta">
+                      <small>Rechnungsnr.</small>
+                      <strong>{invoice.rechnungsnummer || "–"}</strong>
+                    </span>
+
+                    <span className="wm-offer-document-meta">
+                      <small>Erstellt</small>
+                      <strong>{formatDate(invoice.createdAt)}</strong>
+                    </span>
+
+                    <span className="wm-offer-document-meta">
+                      <small>Status</small>
+                      <span className="wm-document-status">
+                        {invoice.sentAt ? "Versendet" : invoice.rechnungsnummer ? "Nummeriert" : "Entwurf"}
+                      </span>
+                    </span>
+
+                    <span className="wm-offer-document-meta" style={{ textAlign: "right" }}>
+                      <small>Betrag</small>
+                      <strong className="wm-document-amount">
+                        {formatGrossPrice(invoice.gesamtPreis)}
+                      </strong>
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

@@ -20,7 +20,9 @@
 #   KEYCLOAK_ADMIN_PASSWORD   Pflicht
 #   KEYCLOAK_DB_PASSWORD      Pflicht
 #   MEGALLM_API_KEY           Pflicht für echte KI-Ergebnisse und die Spracheingabe (ohne Key liefert der ai-service nur ein Beispiel)
-#   DEEPGRAM_API_KEY          optional, nur bei SPEECH_PROVIDER=deepgram (Standard: Transkription über MegaLLM)
+#   DEEPGRAM_API_KEY          optional, nur bei SPEECH_PROVIDER=deepgram (Standard: Transkription über MegaLLM).
+#                             Eigener Key von deepgram.com nötig - MegaLLM bietet kein Deepgram an.
+#   CATALOG_MOCK_ENABLED      optional, Standard false: ai-service sucht im echten Katalog
 #   IMAGE_TAG                 optional, Standard main, z. B. sha-abc1234
 #   AI_DIRECT_ENABLED         optional, Standard true: "Angebot erstellen" ruft den ai-service direkt auf
 #                             (ohne Process Engine). false = alter Weg über die Process Engine (PE_URL)
@@ -228,6 +230,7 @@ services:
       MEGALLM_API_KEY: ${MEGALLM_API_KEY:-}
       SPEECH_PROVIDER: ${SPEECH_PROVIDER:-megallm}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-changeme}
+      DEEPGRAM_MODEL: ${DEEPGRAM_MODEL:-nova-3}
     depends_on:
       werkmundo-offer-db:
         condition: service_healthy
@@ -237,9 +240,11 @@ services:
       - intern
 
   # --- AI-Service (Spracheingabe -> Angebotspositionen über MegaLLM) ---
-  # Nur im internen Netz, daher ohne Token-Prüfung. Katalogsuche über den eingebauten
-  # Mock-Katalog: werkmundo-catalog verlangt ein Token (technischer Keycloak-Client fehlt noch),
-  # und im Direktmodus übernimmt der offer-service ohnehin keine Katalog-IDs.
+  # Nur im internen Netz, daher ohne Token-Prüfung. Katalogsuche im echten werkmundo-catalog:
+  # der offer-service schickt im Direktmodus das Token des Handwerkers mit, der ai-service
+  # reicht es weiter, und der catalog-service sucht im Katalog dieses Handwerkers (oder im
+  # Standardkatalog). Der offer-service übernimmt Name, Einheit und Nettopreis des gewählten Artikels.
+  # Notfalls zurück auf den Mock: CATALOG_MOCK_ENABLED=true in Portainer.
   werkmundo-ai:
     image: ghcr.io/thi-projekte/werkmundo-ai-service:${IMAGE_TAG:-main}
     pull_policy: always     # bei jedem Deploy das aktuelle :main holen
@@ -250,7 +255,8 @@ services:
       MEGALLM_MODEL: ${MEGALLM_MODEL:-gemini-3-flash-preview}
       # google-gemma-4-26b gibt es bei MegaLLM nicht mehr
       MEGALLM_MODEL_FALLBACK: ${MEGALLM_MODEL_FALLBACK:-gemini-3.5-flash}
-      CATALOG_MOCK_ENABLED: "true"
+      CATALOG_MOCK_ENABLED: ${CATALOG_MOCK_ENABLED:-false}
+      CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://werkmundo-catalog:8080}
       AI_SECURITY_ENABLED: "false"
       AI_TECHNICAL_TOKEN_ENABLED: "false"
     networks:

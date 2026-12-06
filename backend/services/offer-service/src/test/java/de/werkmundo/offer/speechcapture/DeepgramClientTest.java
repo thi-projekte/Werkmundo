@@ -86,4 +86,15 @@ public class DeepgramClientTest {
             deepgramClient.parseTranscript(invalidJson);
         });
     }
+
+    @Test
+    public void listenUrlUsesConfiguredModelAndGerman() {
+        deepgramClient.model = "nova-3";
+        deepgramClient.language = "de";
+        String url = deepgramClient.listenUrl();
+        assertTrue(url.startsWith("https://api.deepgram.com/v1/listen?"));
+        assertTrue(url.contains("model=nova-3"));
+        assertTrue(url.contains("language=de"));
+        assertTrue(url.contains("smart_format=true"));
+    }
 }

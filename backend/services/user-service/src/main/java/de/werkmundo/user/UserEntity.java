@@ -75,6 +75,10 @@ public class UserEntity extends BaseEntity {
     public Integer employeeCount;
     public Integer customerCount;
     public Double hourlyRate;
+
+    /** Verrechnungssaetze je Mitarbeitergruppe als JSON, siehe {@code LaborRatesDto}. */
+    @Column(columnDefinition = "TEXT")
+    public String laborRatesJson;
     public String priceListUrl;
 
     // Travel / Anfahrtskosten configuration

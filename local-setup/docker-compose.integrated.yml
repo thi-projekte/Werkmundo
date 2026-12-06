@@ -148,7 +148,10 @@ services:
       HTTP_PORT: '8086'
       MEGALLM_API_KEY: ${MEGALLM_API_KEY:-}
       CAMUNDA_ENGINE_URL: ${LOCAL_PE_URL:-http://process-engine:8080/engine-rest}
-      CATALOG_MOCK_ENABLED: 'true'
+      # Echter Katalog: der offer-service schickt das Token des Handwerkers mit,
+      # der ai-service reicht es an den catalog-service weiter.
+      CATALOG_MOCK_ENABLED: ${LOCAL_CATALOG_MOCK_ENABLED:-false}
+      CATALOG_SERVICE_URL: ${LOCAL_CATALOG_URL:-http://catalog-service:8080}
     profiles: [ai]
 
   frontend:
