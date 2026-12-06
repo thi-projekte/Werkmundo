@@ -6,6 +6,7 @@ type OfferSendDialogProps = {
   customerEmail?: string;
   offerNumber?: string | null;
   sending: boolean;
+  resend?: boolean;
   error: string;
   blockedReason?: string;
   onClose: () => void;
@@ -17,6 +18,7 @@ export default function OfferSendDialog({
   customerEmail,
   offerNumber,
   sending,
+  resend = false,
   error,
   blockedReason,
   onClose,
@@ -79,7 +81,7 @@ export default function OfferSendDialog({
           disabled={sending || Boolean(blockedReason)}
           onClick={onSend}
         >
-          {sending ? "Wird gesendet …" : "E-Mail senden"}
+          {sending ? "Wird gesendet …" : resend ? "Erneut versenden" : "E-Mail senden"}
         </button>
       </div>
     </dialog>

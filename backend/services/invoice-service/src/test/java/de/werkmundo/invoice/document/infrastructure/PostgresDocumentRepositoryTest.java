@@ -3,6 +3,7 @@ package de.werkmundo.invoice.document.infrastructure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import de.werkmundo.invoice.document.domain.Document;
+import de.werkmundo.invoice.document.domain.DocumentSendAttempt;
 import de.werkmundo.invoice.document.domain.DocumentRepository;
 import de.werkmundo.invoice.document.domain.DocumentType;
 import io.agroal.api.AgroalDataSource;
@@ -99,10 +100,45 @@ class PostgresDocumentRepositoryTest {
     }
 
     @Test
+    void finalDocumentAndSendAttemptRemainStableAcrossExplicitRetries() {
+        String reference = "offer-" + UUID.randomUUID();
+        Document first = new Document(
+                DocumentType.OFFER, reference, owner, "customer-1",
+                "first@example.com", "offer.pdf", CONTENT);
+        Document finalized = new Document(
+                DocumentType.OFFER, reference, owner, "customer-1",
+                "customer@example.com", "offer.pdf", new byte[] {4, 5, 6});
+        Document changedAfterSend = new Document(
+                DocumentType.OFFER, reference, owner, "customer-1",
+                "replacement@example.com", "offer.pdf", new byte[] {7, 8, 9});
+
+        String documentId = repository().saveFinal(first);
+        assertEquals(documentId, repository().saveFinal(finalized));
+        assertArrayEquals(finalized.pdfContent(),
+                repository().findByIdAndOwner(documentId, owner).orElseThrow().pdfContent());
+
+        String attemptId = UUID.randomUUID().toString();
+        var reservation = repository().reserveSendAttempt(documentId, owner, attemptId, false);
+        assertTrue(reservation.shouldSend());
+        DocumentSendAttempt sent = repository().completeSendAttempt(
+                documentId, attemptId, true, null);
+        assertEquals("SENT", sent.result());
+        assertEquals(DocumentType.OFFER, sent.documentType());
+        assertEquals(reference, sent.referenceId());
+        assertEquals("customer@example.com", sent.recipientEmail());
+
+        assertEquals(documentId, repository().saveFinal(changedAfterSend));
+        assertArrayEquals(finalized.pdfContent(),
+                repository().findByIdAndOwner(documentId, owner).orElseThrow().pdfContent());
+        assertEquals(1, repository().findSendAttemptsByReferenceAndOwner(
+                DocumentType.OFFER, reference, owner).size());
+    }
+
+    @Test
     void flywayHasAppliedTheDocumentSchema() throws Exception {
         try (var connection = dataSource.getConnection();
              var statement = connection.prepareStatement(
-                     "SELECT count(*) FROM flyway_schema_history WHERE version = '1' AND success = true");
+                     "SELECT count(*) FROM flyway_schema_history WHERE version = '6' AND success = true");
              var result = statement.executeQuery()) {
             assertTrue(result.next());
             assertEquals(1, result.getInt(1));
