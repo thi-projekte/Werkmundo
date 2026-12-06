@@ -6,8 +6,6 @@ import de.werkmundo.offer.infrastructure.InvoiceNumberGenerator;
 import de.werkmundo.offer.offer.Offer;
 import de.werkmundo.offer.offer.OfferPosition;
 import de.werkmundo.offer.processengine.ProcessEngineClient;
-import de.werkmundo.offer.user.CustomerDTO;
-import de.werkmundo.offer.user.UserServiceClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import io.quarkus.logging.Log;
@@ -15,7 +13,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.context.control.ActivateRequestContext;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.WebApplicationException;
-import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.logging.Logger;
 
 import jakarta.inject.Inject;
@@ -32,16 +29,12 @@ import java.math.RoundingMode;
  *
  * <p>Rechnungen werden aus Angeboten im Status ANGENOMMEN erzeugt.
  * Die Rechnungspositionen werden aus den OfferPosition-Einträgen kopiert.
- * Kundendaten werden als Snapshot zum Erstellungszeitpunkt gespeichert.
+ * Kundendaten und Positionen werden aus dem festgehaltenen Angebotsstand kopiert.
  */
 @ApplicationScoped
 public class InvoiceService {
 
     private static final Logger LOG = Logger.getLogger(InvoiceService.class);
-
-    @Inject
-    @RestClient
-    UserServiceClient userServiceClient;
 
     @Inject
     ProcessEngineClient processEngineClient;
@@ -103,13 +96,12 @@ public class InvoiceService {
         }
 
         // 3. Kundendaten-Snapshot laden
-        CustomerDTO customer = userServiceClient.getCustomer(Long.parseLong(offer.customerId));
-        if (customer == null) {
+        if (offer.snapshot == null) {
             throw new WebApplicationException(
-                    "Kundendaten für customerId " + offer.customerId + " nicht verfügbar", 422);
-        } else {
-            Log.info("Kundendaten erfolgreich geladen.");
+                    "Der festgehaltene Angebotsstand fehlt. Für dieses Bestandsangebot kann kein verlässlicher Rechnungsentwurf erstellt werden.", 422);
         }
+        var customer = offer.snapshot.kundendaten();
+        Log.info("Kundendaten erfolgreich geladen.");
 
         // 4. Invoice anlegen
         Invoice invoice = new Invoice();
@@ -118,17 +110,17 @@ public class InvoiceService {
         Log.info("Invoice erfolgreich angelegt.");
 
         // Kundendaten-Snapshot
-        invoice.kundeVorname = customer.firstName;
-        invoice.kundeNachname = customer.lastName;
-        invoice.kundeEmail = customer.email;
-        invoice.kundeStrasse = customer.street;
-        invoice.kundeHausnummer = customer.houseNumber;
-        invoice.kundePlz = customer.zipCode;
-        invoice.kundeOrt = customer.city;
+        invoice.kundeVorname = customer.vorname();
+        invoice.kundeNachname = customer.nachname();
+        invoice.kundeEmail = customer.email();
+        invoice.kundeStrasse = customer.strasse();
+        invoice.kundeHausnummer = customer.hausnummer();
+        invoice.kundePlz = customer.plz();
+        invoice.kundeOrt = customer.ort();
         Log.info("Kundendaten-Snapshot erfolgreich initialisiert.");
 
         // 5. InvoicePosition-Einträge aus OfferPosition kopieren
-        for (OfferPosition offerPos : offer.positions) {
+        for (OfferPosition offerPos : offer.snapshot.toPositions()) {
             InvoicePosition invoicePos = new InvoicePosition();
             invoicePos.invoice = invoice;
             invoicePos.hersteller = offerPos.hersteller;

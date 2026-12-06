@@ -105,6 +105,11 @@ class InvoiceResourceTest {
             offer.gesamtPreis = new BigDecimal("300.00");
         }
 
+        if (Offer.STATUS_ANGENOMMEN.equals(status)) {
+            offer.snapshot = de.werkmundo.offer.offer.OfferSnapshot.from(
+                    offer, userServiceClient.getCustomer(1L));
+            Mockito.clearInvocations(userServiceClient);
+        }
         offer.persist();
         return offer;
     }
@@ -515,6 +520,136 @@ class InvoiceResourceTest {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS));
         }
+    }
+
+    @Test
+    void invoicesOnlyAcceptedStoredVersionAfterCustomerAndOfferChanges() {
+        Offer acceptedVersion = createOffer(Offer.STATUS_ENTWURF, true);
+        Offer laterDraft = createOffer(Offer.STATUS_ENTWURF, true);
+        var prepared = given().post("/offers/" + acceptedVersion.businessKey + "/mail-dispatch-number")
+                .then().statusCode(200).extract().jsonPath();
+        assertEquals("Max", prepared.getString("snapshot.kundendaten.vorname"));
+
+        CustomerDTO changedCustomer = new CustomerDTO();
+        changedCustomer.id = 1L;
+        changedCustomer.firstName = "Neue Stammdaten";
+        changedCustomer.email = "neu@example.com";
+        Mockito.when(userServiceClient.getCustomer(any())).thenReturn(changedCustomer);
+        given().contentType(ContentType.JSON)
+                .body(Map.of("snapshotReference", prepared.getString("snapshot.reference")))
+                .post("/offers/" + acceptedVersion.businessKey + "/mail-dispatch-confirmation")
+                .then().statusCode(204);
+        given().contentType(ContentType.JSON).body(Map.of("entscheidung", "angenommen"))
+                .post("/angebote/annahme/" + acceptedVersion.annahmeToken + "~" + prepared.getString("snapshot.reference"))
+                .then().statusCode(200);
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer current = Offer.findById(acceptedVersion.id);
+            current.positions.getFirst().bezeichnung = "Nachträglich anderer Datenstand";
+            current.positions.getFirst().einzelPreis = new BigDecimal("999.00");
+            Offer newer = Offer.findById(laterDraft.id);
+            newer.positions.stream().filter(p -> Integer.valueOf(1).equals(p.reihenfolge))
+                    .findFirst().orElseThrow().bezeichnung = "Neue Angebotsversion";
+        });
+        Mockito.clearInvocations(userServiceClient);
+        given().get("/offers/" + acceptedVersion.businessKey).then().statusCode(200)
+                .body("businessKey", equalTo(acceptedVersion.businessKey))
+                .body("status", equalTo("ANGENOMMEN"))
+                .body("kundendaten.vorname", equalTo("Max"))
+                .body("positions[0].bezeichnung", equalTo("Fliesen"));
+        var invoice = given().contentType(ContentType.JSON)
+                .body(Map.of("businessKey", acceptedVersion.businessKey))
+                .post("/rechnungen").then().statusCode(201).extract().jsonPath();
+        assertEquals(acceptedVersion.businessKey, invoice.getString("offerBusinessKey"));
+        assertEquals("Max", invoice.getString("kundendaten.vorname"));
+        assertEquals("Fliesen", invoice.getString("positions[0].bezeichnung"));
+        assertEquals(25.0, invoice.getDouble("positions[0].einzelPreis"));
+        assertEquals(10.0, invoice.getDouble("positions[0].menge"));
+        assertEquals("m²", invoice.getString("positions[0].einheit"));
+        assertEquals(300.0, invoice.getDouble("gesamtPreis"));
+        long invoiceId = invoice.getLong("id");
+        given().contentType(ContentType.JSON).body(Map.of("businessKey", laterDraft.businessKey))
+                .post("/rechnungen").then().statusCode(409);
+        QuarkusTransaction.requiringNew().run(() -> {
+            Invoice saved = Invoice.findById(invoiceId);
+            saved.kundeVorname = "Rechnung geändert";
+            saved.positions.getFirst().bezeichnung = "Rechnung geändert";
+        });
+        given().get("/offers/" + acceptedVersion.businessKey).then().statusCode(200)
+                .body("kundendaten.vorname", equalTo("Max"))
+                .body("positions[0].bezeichnung", equalTo("Fliesen"));
+        given().get("/offers/" + laterDraft.businessKey).then().statusCode(200)
+                .body("status", equalTo("ENTWURF"))
+                .body("positions.bezeichnung", hasItem("Neue Angebotsversion"));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+    }
+
+    @Test
+    void doesNotInventHistoricalDataForLegacyAcceptedOffer() {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer stored = Offer.findById(offer.id);
+            stored.snapshot = null;
+        });
+        given().contentType(ContentType.JSON).body(Map.of("businessKey", offer.businessKey))
+                .post("/rechnungen").then().statusCode(422);
+        QuarkusTransaction.requiringNew().run(() ->
+                assertEquals(0, Invoice.count("offerBusinessKey", offer.businessKey)));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+    }
+
+    @Test
+    void directManualAcceptanceAlsoCapturesCustomerAndPositions() {
+        Offer offer = createOffer(Offer.STATUS_ENTWURF, true);
+        given().contentType(ContentType.JSON).body(Map.of("status", "ANGENOMMEN"))
+                .put("/offers/" + offer.businessKey + "/status").then().statusCode(200);
+        Mockito.clearInvocations(userServiceClient);
+        given().get("/offers/" + offer.businessKey).then().statusCode(200)
+                .body("kundendaten.vorname", equalTo("Max"))
+                .body("positions[0].bezeichnung", equalTo("Fliesen"));
+        given().contentType(ContentType.JSON).body(Map.of("businessKey", offer.businessKey))
+                .post("/rechnungen").then().statusCode(201)
+                .body("kundendaten.vorname", equalTo("Max"));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+    }
+
+    @Test
+    void stalePreparationCannotConfirmAnotherDataStand() {
+        Offer offer = createOffer(Offer.STATUS_ENTWURF, true);
+        String first = given().post("/offers/" + offer.businessKey + "/mail-dispatch-number")
+                .then().statusCode(200).extract().jsonPath().getString("snapshot.reference");
+        String second = given().post("/offers/" + offer.businessKey + "/mail-dispatch-number")
+                .then().statusCode(200).extract().jsonPath().getString("snapshot.reference");
+        assertNotEquals(first, second);
+        given().contentType(ContentType.JSON).body(Map.of("snapshotReference", first))
+                .post("/offers/" + offer.businessKey + "/mail-dispatch-confirmation")
+                .then().statusCode(409);
+        given().get("/offers/" + offer.businessKey).then().body("status", equalTo("ENTWURF"));
+        given().contentType(ContentType.JSON).body(Map.of("snapshotReference", second))
+                .post("/offers/" + offer.businessKey + "/mail-dispatch-confirmation")
+                .then().statusCode(204);
+        given().contentType(ContentType.JSON).body(Map.of("entscheidung", "angenommen"))
+                .post("/angebote/annahme/" + offer.annahmeToken).then().statusCode(409);
+        given().get("/angebote/annahme/" + offer.annahmeToken + "~" + first)
+                .then().statusCode(409);
+        given().contentType(ContentType.JSON).body(Map.of("entscheidung", "angenommen"))
+                .post("/angebote/annahme/" + offer.annahmeToken + "~" + first)
+                .then().statusCode(409);
+        given().contentType(ContentType.JSON).body(Map.of("entscheidung", "angenommen"))
+                .post("/angebote/annahme/" + offer.annahmeToken + "~" + second)
+                .then().statusCode(200);
+    }
+
+    @Test
+    void customerChangeInvalidatesPreparedStand() {
+        Offer offer = createOffer(Offer.STATUS_ENTWURF, true);
+        String reference = given().post("/offers/" + offer.businessKey + "/mail-dispatch-number")
+                .then().statusCode(200).extract().jsonPath().getString("snapshot.reference");
+        given().contentType(ContentType.JSON).body(Map.of("customerId", 1))
+                .put("/offers/" + offer.businessKey + "/customer").then().statusCode(200);
+        given().contentType(ContentType.JSON).body(Map.of("snapshotReference", reference))
+                .post("/offers/" + offer.businessKey + "/mail-dispatch-confirmation")
+                .then().statusCode(409);
+        given().get("/offers/" + offer.businessKey).then().body("status", equalTo("ENTWURF"));
     }
 
 }

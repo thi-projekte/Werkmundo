@@ -561,19 +561,33 @@ export function OfferReviewView() {
     setNotice("");
 
     try {
-      const { offerNumber } = await reserveOfferMailDispatchNumber(businessKey);
-      const numberedOffer = { ...offer, offerNumber };
+      const prepared = await reserveOfferMailDispatchNumber(businessKey);
+      const numberedOffer = { ...offer, offerNumber: prepared.offerNumber, customerId: prepared.snapshot.customerId };
+      const preparedPositions = prepared.snapshot.positions.map(toEditablePosition);
+      const customer = prepared.snapshot.kundendaten;
+      const preparedParties = {
+        ...documentParties,
+        customer: {
+          name: [customer.vorname, customer.nachname].filter(Boolean).join(" "),
+          address: [customer.strasse, customer.hausnummer, customer.plz, customer.ort].filter(Boolean).join(", "),
+          email: customer.email || "",
+        },
+        recipientEmail: customer.email || "",
+      };
       setOffer(numberedOffer);
+      setPositions(preparedPositions);
+      setOriginalPositions(preparedPositions);
+      setDocumentParties(preparedParties);
 
       const { documentId } = await generateOfferDocument(
         businessKey,
-        createOfferSnapshot(numberedOffer, positions, documentParties),
-        offer.customerId,
-        documentParties.recipientEmail,
+        createOfferSnapshot(numberedOffer, preparedPositions, preparedParties),
+        prepared.snapshot.customerId,
+        preparedParties.recipientEmail,
       );
 
       const accessLink = new URL(
-        `/angebote/annahme/${encodeURIComponent(offer.annahmeToken)}`,
+        `/angebote/annahme/${encodeURIComponent(`${offer.annahmeToken}~${prepared.snapshot.reference}`)}`,
         window.location.origin,
       ).toString();
 
@@ -582,6 +596,7 @@ export function OfferReviewView() {
 
       try {
         await confirmOfferMailDispatch(businessKey, {
+          snapshotReference: prepared.snapshot.reference,
           companyEmail: documentParties.companyEmail,
           companyPhoneNumber: documentParties.companyPhoneNumber,
         });

@@ -38,10 +38,30 @@ alternative Speicherimplementierung. Speicherendpunkte antworten dann mit
 unabhängig gespeicherten Rechnungsentwurf mit Status `ENTWURF` und Referenz
 `offerBusinessKey`. Die Anfrage enthält `businessKey` und einen UUID-Header
 `Idempotency-Key`. Nummernvergabe und PDF-Erstellung erfolgen dabei nicht.
-Der bestehende Adapter liest Positionen aus dem Offer-Service und Kundendaten
-zum Erstellungszeitpunkt aus dem User-Service. Ein eingefrorener Kundendatenstand
-des angenommenen Angebots wird derzeit nicht über die Schnittstelle geliefert.
-Die Angebotsansicht verwendet bislang weiterhin den Rechnungsweg im Offer-Service.
+Für #202 erwartet der Invoice-Service von `GET /offers/{businessKey}` genau den
+angenommenen, unveränderlichen Angebotsdatensatz (`status: ANGENOMMEN`) mit
+`positions` und `kundendaten`. Letzteres enthält `vorname`, `nachname`, `email`,
+`strasse`, `hausnummer`, `plz` und `ort` aus diesem Angebotsstand. Der übergebene
+`businessKey` identifiziert diesen Stand und wird als `offerBusinessKey` gespeichert;
+es erfolgt keine Auswahl eines neueren Angebots. Die Kundendaten werden nicht
+mehr aus den aktuellen User-Service-Stammdaten nachgeladen. Fehlt `kundendaten`,
+antwortet die Erstellung mit HTTP 422 und speichert keinen neuen Entwurf.
+
+Der Offer-Service stellt diesen Vertrag bereit: Vor dem manuellen Versand hält er Kundendaten und Positionen in seiner eigenen
+Datenbank fest. Die vorhandene Versandvorbereitung liefert diesen Stand samt
+Referenz; daraus entsteht das PDF. Die Versandbestätigung prüft dieselbe Referenz.
+Zwischenzeitliche Entwurfsänderungen machen die Vorbereitung ungültig. Auch eine
+unmittelbare manuelle Annahme eines Entwurfs hält dessen Daten fest. Der bestehende Abruf liefert diesen Stand;
+spätere Stammdatenänderungen verändern ihn nicht. Beide bestehenden
+Rechnungserstellungswege verwenden diese Datenkopie. Jedes überarbeitete Angebot
+hat entsprechend #124 einen eigenen `businessKey`; #202 ergänzt keine eigene
+Duplizierfunktion oder BPMN-Steuerung.
+
+Für bereits angenommene Altangebote ohne festgehaltenen Datenstand wird keine
+historische Kopie aus heutigen Stammdaten erfunden: Neue Rechnungsentwürfe werden
+mit HTTP 422 abgewiesen. Bereits gespeicherte Rechnungen bleiben abrufbar und
+werden bei Wiederholung weiterverwendet. Die Angebotsansicht verwendet weiterhin
+den vorhandenen Rechnungsweg im Offer-Service.
 
 Alle Endpunkte erfordern eine authentifizierte Identität.
 
