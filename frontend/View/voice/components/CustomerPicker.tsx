@@ -21,7 +21,7 @@ type Props = {
 const personName = (c: CustomerProfile) =>
   [c.firstName, c.lastName].filter(Boolean).join(" ").trim();
 
-const customerName = (c: CustomerProfile) => personName(c) || c.companyName || c.email;
+const customerName = (c: CustomerProfile) => c.companyName?.trim() || personName(c) || c.email;
 
 const initials = (c: CustomerProfile) => {
   const parts = [c.firstName, c.lastName].filter(Boolean) as string[];
@@ -33,7 +33,7 @@ const initials = (c: CustomerProfile) => {
 };
 
 const subline = (c: CustomerProfile) => {
-  const sub = personName(c) ? c.companyName || c.email : c.email;
+  const sub = c.companyName?.trim() ? personName(c) || c.email : c.email;
   return sub && sub !== customerName(c) ? sub : "";
 };
 

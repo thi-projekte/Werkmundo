@@ -19,7 +19,7 @@ import {
 import type { OfferRecord } from "../../infrastructure/api/offerApi";
 
 function customerName(customer: CustomerProfile) {
-  return [customer.firstName, customer.lastName].filter(Boolean).join(" ") || customer.email;
+  return customer.companyName?.trim() || [customer.firstName, customer.lastName].filter(Boolean).join(" ") || customer.email;
 }
 
 function invoiceIssuer(profile: UserProfile) {
@@ -202,6 +202,8 @@ export function CustomerDetailView() {
             <div className="wm-customer-summary-icon"><UserRound size={21} aria-hidden="true" /></div>
             <div>
               <h2>{customerName(customer)}</h2>
+              <p>{customer.companyName?.trim() ? "Unternehmenskunde" : "Privatkunde"}</p>
+              {customer.companyName?.trim() && (customer.firstName || customer.lastName) && <p>Ansprechpartner: {[customer.firstName, customer.lastName].filter(Boolean).join(" ")}</p>}
               <p>{[customer.street, customer.houseNumber].filter(Boolean).join(" ")}{customer.city ? `, ${[customer.zipCode, customer.city].filter(Boolean).join(" ")}` : ""}{customer.country ? `, ${customer.country}` : ""}</p>
               <p>{customer.email}{customer.phoneNumber ? ` · ${customer.phoneNumber}` : ""}</p>
             </div>

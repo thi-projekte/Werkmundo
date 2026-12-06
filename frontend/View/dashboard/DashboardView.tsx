@@ -41,7 +41,7 @@ export function DashboardView() {
       : null;
   const selectedCustomer = customers.find((customer) => String(customer.id) === selectedCustomerId);
   const selectedCustomerLabel = selectedCustomer
-    ? [selectedCustomer.firstName, selectedCustomer.lastName].filter(Boolean).join(" ") || selectedCustomer.email
+    ? selectedCustomer.companyName?.trim() || [selectedCustomer.firstName, selectedCustomer.lastName].filter(Boolean).join(" ") || selectedCustomer.email
     : selectedCustomerId === "draft"
       ? "Ohne Kunde als Entwurf speichern"
       : customersLoading
@@ -171,7 +171,7 @@ export function DashboardView() {
                   </button>
                   {customers.map((customer) => {
                     const value = String(customer.id);
-                    const label = [customer.firstName, customer.lastName].filter(Boolean).join(" ") || customer.email;
+                    const label = customer.companyName?.trim() || [customer.firstName, customer.lastName].filter(Boolean).join(" ") || customer.email;
                     return (
                       <button key={customer.id} type="button" role="option" aria-selected={selectedCustomerId === value} className={selectedCustomerId === value ? "is-selected" : ""} onClick={() => { setSelectedCustomerId(value); setCustomerMenuOpen(false); }}>
                         {label}

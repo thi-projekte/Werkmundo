@@ -2501,3 +2501,26 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Customer type selector */
+.wm-customer-type-choice { border: 0; padding: 0; margin: 0 0 18px; display: flex; flex-wrap: wrap; gap: 12px; min-width: 0; color: #291741; }
+.wm-customer-type-choice legend { font-size: 13px; font-weight: 600; margin-bottom: 8px; padding: 0; }
+.wm-customer-type-choice label { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid #d5d4d8; border-radius: 8px; background: #fff; cursor: pointer; font-size: 13px; font-weight: 600; }
+.wm-customer-type-choice label:has(input:checked) { border-color: #8bd344; background: #8bd34418; }
+.wm-customer-type-choice input { accent-color: #8bd344; width: 16px; height: 16px; margin: 0; }
+.wm-customer-type-choice input:focus-visible { outline: 2px solid #291741; outline-offset: 3px; }
+.wm-customer-company-field { grid-column: 1 / -1; }
+
+/* Unselected customer country placeholder. */
+.wm-select-trigger .wm-select-placeholder { color: #777780; }
+
+/* Consistent placeholder typography in the customer form. */
+.wm-crm-page .wm-crm-form-grid input::placeholder,
+.wm-crm-page .wm-crm-form-grid .wm-select-placeholder {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  color: #777780;
+  opacity: 1;
+}
+.wm-crm-page .wm-select-validation { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; pointer-events: none; }

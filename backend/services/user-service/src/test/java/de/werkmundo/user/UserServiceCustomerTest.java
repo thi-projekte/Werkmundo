@@ -6,6 +6,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.TestTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +41,51 @@ class UserServiceCustomerTest {
         assertEquals(UserRole.CUSTOMER, created.roles.iterator().next());
         assertEquals(8123L, created.ownerId);
         assertNull(created.keycloakId);
+    }
+
+    @Test
+    @TestTransaction
+    void companyCreationRequiresLegalForm() {
+        CustomerCreateRequest request = new CustomerCreateRequest();
+        request.email = "missing-legal-form@example.com";
+        request.companyName = "Musterbau";
+        request.legalForm = " ";
+        assertThrows(BadRequestException.class, () -> userService.createCustomer(request));
+    }
+
+    @Test
+    @TestTransaction
+    void companyMetadataCanBeCreatedUpdatedAndCleared() {
+        UserEntity owner = new UserEntity();
+        owner.id = 8124L;
+        when(currentUserService.syncUserWithDatabase()).thenReturn(owner);
+        CustomerCreateRequest request = new CustomerCreateRequest();
+        request.email = "company-metadata-test@example.com";
+        request.companyName = "Musterbau";
+        request.legalForm = "GmbH";
+        request.vatId = "DE123456789";
+        request.tradeRegisterNumber = "HRB 5674";
+        UserEntity customer = userService.createCustomer(request);
+        var response = de.werkmundo.user.api.UserMapper.toCustomerResponse(customer);
+        assertEquals("GmbH", response.legalForm);
+        assertEquals("DE123456789", response.vatId);
+        assertEquals("HRB 5674", response.tradeRegisterNumber);
+        CustomerUpdateRequest update = new CustomerUpdateRequest();
+        update.legalForm = "AG";
+        update.vatId = "DE987654321";
+        update.tradeRegisterNumber = "HRB 1234";
+        var updated = de.werkmundo.user.api.UserMapper.toCustomerResponse(userService.updateCustomer(customer.id, update));
+        assertEquals("AG", updated.legalForm);
+        assertEquals("DE987654321", updated.vatId);
+        assertEquals("HRB 1234", updated.tradeRegisterNumber);
+        update.companyName = "";
+        update.legalForm = "";
+        update.vatId = "";
+        update.tradeRegisterNumber = "";
+        var cleared = de.werkmundo.user.api.UserMapper.toCustomerResponse(userService.updateCustomer(customer.id, update));
+        assertEquals("", cleared.legalForm);
+        assertEquals("", cleared.vatId);
+        assertEquals("", cleared.tradeRegisterNumber);
     }
 
     @Test
