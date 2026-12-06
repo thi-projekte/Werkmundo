@@ -36,7 +36,7 @@ public class Invoice extends BaseEntity {
     @Column(name = "sent_at")
     public LocalDateTime sentAt;
 
-    @Column(name = "offer_business_key", nullable = false)
+    @Column(name = "offer_business_key", nullable = false, unique = true)
     public String offerBusinessKey;
 
     // -----------------------------------------------------------------------

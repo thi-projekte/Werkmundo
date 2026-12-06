@@ -180,6 +180,53 @@ class InvoiceIdempotencyTest {
         }
     }
 
+    @Test
+    void differentConcurrentKeysForSameOfferReturnOneInvoice() throws Exception {
+        var repository = repository();
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var results = new java.util.ArrayList<java.util.concurrent.Future<Invoice>>();
+            for (int i = 0; i < 2; i++) {
+                results.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Teststart abgelaufen");
+                    }
+                    return repository.insertOrGet(
+                            invoice(owner, "same-offer", "Material", "2.0000"),
+                            UUID.randomUUID());
+                }));
+            }
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            var first = results.get(0).get(30, TimeUnit.SECONDS);
+            var second = results.get(1).get(30, TimeUnit.SECONDS);
+            assertEquals(first.id(), second.id());
+            assertEquals(1, repository.findByOwner(owner).size());
+            assertEquals(first.positions(), second.positions());
+            assertEquals(1, second.positions().size());
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void databaseRejectsAnotherInvoiceForSameOwnerAndOffer() {
+        var first = invoice(owner, "same-offer", "Material", "2.0000");
+        repository().insert(first);
+        assertThrows(WebApplicationException.class, () -> repository().insert(
+                invoice(owner, "same-offer", "Duplicate", "2.0000")));
+        assertEquals(1, repository().findByOwner(owner).size());
+        assertEquals(first.id(), repository().findByOffer(owner, "same-offer").orElseThrow().id());
+        assertTrue(repository().findByOffer(otherOwner, "same-offer").isEmpty());
+        repository().insert(invoice(otherOwner, "same-offer", "Other owner", "2.0000"));
+        assertEquals(1, repository().findByOwner(otherOwner).size());
+    }
+
     private InvoiceRepository repository() {
         InvoiceRepository repository = repositories.get();
         assertInstanceOf(PostgresInvoiceRepository.class, repository);

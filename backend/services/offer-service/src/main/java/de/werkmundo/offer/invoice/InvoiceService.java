@@ -77,7 +77,8 @@ public class InvoiceService {
     public InvoiceResponse createInvoice(CreateInvoiceRequest request, boolean assignNumber) {
 
         // 1. Angebot laden
-        Offer offer = Offer.find("businessKey", request.businessKey).firstResult();
+        Offer offer = Offer.find("businessKey", request.businessKey)
+                .withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
         if (offer == null) {
             throw new WebApplicationException(
                     "Angebot mit businessKey " + request.businessKey + " nicht gefunden", 404);
@@ -94,6 +95,11 @@ public class InvoiceService {
                     409);
         } else {
             Log.info("Angebot " + request.businessKey + " in Status " + offer.status);
+        }
+
+        Invoice existing = Invoice.find("offerBusinessKey", offer.businessKey).firstResult();
+        if (existing != null) {
+            return InvoiceResponse.fromEntity(existing);
         }
 
         // 3. Kundendaten-Snapshot laden

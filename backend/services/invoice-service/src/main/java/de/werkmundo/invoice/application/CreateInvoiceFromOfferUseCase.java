@@ -75,6 +75,11 @@ public class CreateInvoiceFromOfferUseCase {
             return invoice;
         }
 
+        var existingForOffer = repositories.get().findByOffer(ownerId, businessKey);
+        if (existingForOffer.isPresent()) {
+            return existingForOffer.get();
+        }
+
         var offer = offerLoader.load(businessKey, ownerId, authorization);
         Long customerId = parseCustomerId(offer.customerId());
 

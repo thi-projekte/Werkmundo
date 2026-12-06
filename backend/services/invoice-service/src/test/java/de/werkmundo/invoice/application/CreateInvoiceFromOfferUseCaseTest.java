@@ -236,6 +236,30 @@ class CreateInvoiceFromOfferUseCaseTest {
         assertEquals(1, repositories.get().findByOwner(owner).size());
     }
 
+    @Test
+    void newRequestKeyReturnsExistingNumberedInvoiceWithoutRemoteCalls() throws Exception {
+        var first = useCase((key, auth) -> offer(owner), (id, auth) -> customer(42L))
+                .create(businessKey, owner, AUTHORIZATION, UUID.randomUUID());
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(
+                     "UPDATE invoices SET rechnungsnummer = ?, status = NULL WHERE id = ?")) {
+            statement.setString(1, "RE-203-" + UUID.randomUUID());
+            statement.setObject(2, first.id());
+            assertEquals(1, statement.executeUpdate());
+        }
+        var saved = repositories.get().findById(first.id(), owner).orElseThrow();
+        var useCase = useCase((key, auth) -> {
+            fail("Vorhandene Rechnung darf keinen Angebotsabruf auslösen");
+            return null;
+        }, (id, auth) -> {
+            fail("Vorhandene Rechnung darf keinen Kundenabruf auslösen");
+            return null;
+        });
+        var repeated = useCase.create(businessKey, owner, AUTHORIZATION, UUID.randomUUID());
+        assertEquals(saved, repeated);
+        assertEquals(1, repositories.get().findByOwner(owner).size());
+    }
+
     private CreateInvoiceFromOfferUseCase useCase(
         OfferServiceClient offerClient,
         UserServiceClient userClient) {

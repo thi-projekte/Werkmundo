@@ -469,4 +469,52 @@ class InvoiceResourceTest {
                 .then()
                 .statusCode(404);
     }
+    @Test
+    void concurrentCreationReturnsOneInvoiceAndReusesIssuedInvoice() throws Exception {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var results = new java.util.ArrayList<java.util.concurrent.Future<Long>>();
+            for (int i = 0; i < 2; i++) {
+                results.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Teststart abgelaufen");
+                    }
+                    return given().contentType(ContentType.JSON)
+                            .body(Map.of("businessKey", offer.businessKey))
+                            .post("/rechnungen").then().statusCode(201)
+                            .extract().jsonPath().getLong("id");
+                }));
+            }
+            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            start.countDown();
+            Long id = results.get(0).get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(id, results.get(1).get(30, java.util.concurrent.TimeUnit.SECONDS));
+            QuarkusTransaction.requiringNew().run(() -> {
+                assertEquals(1, Invoice.count("offerBusinessKey", offer.businessKey));
+                Invoice invoice = Invoice.findById(id);
+                assertEquals(offer.positions.size(), invoice.positions.size());
+                invoice.rechnungsnummer = "RE-203-" + UUID.randomUUID();
+                invoice.sentAt = java.time.LocalDateTime.now();
+            });
+            Mockito.clearInvocations(userServiceClient);
+            var repeated = given().contentType(ContentType.JSON)
+                    .body(Map.of("businessKey", offer.businessKey))
+                    .post("/rechnungen").then().statusCode(201).extract().jsonPath();
+            assertEquals(id.longValue(), repeated.getLong("id"));
+            assertNotNull(repeated.getString("rechnungsnummer"));
+            assertNotNull(repeated.getString("sentAt"));
+            Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+            QuarkusTransaction.requiringNew().run(() ->
+                    assertEquals(1, Invoice.count("offerBusinessKey", offer.businessKey)));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
 }
