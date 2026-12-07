@@ -28,6 +28,7 @@ import java.util.UUID;
 public class OfferJpaRepository implements OfferRepository {
     @Inject EntityManager entityManager;
     @Inject OfferNumberGenerator offerNumberGenerator;
+    @Inject de.werkmundo.offer.offer.OfferSnapshotCapture snapshotCapture;
     @Inject Event<OfferStatusPeEvents.AngebotAngenommen> accepted;
     @Inject Event<OfferStatusPeEvents.AngebotAbgelehnt> rejected;
 
@@ -128,6 +129,10 @@ public class OfferJpaRepository implements OfferRepository {
             history.status = OfferStatusMapper.toProcess(event.getStatus(), null);
             history.zeitpunkt = event.getChangedAt();
             row.statusHistory.add(history);
+        }
+        if (offer.getStatus() == OfferStatus.DRAFT) row.snapshot = null;
+        if (!Objects.equals(oldStatus, row.status) && offer.getStatus() == OfferStatus.SENT) {
+            snapshotCapture.capture(row);
         }
         if (isNew) entityManager.persist(row);
         entityManager.flush();

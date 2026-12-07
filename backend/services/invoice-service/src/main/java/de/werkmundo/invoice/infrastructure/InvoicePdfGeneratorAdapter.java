@@ -66,7 +66,9 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                     requiredAmount(position, "positionsPreis")));
         }
 
-        String createdAt = requiredText(invoiceDraft, "createdAt");
+        JsonNode details = invoiceDraft.get("details");
+        String createdAt = details != null && !details.isNull()
+                ? requiredText(details, "invoiceDate") : requiredText(invoiceDraft, "createdAt");
         if (createdAt.length() < 10) {
             throw new BadRequestException("Invoice creation date is invalid");
         }
@@ -80,7 +82,9 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
         return new DocumentSnapshot(
                 documentDate,
                 requiredText(invoiceDraft, "rechnungsnummer"),
-                optionalParty(invoiceDraft.get("issuer")),
+                details == null || details.isNull() ? optionalParty(invoiceDraft.get("issuer"))
+                        : new Party(optionalText(details, "name"),
+                            join(details, "street", "houseNumber", "zipCode", "city"), optionalText(details, "email")),
                 new Party(
                         join(customer, "vorname", "nachname"),
                         join(customer, "strasse", "hausnummer", "plz", "ort"),
@@ -90,7 +94,12 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                 List.of(new TaxLine("MwSt. (19 %)", taxRate, taxAmount)),
                 grossAmount,
                 "EUR",
-                optionalText(invoiceDraft, "notes"),
+                details == null || details.isNull() ? optionalText(invoiceDraft, "notes")
+                        : "Leistungsdatum: " + optionalText(details, "serviceDate")
+                        + (optionalText(details, "taxNumber") == null || optionalText(details, "taxNumber").isBlank()
+                            ? "" : " · Steuernummer: " + optionalText(details, "taxNumber"))
+                        + (optionalText(details, "vatId") == null || optionalText(details, "vatId").isBlank()
+                            ? "" : " · USt-IdNr.: " + optionalText(details, "vatId")),
                 null);
     }
 

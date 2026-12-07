@@ -18,7 +18,8 @@ public record Invoice(
         BigDecimal gesamtPreis,
         Instant createdAt,
         Instant updatedAt,
-        List<InvoicePosition> positions
+        List<InvoicePosition> positions,
+        InvoiceStatus status
 ) {
 
     public Invoice {

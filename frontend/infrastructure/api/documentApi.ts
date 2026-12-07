@@ -2,6 +2,7 @@ import { authorizedFetch, authorizedJson, ApiError } from "../http/apiClient";
 import type { OfferRecord } from "./offerApi";
 
 export type InvoiceRecord = {
+  details?: InvoiceDetails | null;
   id: number;
   rechnungsnummer: string | null;
   sentAt?: string | null;
@@ -20,12 +21,24 @@ export type InvoiceRecord = {
   };
 };
 
+export type InvoiceDetails = {
+  invoiceDate: string; serviceDate: string;
+  name: string; street: string; houseNumber: string; zipCode: string; city: string;
+  email: string; taxNumber: string; vatId: string;
+};
+
+export class InvoiceValidationError extends Error {
+  constructor(message: string, public fieldErrors: Record<string, string>, public invoice?: InvoiceRecord) {
+    super(message);
+  }
+}
+
 export type InvoicePositionRecord = {
-  bezeichnung: string;
-  menge: number | string;
+  bezeichnung: string | null;
+  menge: number | string | null;
   einheit?: string;
-  einzelPreis: number | string;
-  positionsPreis: number | string;
+  einzelPreis: number | string | null;
+  positionsPreis: number | string | null;
   id?: number;
 };
 
@@ -92,20 +105,28 @@ export type InvoicePositionInput = Pick<
   "id" | "bezeichnung" | "menge" | "einheit" | "einzelPreis"
 >;
 
-export function saveInvoicePositions(id: number, positions: InvoicePositionInput[]) {
-  return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen/${id}/positions`, {
-    method: "PUT",
+async function updateInvoice(id: number, action: "positions" | "prepare-send", invoice: InvoiceRecord) {
+  const response = await authorizedFetch(`${offerServiceUrl}/rechnungen/${id}/${action}`, {
+    method: action === "positions" ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ positions }),
+    body: JSON.stringify({ positions: invoice.positions, details: invoice.details, kundendaten: invoice.kundendaten }),
   });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    if (response.status === 422 && body?.fieldErrors) {
+      throw new InvoiceValidationError(body.message, body.fieldErrors, body.invoice);
+    }
+    throw new ApiError(`Rechnung konnte nicht verarbeitet werden (HTTP ${response.status}).`, response.status);
+  }
+  return response.json() as Promise<InvoiceRecord>;
 }
 
-export function prepareInvoiceSending(id: number, positions: InvoicePositionInput[]) {
-  return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen/${id}/prepare-send`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ positions }),
-  });
+export function saveInvoicePositions(id: number, invoice: InvoiceRecord) {
+  return updateInvoice(id, "positions", invoice);
+}
+
+export function prepareInvoiceSending(id: number, invoice: InvoiceRecord) {
+  return updateInvoice(id, "prepare-send", invoice);
 }
 
 export function markInvoiceSent(id: number) {

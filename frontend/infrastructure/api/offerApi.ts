@@ -165,7 +165,7 @@ export async function updateDraftPositions(
 
 export async function confirmOfferMailDispatch(
   businessKey: string,
-  contact: { companyEmail?: string; companyPhoneNumber?: string },
+  contact: { companyEmail?: string; companyPhoneNumber?: string; snapshotReference: string },
 ): Promise<void> {
   const response = await authorizedFetch(
     `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/mail-dispatch-confirmation`,
@@ -183,14 +183,25 @@ export async function confirmOfferMailDispatch(
 
 export async function reserveOfferMailDispatchNumber(
   businessKey: string,
-): Promise<{ offerNumber: string }> {
+): Promise<{
+  offerNumber: string;
+  snapshot: {
+    reference: string;
+    customerId: string;
+    kundendaten: {
+      vorname?: string; nachname?: string; email?: string; strasse?: string;
+      hausnummer?: string; plz?: string; ort?: string;
+    };
+    positions: OfferPosition[];
+  };
+}> {
   const response = await authorizedFetch(
     `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/mail-dispatch-number`,
     { method: "POST" },
   );
 
   if (!response.ok) {
-    throw new Error(`Angebotsnummer konnte nicht vergeben werden (HTTP ${response.status}).`);
+    throw new Error(`Versandvorbereitung fehlgeschlagen (HTTP ${response.status}).`);
   }
 
   return response.json();

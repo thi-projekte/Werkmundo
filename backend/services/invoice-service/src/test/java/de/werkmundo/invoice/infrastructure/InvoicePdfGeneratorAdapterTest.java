@@ -3,6 +3,7 @@ package de.werkmundo.invoice.infrastructure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.werkmundo.invoice.document.domain.DocumentSnapshot;
@@ -59,6 +60,36 @@ class InvoicePdfGeneratorAdapterTest {
         assertEquals(new BigDecimal("2"), snapshot.items().get(0).quantity());
         assertEquals(0, new BigDecimal("35.70").compareTo(snapshot.totalAmount()));
         assertEquals("EUR", snapshot.currency());
+    }
+
+    @Test
+    void usesSavedInvoiceDetailsAndCalculatesStandardTax() throws Exception {
+        AtomicReference<DocumentSnapshot> received = new AtomicReference<>();
+        var adapter = new InvoicePdfGeneratorAdapter((type, snapshot) -> { received.set(snapshot); return PDF; });
+        adapter.generate(new ObjectMapper().readTree("""
+                {"createdAt":"2026-01-01T10:00:00", "rechnungsnummer":"RE-123", "gesamtPreis":30.00,
+                 "issuer":{"name":"Aktuelles Profil"},
+                 "details":{"invoiceDate":"2026-12-06", "serviceDate":"2026-12-01",
+                    "name":"Gespeicherter Betrieb", "street":"Testweg", "houseNumber":"1",
+                    "zipCode":"12345", "city":"Berlin", "email":"betrieb@example.com", "taxNumber":"123/456/78901"},
+                 "kundendaten":{"vorname":"Max", "nachname":"Kunde"},
+                 "positions":[{"bezeichnung":"Material", "menge":2, "einheit":"Stück", "einzelPreis":15, "positionsPreis":30}]}
+                """));
+        var snapshot = received.get();
+        assertEquals(LocalDate.of(2026, 12, 6), snapshot.documentDate());
+        assertEquals("Gespeicherter Betrieb", snapshot.issuer().name());
+        assertEquals("Testweg 1 12345 Berlin", snapshot.issuer().address());
+        assertEquals("Leistungsdatum: 2026-12-01 · Steuernummer: 123/456/78901", snapshot.notes());
+        assertEquals(0, new BigDecimal("5.70").compareTo(snapshot.taxLines().getFirst().amount()));
+        assertEquals(0, new BigDecimal("35.70").compareTo(snapshot.totalAmount()));
+        byte[] rendered = new PdfBoxDocumentPdfGenerator().generate(DocumentType.INVOICE, snapshot);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(rendered)) {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+            assertTrue(text.contains("Gespeicherter Betrieb"));
+            assertTrue(text.contains("Leistungsdatum: 2026-12-01"));
+            assertTrue(text.contains("Steuernummer: 123/456/78901"));
+            assertTrue(text.contains("06.12.2026"));
+        }
     }
 
     @Test

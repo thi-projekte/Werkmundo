@@ -1,0 +1,5 @@
+.wm-invoice-details { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
+.wm-invoice-details fieldset { flex: 1 1 240px; min-width: 0; border: 1px solid #d9e1eb; border-radius: 12px; padding: 1rem; }
+.wm-invoice-details label { display: flex; flex-direction: column; gap: .25rem; margin: .6rem 0; }
+.wm-invoice-details input { width: 100%; box-sizing: border-box; padding: .5rem; border: 1px solid #bcc8d8; border-radius: 6px; }
+.wm-invoice-details input[aria-invalid="true"], .wm-offer-edit-table input[aria-invalid="true"] { border: 2px solid #b42318; }

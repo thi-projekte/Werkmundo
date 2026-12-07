@@ -85,3 +85,33 @@ eines Ablaufs mit Browser, echten Keycloak-Tokens und Process Engine.
 
 Der In-Memory-Adapter ist nur eine Entwicklungs-/Testalternative und kein
 Nachweis für gemeinsame persistente Speicherung mit den bisherigen Funktionen.
+
+
+## Angenommener Angebotsstand (#202)
+
+`V8__add_offer_snapshot.sql` ergänzt eine nullable TEXT-Spalte. Der vorhandene
+POST `/offers/{businessKey}/mail-dispatch-number` liefert weiterhin `offerNumber`
+und zusätzlich `snapshot` mit `reference`, `customerId`, `kundendaten` und `positions`.
+Er hält damit den Stand vor der PDF-Erzeugung in der eigenen Datenbank fest.
+Das Frontend verwendet diese Werte für das PDF und übergibt bei der anschließenden
+Versandbestätigung `snapshotReference`. Eine andere oder inzwischen ungültige
+Referenz wird mit HTTP 409 abgewiesen. Neue Kundenlinks tragen dieselbe Referenz
+im Tokenpfad (`annahmeToken~reference`); Anzeige und Entscheidung über einen
+überholten Stand oder ohne die zugehörige Referenz werden abgewiesen. Die
+Datenbank-Tokens werden nicht geändert; alte Links zu Bestandsangeboten ohne
+Snapshot bleiben im bisherigen Format nutzbar.
+Speichern von Entwurfspositionen oder einer
+Kundenzuordnung macht eine vorherige Vorbereitung ungültig. Vor Versand darf neu
+vorbereitet werden; nach Versand wird der Datenstand nicht ersetzt.
+
+`GET /offers/{businessKey}` liefert für versendete/angenommene Angebote
+`kundendaten` und `positions` aus der gespeicherten Kopie. Der `businessKey`
+identifiziert diesen Angebotsstand. Beide bestehenden Rechnungserstellungswege
+übernehmen diese Daten unabhängig; eine direkte manuelle Annahme eines Entwurfs
+hält dessen Daten ebenfalls fest. Die bereits bestehenden sonstigen
+Status-/Prozesswege bleiben erhalten.
+
+Die Datenbanken bleiben getrennt. Bestehende angenommene Angebote ohne gespeicherten
+Stand werden nicht aus aktuellen Stammdaten rekonstruiert (HTTP 422 bei neuer
+Rechnungserstellung). Vorhandene Rechnungen bleiben wiederverwendbar. Neue
+Duplizier-/Ersetzungsfunktionen oder BPMN-Steuerung sind nicht Teil von #202.

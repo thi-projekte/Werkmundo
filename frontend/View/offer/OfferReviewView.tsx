@@ -8,6 +8,7 @@ import "./offerReview.css";
 import  OfferSendDialog from "./OfferSendDialog";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { ApiError } from "../../infrastructure/http/apiClient";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -560,19 +561,33 @@ export function OfferReviewView() {
     setNotice("");
 
     try {
-      const { offerNumber } = await reserveOfferMailDispatchNumber(businessKey);
-      const numberedOffer = { ...offer, offerNumber };
+      const prepared = await reserveOfferMailDispatchNumber(businessKey);
+      const numberedOffer = { ...offer, offerNumber: prepared.offerNumber, customerId: prepared.snapshot.customerId };
+      const preparedPositions = prepared.snapshot.positions.map(toEditablePosition);
+      const customer = prepared.snapshot.kundendaten;
+      const preparedParties = {
+        ...documentParties,
+        customer: {
+          name: [customer.vorname, customer.nachname].filter(Boolean).join(" "),
+          address: [customer.strasse, customer.hausnummer, customer.plz, customer.ort].filter(Boolean).join(", "),
+          email: customer.email || "",
+        },
+        recipientEmail: customer.email || "",
+      };
       setOffer(numberedOffer);
+      setPositions(preparedPositions);
+      setOriginalPositions(preparedPositions);
+      setDocumentParties(preparedParties);
 
       const { documentId } = await generateOfferDocument(
         businessKey,
-        createOfferSnapshot(numberedOffer, positions, documentParties),
-        offer.customerId,
-        documentParties.recipientEmail,
+        createOfferSnapshot(numberedOffer, preparedPositions, preparedParties),
+        prepared.snapshot.customerId,
+        preparedParties.recipientEmail,
       );
 
       const accessLink = new URL(
-        `/angebote/annahme/${encodeURIComponent(offer.annahmeToken)}`,
+        `/angebote/annahme/${encodeURIComponent(`${offer.annahmeToken}~${prepared.snapshot.reference}`)}`,
         window.location.origin,
       ).toString();
 
@@ -581,6 +596,7 @@ export function OfferReviewView() {
 
       try {
         await confirmOfferMailDispatch(businessKey, {
+          snapshotReference: prepared.snapshot.reference,
           companyEmail: documentParties.companyEmail,
           companyPhoneNumber: documentParties.companyPhoneNumber,
         });
@@ -674,6 +690,20 @@ const createOfferInvoice = async () => {
 
     navigate(`/rechnungen/${invoice.id}/bearbeiten`);
   } catch (failure: unknown) {
+    if (!invoiceAvailable && failure instanceof ApiError) {
+      if (failure.status === 403) {
+        setInvoiceFeedback("Du darfst nur für eigene Angebote eine Rechnung erstellen.");
+        return;
+      }
+      if (failure.status === 404) {
+        setInvoiceFeedback("Das Angebot ist nicht mehr verfügbar. Bitte lade die Ansicht neu.");
+        return;
+      }
+      if (failure.status === 409) {
+        setInvoiceFeedback("Für die Rechnung muss das Angebot angenommen sein. Bitte lade die Ansicht neu.");
+        return;
+      }
+    }
     const message = invoiceAvailable
       ? "Die Rechnung ist gespeichert. Das PDF konnte nicht geladen werden."
       : "Die Rechnung konnte nicht erstellt werden.";

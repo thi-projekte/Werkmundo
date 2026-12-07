@@ -1,0 +1,51 @@
+package de.werkmundo.offer.offer;
+
+import de.werkmundo.offer.common.OfferPositionType;
+import de.werkmundo.offer.user.CustomerDTO;
+import java.math.BigDecimal;
+import java.util.List;
+
+/** Der beim Versand festgehaltene Datenstand dieses businessKey. */
+public record OfferSnapshot(String reference, String customerId, Customer kundendaten, List<Position> positions) {
+    public OfferSnapshot {
+        positions = List.copyOf(positions);
+    }
+
+    public record Customer(String vorname, String nachname, String email, String strasse,
+                           String hausnummer, String plz, String ort) {}
+
+    public record Position(Long id, String hersteller, String bezeichnung, String beschreibung,
+                           BigDecimal menge, String einheit, String katalogProduktId,
+                           BigDecimal einzelPreis, BigDecimal positionsPreis, Integer reihenfolge,
+                           OfferPositionType type) {}
+
+    public static OfferSnapshot from(Offer offer, CustomerDTO customer) {
+        return new OfferSnapshot(java.util.UUID.randomUUID().toString(), offer.customerId,
+                new Customer(customer.firstName, customer.lastName, customer.email, customer.street,
+                        customer.houseNumber, customer.zipCode, customer.city),
+                offer.positions.stream().sorted(java.util.Comparator.comparing(
+                        (OfferPosition p) -> p.reihenfolge,
+                        java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                        .map(p -> new Position(p.id, p.hersteller, p.bezeichnung,
+                        p.beschreibung, p.menge, p.einheit, p.katalogProduktId, p.einzelPreis,
+                        p.positionsPreis, p.reihenfolge, p.type)).toList());
+    }
+
+    public List<OfferPosition> toPositions() {
+        return positions.stream().map(p -> {
+            var copy = new OfferPosition();
+            copy.id = p.id();
+            copy.hersteller = p.hersteller();
+            copy.bezeichnung = p.bezeichnung();
+            copy.beschreibung = p.beschreibung();
+            copy.menge = p.menge();
+            copy.einheit = p.einheit();
+            copy.katalogProduktId = p.katalogProduktId();
+            copy.einzelPreis = p.einzelPreis();
+            copy.positionsPreis = p.positionsPreis();
+            copy.reihenfolge = p.reihenfolge();
+            copy.type = p.type();
+            return copy;
+        }).toList();
+    }
+}
