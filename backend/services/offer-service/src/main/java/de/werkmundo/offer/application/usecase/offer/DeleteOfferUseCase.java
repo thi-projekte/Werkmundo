@@ -1,6 +1,7 @@
 package de.werkmundo.offer.application.usecase.offer;
 
 import de.werkmundo.offer.domain.OfferRepository;
+import de.werkmundo.offer.domain.Offer;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.NoSuchElementException;
@@ -17,6 +18,12 @@ public class DeleteOfferUseCase {
 
     public void execute(String businessKey) {
         Objects.requireNonNull(businessKey, "businessKey must not be null");
+
+        Offer offer = offerRepository.findByBusinessKey(businessKey)
+                .orElseThrow(() -> new NoSuchElementException("Offer not found: " + businessKey));
+        if (offer.hasBeenSent()) {
+            throw new IllegalStateException("Sent offers cannot be deleted");
+        }
 
         if (!offerRepository.deleteByBusinessKey(businessKey)) {
             throw new NoSuchElementException("Offer not found: " + businessKey);

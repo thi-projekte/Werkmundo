@@ -5,8 +5,7 @@ public final class OfferPolicy {
     }
 
     public static boolean canEdit(OfferStatus status) {
-        return status == OfferStatus.DRAFT
-                || status == OfferStatus.CHANGE_REQUESTED;
+        return status == OfferStatus.DRAFT;
     }
 
     public static boolean canTransition(OfferStatus currentStatus, OfferStatus newStatus) {

@@ -198,6 +198,11 @@ public class Offer {
         return status;
     }
 
+    public boolean hasBeenSent() {
+        return status == OfferStatus.SENT
+                || statusHistory.stream().anyMatch(entry -> entry.getStatus() == OfferStatus.SENT);
+    }
+
     public List<OfferPosition> getPositions() {
         return Collections.unmodifiableList(positions);
     }
@@ -237,7 +242,7 @@ public class Offer {
         if (updatedOffer == this) {
             return;
         }
-        if (!OfferPolicy.canEdit(status) && status != OfferStatus.READY_TO_SEND) {
+        if (hasBeenSent() || (!OfferPolicy.canEdit(status) && status != OfferStatus.READY_TO_SEND)) {
             throw new IllegalStateException("Offer cannot be changed in its current status: " + status);
         }
         if (status != OfferStatus.DRAFT) {
@@ -270,7 +275,7 @@ public class Offer {
     }
 
     void requireEditable() {
-        if (!OfferPolicy.canEdit(status)) {
+        if (hasBeenSent() || !OfferPolicy.canEdit(status)) {
             throw new IllegalStateException("Offer cannot be changed in its current status: " + status);
         }
     }

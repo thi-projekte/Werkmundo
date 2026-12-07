@@ -203,6 +203,39 @@ class DocumentResourceTest {
         assertEquals(firstId, secondId);
         assertEquals(1, repository.get().findMetadataByOwner("handwerker-42").stream()
                 .filter(metadata -> "idempotent-document".equals(metadata.referenceId())).count());
+
+        adapters.setOfferStatus("VERSENDET");
+        try {
+            given().contentType("application/json").body(body)
+                    .when().post("/documents/offers/idempotent-document/generate")
+                    .then().statusCode(409);
+        } finally {
+            adapters.setOfferStatus("ENTWURF");
+        }
+    }
+
+    @Test
+    @TestSecurity(user = "handwerker-42")
+    void cannotResendSentOfferUsingAnotherPdf() {
+        String originalDocumentId = repository.get().save(new Document(
+                DocumentType.OFFER, "immutable-offer", "handwerker-42", "kunde-1",
+                "kunde@example.com", "angebot-immutable-offer.pdf", TEST_PDF));
+        String replacementDocumentId = repository.get().save(new Document(
+                DocumentType.OFFER, "immutable-offer", "handwerker-42", "kunde-1",
+                "kunde@example.com", "angebot-immutable-offer.pdf", new byte[] {4, 5, 6}));
+        String accessLink = "http://localhost:5173/angebote/annahme/token-123";
+
+        given().contentType("application/json")
+                .body(Map.of("accessLink", accessLink, "documentId", originalDocumentId,
+                        "attemptId", UUID.randomUUID().toString()))
+                .when().post("/documents/offers/immutable-offer/share")
+                .then().statusCode(200).body("result", equalTo("SENT"));
+
+        given().contentType("application/json")
+                .body(Map.of("accessLink", accessLink, "documentId", replacementDocumentId,
+                        "attemptId", UUID.randomUUID().toString(), "resend", true))
+                .when().post("/documents/offers/immutable-offer/share")
+                .then().statusCode(409);
     }
 
     @Test

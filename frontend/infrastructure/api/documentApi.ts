@@ -138,6 +138,12 @@ export function getDocumentSendAttempts(
   );
 }
 
+export function getOfferDocumentMetadata(businessKey: string): Promise<DocumentMetadata> {
+  return authorizedJson<DocumentMetadata>(
+    `${documentServiceUrl}/documents/offers/${encodeURIComponent(businessKey)}`,
+  );
+}
+
 export function shareInvoice(
   reference: string,
   options: SendAttemptOptions,
