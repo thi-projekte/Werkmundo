@@ -91,5 +91,8 @@ class MegaLlmTranscriptionClientTest {
         assertEquals(java.util.List.of("gemini-3-flash-preview", "gemini-3-flash-preview"), client.attemptModels());
         client.fallbackModel = Optional.of("gemini-3.5-flash");
         assertEquals(java.util.List.of("gemini-3-flash-preview", "gemini-3.5-flash"), client.attemptModels());
+        client.fallbackModel = Optional.of(" gemini-3.6-flash, gemini-3-flash-preview ,,gemini-3.5-flash ");
+        assertEquals(java.util.List.of("gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.5-flash"),
+                client.attemptModels());
     }
 }

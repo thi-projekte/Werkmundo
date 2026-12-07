@@ -123,11 +123,24 @@ public class MegaLlmTranscriptionClient {
         return "";
     }
 
-    /** Hauptmodell, dann Fallback; ohne Fallback das Hauptmodell ein zweites Mal. */
+    /**
+     * Hauptmodell, dann die Fallbacks (kommagetrennt, z. B. wenn MegaLLM fuer ein Modell
+     * "No providers available" meldet); ohne Fallback das Hauptmodell ein zweites Mal.
+     */
     List<String> attemptModels() {
         List<String> models = new ArrayList<>();
         models.add(model);
-        models.add(fallbackModel.filter(m -> !m.isBlank()).orElse(model));
+        fallbackModel.ifPresent(list -> {
+            for (String m : list.split(",")) {
+                String id = m.trim();
+                if (!id.isEmpty() && !models.contains(id)) {
+                    models.add(id);
+                }
+            }
+        });
+        if (models.size() == 1) {
+            models.add(model);
+        }
         return models;
     }
 
