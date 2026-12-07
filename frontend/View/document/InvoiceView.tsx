@@ -2,13 +2,14 @@
 import "../dashboard/components/dashboard.css";
 import "../offer/offerReview.css";
 import "./invoice.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileText, UserRound } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import {
   getInvoice,
   InvoiceValidationError,
   type InvoiceDetails,
+  getDocumentSendAttempts,
   previewInvoiceDocument,
   generateInvoiceDocument,
   markInvoiceSent,
@@ -17,6 +18,7 @@ import {
   shareInvoice,
   type InvoicePositionRecord,
   type InvoiceRecord,
+  type DocumentSendAttempt,
 } from "../../infrastructure/api/documentApi";
 import { getOffer } from "../../infrastructure/api/offerApi";
 import { getCurrentUser } from "../../infrastructure/api/userApi";
@@ -40,14 +42,21 @@ export function InvoiceView() {
   const [dirty, setDirty] = useState(false);
   const [legacyIssuer, setLegacyIssuer] = useState({ name: "", address: "", email: "" });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-
+  const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
+  const [sendHistoryError, setSendHistoryError] = useState("");
+  const attemptIdRef = useRef<string | null>(null);
   const editable = Boolean(invoice && !invoice.rechnungsnummer);
+  const latestSendAttempt = sendAttempts[0];
+  const sendInProgress = latestSendAttempt?.result === "IN_PROGRESS";
 
   useEffect(() => {
     let active = true;
     setInvoice(null);
     setTitle("");
     setError("");
+    setSendAttempts([]);
+    setSendHistoryError("");
+    attemptIdRef.current = null;
 
     async function loadInvoice() {
       try {
@@ -76,6 +85,17 @@ export function InvoiceView() {
         }
         if (!active) return;
         setInvoice(record);
+        try {
+          setSendAttempts(await getDocumentSendAttempts("INVOICE", record.offerBusinessKey));
+        } catch (historyError: unknown) {
+          if (active) {
+            setSendHistoryError(
+              historyError instanceof Error
+                ? `Versandhistorie konnte nicht geladen werden: ${historyError.message}`
+                : "Versandhistorie konnte nicht geladen werden.",
+            );
+          }
+        }
 
         const offer = await getOffer(record.offerBusinessKey).catch(() => null);
         if (active) setTitle(offer?.title || "");
@@ -167,13 +187,38 @@ export function InvoiceView() {
         return;
       }
 
-      const prepared = await prepareInvoiceSending(invoice.id, invoice);
-      setInvoice(prepared);
-      setDirty(false);
+      let prepared = invoice;
+      if (!prepared.rechnungsnummer) {
+        prepared = await prepareInvoiceSending(invoice.id, invoice);
+        setInvoice(prepared);
+        setDirty(false);
+      }
 
-      await generateInvoiceDocument(prepared.offerBusinessKey, prepared, issuerFor(prepared));
+      const isResend = Boolean(prepared.sentAt) || sendAttempts.length > 0;
+      if (!isResend) {
+        await generateInvoiceDocument(prepared.offerBusinessKey, prepared, issuerFor(prepared));
+      }
 
-      await shareInvoice(prepared.offerBusinessKey);
+      const attemptId = attemptIdRef.current ?? crypto.randomUUID();
+      attemptIdRef.current = attemptId;
+      const attempt = await shareInvoice(prepared.offerBusinessKey, {
+        attemptId,
+          resend: isResend,
+      });
+      attemptIdRef.current = null;
+      setSendAttempts((current) => [
+        attempt,
+        ...current.filter((existing) => existing.attemptId !== attempt.attemptId),
+      ]);
+
+      if (attempt.result === "IN_PROGRESS") {
+        setNotice("Der Versand läuft bereits.");
+        return;
+      }
+      if (attempt.result === "FAILED") {
+        setActionError(attempt.errorMessage || "Der Versand ist fehlgeschlagen.");
+        return;
+      }
 
       try {
         setInvoice(await markInvoiceSent(prepared.id));
@@ -457,13 +502,36 @@ export function InvoiceView() {
             <button
               type="button"
               className="wm-button wm-button-primary"
-              disabled={busy || Boolean(invoice.sentAt)}
+              disabled={busy || sendInProgress}
               onClick={() => void submitInvoice(true)}
             >
-              {invoice.sentAt ? "Rechnung versendet" : "Rechnung versenden"}
+              {busy
+                ? "Versand läuft …"
+                : latestSendAttempt?.result === "FAILED"
+                  ? "Erneut versuchen"
+                  : invoice.sentAt || latestSendAttempt?.result === "SENT"
+                    ? "Erneut versenden"
+                    : "Rechnung versenden"}
             </button>
           </div>
 
+          {busy && <p role="status">Versand läuft …</p>}
+          {latestSendAttempt?.result === "SENT" && (
+            <p role="status">
+              Letzter erfolgreicher Versand an {latestSendAttempt.recipientEmail} am{" "}
+              {new Date(latestSendAttempt.completedAt || latestSendAttempt.attemptedAt)
+                .toLocaleString("de-DE")}.
+            </p>
+          )}
+          {latestSendAttempt?.result === "FAILED" && (
+            <p className="wm-dashboard-error" role="alert">
+              Letzter Versandversuch am {new Date(latestSendAttempt.attemptedAt).toLocaleString("de-DE")}{" "}
+              an {latestSendAttempt.recipientEmail} fehlgeschlagen:{" "}
+              {latestSendAttempt.errorMessage || "Unbekannter Fehler."}
+            </p>
+          )}
+          {sendInProgress && !busy && <p role="status">Versand läuft bereits …</p>}
+          {sendHistoryError && <p className="wm-dashboard-error" role="alert">{sendHistoryError}</p>}
           {notice && <p role="status">{notice}</p>}
           {actionError && <p className="wm-dashboard-error" role="alert">{actionError}</p>}
         </>

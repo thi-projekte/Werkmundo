@@ -12,8 +12,12 @@ import de.werkmundo.invoice.document.application.port.InvoicePdfGenerator;
 import de.werkmundo.invoice.document.domain.DocumentRepository;
 import de.werkmundo.invoice.document.domain.Document;
 import de.werkmundo.invoice.document.domain.DocumentSnapshot;
+import de.werkmundo.invoice.document.domain.DocumentSendAttempt;
 import de.werkmundo.invoice.document.domain.DocumentType;
 import de.werkmundo.invoice.document.domain.DocumentMetadata;
+import de.werkmundo.invoice.document.domain.SendAttemptReservation;
+import de.werkmundo.invoice.infrastructure.offer.OfferResponse;
+import de.werkmundo.invoice.infrastructure.offer.OfferServiceClient;
 import jakarta.annotation.Priority;
 import jakarta.enterprise.inject.Alternative;
 import io.quarkus.arc.lookup.LookupIfProperty;
@@ -23,6 +27,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.rest.client.inject.RestClient;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,7 +79,7 @@ class DocumentResourceTest {
     @TestSecurity(user = "handwerker-42")
     void readsAndSharesStoredOfferDocument() {
         String documentId = repository.get().save(new Document(DocumentType.OFFER, "stored-offer",
-                "handwerker-42", "kunde-1", null, "angebot-stored-offer.pdf", TEST_PDF));
+                "handwerker-42", "kunde-1", "kunde@example.com", "angebot-stored-offer.pdf", TEST_PDF));
         String accessLink = "http://localhost:5173/angebote/annahme/token-123";
 
         given().when().get("/documents/offers/stored-offer")
@@ -86,9 +92,117 @@ class DocumentResourceTest {
                 .then().statusCode(200).contentType("application/pdf");
         given().contentType("application/json")
                 .body(Map.of("accessLink", accessLink))
-                .when().post("/documents/offers/stored-offer/share").then().statusCode(204);
+                .when().post("/documents/offers/stored-offer/share").then().statusCode(200);
         assertEquals("kunde-1", adapters.lastSent().customerId());
         assertEquals(accessLink, adapters.lastAccessLink());
+    }
+
+    @Test
+    @TestSecurity(user = "handwerker-42")
+    void repeatedSendRequestDoesNotCreateAnotherEmailAndExplicitRetryIsLogged() {
+        String documentId = repository.get().save(new Document(DocumentType.OFFER, "idempotent-offer",
+                "handwerker-42", "kunde-1", "kunde@example.com", "angebot-idempotent-offer.pdf", TEST_PDF));
+        String accessLink = "http://localhost:5173/angebote/annahme/token-123";
+        String firstAttemptId = UUID.randomUUID().toString();
+        int initialSendCount = adapters.sendCount();
+
+        given().contentType("application/json")
+                .body(Map.of("accessLink", accessLink, "documentId", documentId, "attemptId", firstAttemptId))
+                .when().post("/documents/offers/idempotent-offer/share")
+                .then().statusCode(200).body("result", equalTo("SENT"));
+        given().contentType("application/json")
+                .body(Map.of("accessLink", accessLink, "documentId", documentId, "attemptId", firstAttemptId))
+                .when().post("/documents/offers/idempotent-offer/share")
+                .then().statusCode(200).body("result", equalTo("SENT"));
+        assertEquals(initialSendCount + 1, adapters.sendCount());
+
+        given().contentType("application/json")
+                .body(Map.of("accessLink", accessLink, "documentId", documentId,
+                        "attemptId", UUID.randomUUID().toString(), "resend", true))
+                .when().post("/documents/offers/idempotent-offer/share")
+                .then().statusCode(200).body("result", equalTo("SENT"));
+        assertEquals(initialSendCount + 2, adapters.sendCount());
+        given().when().get("/documents/offers/idempotent-offer/send-attempts")
+                .then().statusCode(200)
+                .body("size()", equalTo(2))
+                .body("[0].recipientEmail", equalTo("kunde@example.com"));
+    }
+
+    @Test
+    @TestSecurity(user = "handwerker-42")
+    void logsFailedAttemptAndAllowsAnExplicitRetry() {
+        String documentId = repository.get().save(new Document(DocumentType.INVOICE, "failed-invoice",
+                "handwerker-42", null, "kunde@example.com", "rechnung-failed-invoice.pdf", TEST_PDF));
+        int initialSendCount = adapters.sendCount();
+        adapters.failNextSend("Mailpit is unavailable");
+
+        given().contentType("application/json")
+                .body(Map.of("attemptId", UUID.randomUUID().toString(), "resend", false))
+                .when().post("/documents/invoices/failed-invoice/share")
+                .then().statusCode(200)
+                .body("result", equalTo("FAILED"))
+                .body("errorMessage", equalTo("Mailpit is unavailable"))
+                .body("documentId", equalTo(documentId));
+
+        given().contentType("application/json")
+                .body(Map.of("attemptId", UUID.randomUUID().toString(), "resend", true))
+                .when().post("/documents/invoices/failed-invoice/share")
+                .then().statusCode(200).body("result", equalTo("SENT"));
+        assertEquals(initialSendCount + 1, adapters.sendCount());
+    }
+
+    @Test
+    @TestSecurity(user = "handwerker-42")
+    void refusesToResendAReplacedOffer() {
+        repository.get().save(new Document(DocumentType.OFFER, "replaced-offer",
+                "handwerker-42", "kunde-1", "kunde@example.com", "angebot-replaced-offer.pdf", TEST_PDF));
+        int initialSendCount = adapters.sendCount();
+        adapters.setOfferStatus("STORNIERT");
+
+        try {
+            given().contentType("application/json")
+                    .body(Map.of(
+                            "accessLink", "http://localhost:5173/angebote/annahme/token-123",
+                            "attemptId", UUID.randomUUID().toString(),
+                            "resend", true))
+                    .when().post("/documents/offers/replaced-offer/share")
+                    .then().statusCode(409);
+            assertEquals(initialSendCount, adapters.sendCount());
+        } finally {
+            adapters.setOfferStatus("ENTWURF");
+        }
+    }
+
+    @Test
+    @TestSecurity(user = "handwerker-42")
+    void repeatedFinalDocumentGenerationReturnsTheSameDocument() {
+        String body = """
+                {
+                  "snapshot": {
+                    "documentDate": "2026-11-23",
+                    "referenceNumber": "A-123",
+                    "issuer": {"name": "Werkmundo"},
+                    "customer": {"name": "Kunde"},
+                    "items": [],
+                    "netAmount": 0,
+                    "taxLines": [],
+                    "totalAmount": 0,
+                    "currency": "EUR"
+                  },
+                  "customerId": "kunde-1",
+                  "recipientEmail": "kunde@example.com"
+                }
+                """;
+        String firstId = given().contentType("application/json").body(body)
+                .when().post("/documents/offers/idempotent-document/generate")
+                .then().statusCode(201).extract().path("documentId");
+        String secondId = given().contentType("application/json").body(body)
+                .when().post("/documents/offers/idempotent-document/generate")
+                .then().statusCode(201).extract().path("documentId");
+
+        assertEquals(firstId, secondId);
+        assertEquals(1, repository.get().findMetadataByOwner("handwerker-42").stream()
+                .filter(metadata -> "idempotent-document".equals(metadata.referenceId())).count());
     }
 
     @Test
@@ -233,7 +347,10 @@ class DocumentResourceTest {
         given().when().get(METADATA_ROUTE + "/pdf?inline=true", id)
                 .then().statusCode(200).contentType("application/pdf")
                 .header("Content-Disposition", startsWith("inline; filename="));
-        given().when().post("/documents/invoices/rechnung-123/share").then().statusCode(204);
+        given().contentType("application/json")
+                .body(Map.of("attemptId", UUID.randomUUID().toString(), "resend", false))
+                .when().post("/documents/invoices/rechnung-123/share")
+                .then().statusCode(200).body("result", equalTo("SENT"));
         assertEquals("kunde@example.com", adapters.lastSent().recipientEmail());
     }
 
@@ -249,6 +366,12 @@ class DocumentResourceTest {
     static class TestAdapters {
         private final AtomicReference<Document> lastSent = new AtomicReference<>();
         private final AtomicReference<String> lastAccessLink = new AtomicReference<>();
+        private final AtomicReference<String> offerStatus = new AtomicReference<>("ENTWURF");
+        private final java.util.concurrent.atomic.AtomicInteger sendCount =
+                new java.util.concurrent.atomic.AtomicInteger();
+        private final AtomicReference<String> sendFailure = new AtomicReference<>();
+        private final Map<String, DocumentSendAttempt> sendAttempts = new LinkedHashMap<>();
+        private final Map<UUID, String> sharedOfferPdfs = new LinkedHashMap<>();
 
         Document lastSent() {
             return lastSent.get();
@@ -256,6 +379,18 @@ class DocumentResourceTest {
 
         String lastAccessLink() {
             return lastAccessLink.get();
+        }
+
+        int sendCount() {
+            return sendCount.get();
+        }
+
+        void failNextSend(String message) {
+            sendFailure.set(message);
+        }
+
+        void setOfferStatus(String status) {
+            offerStatus.set(status);
         }
 
         @Produces
@@ -275,9 +410,23 @@ class DocumentResourceTest {
         @Produces
         DocumentSender documentSender() {
             return (document, accessLink) -> {
+                String failure = sendFailure.getAndSet(null);
+                if (failure != null) {
+                    throw new IllegalStateException(failure);
+                }
                 lastSent.set(document);
                 lastAccessLink.set(accessLink);
+                sendCount.incrementAndGet();
             };
+        }
+
+        @Produces
+        @Alternative
+        @Priority(1)
+        @RestClient
+        OfferServiceClient offerServiceClient() {
+            return (businessKey, authorization) ->
+            new OfferResponse(businessKey, offerStatus.get(), "kunde-1", "handwerker-42", List.of(), null);
         }
 
         @Produces
@@ -292,6 +441,28 @@ class DocumentResourceTest {
                     String id = UUID.randomUUID().toString();
                     documents.put(id, document);
                     return id;
+                }
+
+                @Override
+                public synchronized String saveFinal(Document document) {
+                    var existing = documents.entrySet().stream()
+                            .filter(entry -> {
+                                Document current = entry.getValue();
+                                return document.ownerId().equals(current.ownerId())
+                                        && document.type() == current.type()
+                                        && document.referenceId().equals(current.referenceId());
+                            })
+                            .reduce((older, newer) -> newer)
+                            .orElse(null);
+                    if (existing == null) {
+                        return save(document);
+                    }
+                    boolean hasSendAttempts = sendAttempts.values().stream()
+                            .anyMatch(attempt -> existing.getKey().equals(attempt.documentId()));
+                    if (!hasSendAttempts) {
+                        documents.put(existing.getKey(), document);
+                    }
+                    return existing.getKey();
                 }
 
                 @Override
@@ -325,6 +496,67 @@ class DocumentResourceTest {
                             })
                             .reduce((older, newer) -> newer)
                             .map(entry -> DocumentMetadata.from(entry.getKey(), entry.getValue()));
+                }
+
+                @Override
+                public synchronized Optional<DocumentSendAttempt> findSendAttempt(
+                        String documentId, String attemptId) {
+                    return Optional.ofNullable(sendAttempts.get(attemptId))
+                            .filter(attempt -> documentId.equals(attempt.documentId()));
+                }
+
+                @Override
+                public synchronized SendAttemptReservation reserveSendAttempt(
+                        String documentId, String ownerId, String attemptId, boolean explicitResend) {
+                    DocumentSendAttempt existing = sendAttempts.get(attemptId);
+                    if (existing != null) {
+                        return new SendAttemptReservation(existing, false);
+                    }
+                    DocumentSendAttempt latest = sendAttempts.values().stream()
+                            .filter(attempt -> documentId.equals(attempt.documentId()))
+                            .reduce((older, newer) -> newer)
+                            .orElse(null);
+                    if (latest != null
+                            && ("IN_PROGRESS".equals(latest.result()) || !explicitResend)) {
+                        return new SendAttemptReservation(latest, false);
+                    }
+                    Document document = documents.get(documentId);
+                    DocumentSendAttempt attempt = new DocumentSendAttempt(
+                            attemptId, documentId, document.type(), document.referenceId(), document.recipientEmail(),
+                            Instant.now(), null, "IN_PROGRESS", null);
+                    sendAttempts.put(attemptId, attempt);
+                    return new SendAttemptReservation(attempt, true);
+                }
+
+                @Override
+                public synchronized DocumentSendAttempt completeSendAttempt(
+                        String documentId, String attemptId, boolean sent, String errorMessage) {
+                    DocumentSendAttempt current = sendAttempts.get(attemptId);
+                    DocumentSendAttempt completed = new DocumentSendAttempt(
+                            attemptId, documentId, current.documentType(), current.referenceId(),
+                            current.recipientEmail(), current.attemptedAt(),
+                            Instant.now(), sent ? "SENT" : "FAILED", errorMessage);
+                    sendAttempts.put(attemptId, completed);
+                    return completed;
+                }
+
+                @Override
+                public synchronized void grantOfferPdfAccess(String documentId, UUID accessKey) {
+                    sharedOfferPdfs.put(accessKey, documentId);
+                }
+
+                @Override
+                public synchronized List<DocumentSendAttempt> findSendAttemptsByReferenceAndOwner(
+                        DocumentType type, String referenceId, String ownerId) {
+                    return sendAttempts.values().stream()
+                            .filter(attempt -> {
+                                Document document = documents.get(attempt.documentId());
+                                return document != null && document.type() == type
+                                        && referenceId.equals(document.referenceId())
+                                        && ownerId.equals(document.ownerId());
+                            })
+                            .sorted((left, right) -> right.attemptedAt().compareTo(left.attemptedAt()))
+                            .toList();
                 }
             };
         }

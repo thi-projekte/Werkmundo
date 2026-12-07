@@ -6,7 +6,7 @@ import {
 import "../dashboard/components/dashboard.css";
 import "./offerReview.css";
 import  OfferSendDialog from "./OfferSendDialog";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../infrastructure/http/apiClient";
 import {
@@ -28,12 +28,14 @@ import {
   type OfferRecord,
 } from "../../infrastructure/api/offerApi";
 import {
-  fetchDocumentPdf,
   createInvoice,
   getInvoices,
   generateOfferDocument,
   previewOfferDocument,
   shareOffer,
+  getDocumentSendAttempts,
+  getOfferDocumentMetadata,
+  type DocumentSendAttempt,
   type InvoiceIssuer,
   type OfferDocumentSnapshot,
 } from "../../infrastructure/api/documentApi";
@@ -220,6 +222,9 @@ export function OfferReviewView() {
   const [sending, setSending] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
   const [mailError, setMailError] = useState("");
+  const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
+  const [sendHistoryError, setSendHistoryError] = useState("");
+  const attemptIdRef = useRef<string | null>(null);
   const [creatingInvoice, setCreatingInvoice] = useState(false);
   const [invoiceFeedback, setInvoiceFeedback] = useState("");
   const [saving, setSaving] = useState(false);
@@ -249,16 +254,30 @@ export function OfferReviewView() {
     setPdfUrl(null);
     setError("");
     setNotice("");
+    setSendAttempts([]);
+    setSendHistoryError("");
+    attemptIdRef.current = null;
 
-    void getOffer(businessKey)
-      .then((loadedOffer) => {
+    void (async () => {
+      try {
+        const loadedOffer = await getOffer(businessKey);
         if (!active) return;
         const loadedPositions = (loadedOffer.positions ?? []).map(toEditablePosition);
         setOffer(loadedOffer);
         setPositions(loadedPositions);
         setOriginalPositions(loadedPositions);
-      })
-      .catch((loadError: unknown) => {
+        try {
+          setSendAttempts(await getDocumentSendAttempts("OFFER", businessKey));
+        } catch (historyError: unknown) {
+          if (active) {
+            setSendHistoryError(
+              historyError instanceof Error
+                ? `Versandhistorie konnte nicht geladen werden: ${historyError.message}`
+                : "Versandhistorie konnte nicht geladen werden.",
+            );
+          }
+        }
+      } catch (loadError: unknown) {
         if (active) {
           setError(
             loadError instanceof Error
@@ -266,10 +285,10 @@ export function OfferReviewView() {
               : "Angebot konnte nicht geladen werden.",
           );
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    })();
 
     return () => {
       active = false;
@@ -383,12 +402,14 @@ export function OfferReviewView() {
   );
   const busy = saving || sending || generatingPdf;
   const editable = offer?.status === "ENTWURF" && !busy;
-  const sendBlockedReason =
-  offer?.status === "ANGENOMMEN"
-    ? "Dieses Angebot wurde bereits angenommen und kann nicht erneut versendet werden."
-    : offer?.status === "ABGELEHNT"
-      ? "Dieses Angebot wurde bereits abgelehnt und kann nicht erneut versendet werden."
-      : undefined;
+  const initialSendAllowed = offer?.status === "ENTWURF" || offer?.status === "VERSANDBEREIT";
+  const resendAllowed = ["VERSENDET", "ANGENOMMEN", "ABGELEHNT", "AENDERUNG_GEWUENSCHT"]
+    .includes(offer?.status ?? "");
+  const sendBlockedReason = initialSendAllowed || resendAllowed
+    ? undefined
+    : "Dieses Angebot ist nicht mehr zum Versand freigegeben.";
+  const latestSendAttempt = sendAttempts[0];
+  const sendInProgress = latestSendAttempt?.result === "IN_PROGRESS";
 
   useEffect(() => {
     const query = catalogField?.query.trim() ?? "";
@@ -537,6 +558,7 @@ export function OfferReviewView() {
 
   const mailBlockedReason =
     sendBlockedReason
+    || (sendInProgress ? "Für dieses Angebot läuft bereits ein Versand." : undefined)
     || (!documentParties?.recipientEmail?.trim()
       ? "Beim Kunden ist keine E-Mail-Adresse hinterlegt."
       : !offer?.annahmeToken
@@ -561,56 +583,111 @@ export function OfferReviewView() {
     setNotice("");
 
     try {
-      const prepared = await reserveOfferMailDispatchNumber(businessKey);
-      const numberedOffer = { ...offer, offerNumber: prepared.offerNumber, customerId: prepared.snapshot.customerId };
-      const preparedPositions = prepared.snapshot.positions.map(toEditablePosition);
-      const customer = prepared.snapshot.kundendaten;
-      const preparedParties = {
-        ...documentParties,
-        customer: {
-          name: [customer.vorname, customer.nachname].filter(Boolean).join(" "),
-          address: [customer.strasse, customer.hausnummer, customer.plz, customer.ort].filter(Boolean).join(", "),
-          email: customer.email || "",
-        },
-        recipientEmail: customer.email || "",
-      };
-      setOffer(numberedOffer);
-      setPositions(preparedPositions);
-      setOriginalPositions(preparedPositions);
-      setDocumentParties(preparedParties);
+      let numberedOffer = offer;
+      let documentId: string;
+      let snapshotReference: string | undefined;
 
-      const { documentId } = await generateOfferDocument(
-        businessKey,
-        createOfferSnapshot(numberedOffer, preparedPositions, preparedParties),
-        prepared.snapshot.customerId,
-        preparedParties.recipientEmail,
-      );
+      if (resendAllowed) {
+        const document = await getOfferDocumentMetadata(businessKey);
+        documentId = document.documentId;
+      } else {
+        const prepared = await reserveOfferMailDispatchNumber(businessKey);
+        snapshotReference = prepared.snapshot.reference;
+
+        numberedOffer = {
+          ...offer,
+          offerNumber: prepared.offerNumber,
+          customerId: prepared.snapshot.customerId,
+        };
+
+        const preparedPositions = prepared.snapshot.positions.map(toEditablePosition);
+        const customer = prepared.snapshot.kundendaten;
+        const preparedParties = {
+          ...documentParties,
+          customer: {
+            name: [customer.vorname, customer.nachname].filter(Boolean).join(" "),
+            address: [customer.strasse, customer.hausnummer, customer.plz, customer.ort]
+              .filter(Boolean)
+              .join(", "),
+            email: customer.email || "",
+          },
+          recipientEmail: customer.email || "",
+        };
+
+        setOffer(numberedOffer);
+        setPositions(preparedPositions);
+        setOriginalPositions(preparedPositions);
+        setDocumentParties(preparedParties);
+
+        const document = await generateOfferDocument(
+          businessKey,
+          createOfferSnapshot(numberedOffer, preparedPositions, preparedParties),
+          prepared.snapshot.customerId,
+          preparedParties.recipientEmail,
+        );
+        documentId = document.documentId;
+      }
+
+            const linkSnapshotReference = snapshotReference ?? offer.snapshotReference;
+      const customerToken = linkSnapshotReference
+        ? `${offer.annahmeToken}~${linkSnapshotReference}`
+        : offer.annahmeToken;
 
       const accessLink = new URL(
-        `/angebote/annahme/${encodeURIComponent(`${offer.annahmeToken}~${prepared.snapshot.reference}`)}`,
+        `/angebote/annahme/${encodeURIComponent(customerToken)}`,
         window.location.origin,
       ).toString();
 
-      await shareOffer(businessKey, accessLink, documentId);
-      setSendDialogOpen(false);
+      const attemptId = attemptIdRef.current ?? crypto.randomUUID();
+      attemptIdRef.current = attemptId;
 
-      try {
-        await confirmOfferMailDispatch(businessKey, {
-          snapshotReference: prepared.snapshot.reference,
-          companyEmail: documentParties.companyEmail,
-          companyPhoneNumber: documentParties.companyPhoneNumber,
-        });
-      } catch (failure: unknown) {
-        setError(
-          "Die Testmail wurde bereits übergeben. " +
-            (failure instanceof Error ? failure.message : "Der Versandstatus fehlt.") +
-            " Bitte das Angebot nicht erneut senden.",
-        );
+      const attempt = await shareOffer(businessKey, accessLink, documentId, {
+        attemptId,
+        resend: sendAttempts.length > 0 || resendAllowed,
+      });
+
+      attemptIdRef.current = null;
+      setSendAttempts((current) => [
+        attempt,
+        ...current.filter((existing) => existing.attemptId !== attempt.attemptId),
+      ]);
+
+      if (attempt.result === "IN_PROGRESS") {
+        setMailError("Ein Versand läuft bereits.");
         return;
       }
 
-      setOffer({ ...numberedOffer, status: "VERSENDET" });
-      setNotice("Test-E-Mail wurde übergeben und das Angebot als versendet gespeichert.");
+      if (attempt.result !== "SENT") {
+        setMailError(attempt.errorMessage || "Der Versand ist fehlgeschlagen.");
+        return;
+      }
+
+      setSendDialogOpen(false);
+
+      if (snapshotReference !== undefined) {
+        try {
+          await confirmOfferMailDispatch(businessKey, {
+            snapshotReference,
+            companyEmail: documentParties.companyEmail,
+            companyPhoneNumber: documentParties.companyPhoneNumber,
+          });
+        } catch (failure: unknown) {
+          setError(
+            "Die E-Mail wurde versendet, aber der Angebotsstatus konnte nicht aktualisiert werden: " +
+              (failure instanceof Error ? failure.message : "Unbekannter Fehler.") +
+              " Bitte das Angebot nicht erneut senden.",
+          );
+          return;
+        }
+
+        setOffer({
+          ...numberedOffer,
+          snapshotReference,
+          status: "VERSENDET",
+        });
+      }
+
+      setNotice("E-Mail wurde versendet.");
     } catch (failure: unknown) {
       setMailError(
         failure instanceof Error ? failure.message : "Die E-Mail konnte nicht versendet werden.",
@@ -642,18 +719,7 @@ export function OfferReviewView() {
   try {
     const snapshot = createOfferSnapshot(offer, positions, documentParties);
 
-    const pdf = positions.length
-      ? await fetchDocumentPdf(
-          (
-            await generateOfferDocument(
-              businessKey,
-              snapshot,
-              customerId,
-              documentParties.recipientEmail,
-            )
-          ).documentId,
-        )
-      : await previewOfferDocument(businessKey, snapshot);
+    const pdf = await previewOfferDocument(businessKey, snapshot);
 
     setPdfUrl(URL.createObjectURL(pdf));
 
@@ -920,7 +986,7 @@ const downloadPdf = async () => {
               <button
                 className="wm-button wm-button-primary"
                 type="button"
-                disabled={Boolean(sendBlockedReason) || busy || positions.length === 0}
+                disabled={Boolean(sendBlockedReason) || sendInProgress || busy || positions.length === 0}
                 style={
                   sendBlockedReason
                     ? { pointerEvents: "none", opacity: 0.5 }
@@ -940,7 +1006,13 @@ const downloadPdf = async () => {
                 }}
               >
                 <Send size={15} aria-hidden="true" />
-                {sending ? "Wird versendet …" : "Angebot versenden"}
+                {sending
+                  ? "Wird versendet …"
+                  : sendAttempts[0]?.result === "FAILED"
+                    ? "Erneut versuchen"
+                    : resendAllowed || sendAttempts.length > 0
+                      ? "Erneut versenden"
+                      : "Angebot versenden"}
               </button>
             </span>
 
@@ -961,12 +1033,31 @@ const downloadPdf = async () => {
             <p className="wm-profile-hint" role="status">{invoiceFeedback}</p>
           )}
 
+          {sending && <p role="status">Versand läuft …</p>}
+          {sendInProgress && !sending && <p role="status">Versand läuft bereits …</p>}
+          {latestSendAttempt?.result === "SENT" && (
+            <p role="status">
+              Letzter erfolgreicher Versand an {latestSendAttempt.recipientEmail} am{" "}
+              {new Date(latestSendAttempt.completedAt || latestSendAttempt.attemptedAt)
+                .toLocaleString("de-DE")}.
+            </p>
+          )}
+          {latestSendAttempt?.result === "FAILED" && (
+            <p className="wm-dashboard-error" role="alert">
+              Letzter Versandversuch am {new Date(latestSendAttempt.attemptedAt).toLocaleString("de-DE")}{" "}
+              an {latestSendAttempt.recipientEmail} fehlgeschlagen:{" "}
+              {latestSendAttempt.errorMessage || "Unbekannter Fehler."}
+            </p>
+          )}
+          {sendHistoryError && <p className="wm-dashboard-error" role="alert">{sendHistoryError}</p>}
+
           {sendDialogOpen && !sendBlockedReason && (
             <OfferSendDialog
               customerName={documentParties?.customer.name}
               customerEmail={documentParties?.recipientEmail}
               offerNumber={offer.offerNumber}
               sending={sending}
+              resend={sendAttempts.length > 0 || resendAllowed}
               error={mailError}
               blockedReason={mailBlockedReason}
               onClose={() => setSendDialogOpen(false)}

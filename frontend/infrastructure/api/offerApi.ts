@@ -18,6 +18,7 @@ export type OfferRecord = {
   businessKey: string;
   offerNumber?: string | null;
   annahmeToken?: string | null;
+  snapshotReference?: string | null;
   customerId?: string;
   title?: string;
   status: string;

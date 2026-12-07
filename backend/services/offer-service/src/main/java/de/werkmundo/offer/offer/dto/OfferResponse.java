@@ -30,6 +30,7 @@ public class OfferResponse {
     /** Von der KI geschätzte Arbeitsdauer in Stunden; {@code null}, wenn nicht ausgesprochen. */
     public BigDecimal geschaetzteArbeitsdauerStunden;
     public String annahmeToken;
+    public String snapshotReference;
     public String dispatchCompanyEmail;
     public String dispatchCompanyPhone;
 
@@ -46,6 +47,7 @@ public class OfferResponse {
         response.title = offer.title;
         response.handwerkerId = offer.handwerkerId;
         response.annahmeToken = offer.annahmeToken;
+        response.snapshotReference = offer.snapshot == null ? null : offer.snapshot.reference();
         response.speechSnippet = offer.speechSnippet;
         response.positions = offer.positions != null ? new java.util.ArrayList<>(offer.positions) : null;
         if (offer.snapshot != null && !Offer.STATUS_ENTWURF.equals(offer.status)) {
