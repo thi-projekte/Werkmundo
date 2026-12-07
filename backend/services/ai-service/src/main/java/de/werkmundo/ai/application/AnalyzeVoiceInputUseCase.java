@@ -77,16 +77,22 @@ public class AnalyzeVoiceInputUseCase {
      * ohne Katalogartikel erhalten.
      */
     public ErgebnisKi analysiere(AnalyseAuftrag auftrag) {
+        // Direktmodus: bei LLM-Fehler kein Wallbox-Beispiel, sondern Fehler -> der offer-service
+        // legt das Angebot ohne KI-Positionen an.
+        return analysiere(auftrag, false);
+    }
+
+    private ErgebnisKi analysiere(AnalyseAuftrag auftrag, boolean stubBeiFehler) {
         long start = System.nanoTime();
         long deadline = start + TimeUnit.SECONDS.toNanos(budgetSeconds);
-        ErgebnisKi ergebnis = call1MitTimeout(auftrag);
+        ErgebnisKi ergebnis = call1MitTimeout(auftrag, stubBeiFehler);
         LOG.infof("Call 1 nach %d ms (businessKey=%s).",
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), auftrag.businessKey());
         return call2.enrich(ergebnis, auftrag.handwerkerId(), deadline);
     }
 
-    private ErgebnisKi call1MitTimeout(AnalyseAuftrag auftrag) {
-        CompletableFuture<ErgebnisKi> future = executor.supplyAsync(() -> call1.generate(auftrag));
+    private ErgebnisKi call1MitTimeout(AnalyseAuftrag auftrag, boolean stubBeiFehler) {
+        CompletableFuture<ErgebnisKi> future = executor.supplyAsync(() -> call1.generate(auftrag, stubBeiFehler));
         try {
             return future.get(call1TimeoutSeconds, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
@@ -106,7 +112,7 @@ public class AnalyzeVoiceInputUseCase {
     }
 
     void analysiereUndMelde(AnalyseAuftrag auftrag) {
-        ErgebnisKi ergebnis = analysiere(auftrag);
+        ErgebnisKi ergebnis = analysiere(auftrag, true);
         workflowNotifier.sendeErgebnis(auftrag.businessKey(), ergebnis);
     }
 }

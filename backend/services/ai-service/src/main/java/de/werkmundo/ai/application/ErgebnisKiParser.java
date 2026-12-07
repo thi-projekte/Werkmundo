@@ -44,7 +44,11 @@ public class ErgebnisKiParser {
         try {
             root = objectMapper.readTree(text);
         } catch (JsonProcessingException e) {
-            throw new LlmException("LLM-Antwort ist kein gueltiges JSON.", e);
+            // Manche Modelle (z.B. Fallbacks anderer Anbieter) schreiben Text vor/nach das JSON.
+            root = readEmbeddedObject(text);
+            if (root == null) {
+                throw new LlmException("LLM-Antwort ist kein gueltiges JSON.", e);
+            }
         }
         if (root == null || !root.isObject()) {
             throw new LlmException("LLM-Antwort ist kein JSON-Objekt.");
@@ -63,6 +67,20 @@ public class ErgebnisKiParser {
                 readStrings(root, "korrekturvorschlaege"),
                 readNumber(root, "geschaetzteArbeitsdauerStunden"),
                 readArbeitszeiten(root));
+    }
+
+    /** JSON-Objekt zwischen der ersten '{' und der letzten '}' oder {@code null}. */
+    private JsonNode readEmbeddedObject(String text) {
+        int from = text.indexOf('{');
+        int to = text.lastIndexOf('}');
+        if (from < 0 || to <= from) {
+            return null;
+        }
+        try {
+            return objectMapper.readTree(text.substring(from, to + 1));
+        } catch (JsonProcessingException e) {
+            return null;
+        }
     }
 
     private static List<Arbeitszeit> readArbeitszeiten(JsonNode root) {

@@ -75,8 +75,8 @@ class MegaLlmAdapterTest {
         });
 
         assertEquals("OK vom Fallback", adapter(client, "primaer", "fallback").complete("sys", "user"));
-        // Mit Fallback nur 1 Versuch + 1 Retry auf dem Primaermodell, dann 1x Fallback
-        assertEquals(3, models.size());
+        // Mit Fallback kein Retry auf dem Primaermodell, direkt 1x Fallback
+        assertEquals(List.of("primaer", "fallback"), models);
         assertEquals("fallback", models.get(models.size() - 1));
     }
 
@@ -127,7 +127,25 @@ class MegaLlmAdapterTest {
         });
 
         assertEquals("OK von claude", adapter(client, "gemini-a", " gemini-b, gemini-a ,,claude,gpt").complete("sys", "user"));
-        assertEquals(List.of("gemini-a", "gemini-a", "gemini-b", "claude"), models);
+        assertEquals(List.of("gemini-a", "gemini-b", "claude"), models);
+    }
+
+    @Test
+    void ausgefalleneModelle_kommenBeimNaechstenAufrufZuletzt() {
+        List<String> models = new ArrayList<>();
+        MegaLlmClient client = Mockito.mock(MegaLlmClient.class);
+        Mockito.when(client.complete(Mockito.anyString(), Mockito.any(ChatRequest.class))).thenAnswer(inv -> {
+            ChatRequest req = inv.getArgument(1);
+            models.add(req.model());
+            return "gemini".equals(req.model()) ? status(503) : ok("OK");
+        });
+        MegaLlmAdapter a = adapter(client, "gemini", "claude");
+
+        assertEquals("OK", a.complete("sys", "user"));
+        assertEquals("OK", a.complete("sys", "user"));
+        // Zweiter Aufruf faengt direkt beim funktionierenden Modell an.
+        assertEquals(List.of("gemini", "claude", "claude"), models);
+        assertEquals(List.of("claude", "gemini"), a.modelsInTryOrder());
     }
 
     @Test

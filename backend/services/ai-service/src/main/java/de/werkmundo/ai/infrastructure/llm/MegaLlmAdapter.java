@@ -14,6 +14,8 @@ import org.jboss.logging.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Optional;
 
 /**
@@ -23,7 +25,8 @@ import java.util.Optional;
  *   <li>HTTP 429/5xx und Timeouts → bis zu {@value #MAX_RETRIES} Retries mit Backoff (1s, 2s, 4s).</li>
  *   <li><b>Modell-Fallback:</b> scheitert ein Modell (z.B. 503 "No providers available" fuer die ganze
  *       Gemini-Familie), wird das naechste aus {@code megallm.model.fallback} (kommagetrennt) versucht.
- *       Mit mehreren Modellen nur 1 Retry je Modell; 401/403 (Key ungueltig) bricht sofort ab.</li>
+ *       Mit mehreren Modellen kein Retry je Modell; kuerzlich ausgefallene Modelle kommen
+ *       {@value #MODEL_COOLDOWN_MS} ms lang zuletzt dran; 401/403 (Key ungueltig) bricht sofort ab.</li>
  *   <li>Leere Antwort → {@link LlmException}.</li>
  * </ul>
  *
@@ -37,6 +40,12 @@ public class MegaLlmAdapter implements LlmPort {
     static final int MAX_RETRIES = 3;
     /** Danach wird kein weiteres Modell mehr gestartet (Call 1 hat insgesamt ai.call1.timeout-seconds = 28 s). */
     static final long MODEL_SWITCH_BUDGET_MS = 20_000;
+    /**
+     * So lange wird ein Modell nach 503/429/Timeout ans Ende der Liste gestellt. Call 2 laeuft pro
+     * Position parallel: ohne diese Sperre fragt jeder Thread erst alle ausgefallenen Modelle an, und
+     * MegaLLM lehnt danach wegen der Anfrageflut alles mit 429 ab (Logs vom 2026-12-07).
+     */
+    static final long MODEL_COOLDOWN_MS = 60_000;
     private static final double TEMPERATURE = 0.2;
     private static final int MAX_ERROR_CHARS = 300;
 
@@ -45,6 +54,8 @@ public class MegaLlmAdapter implements LlmPort {
     private final String model;
     private final Optional<String> fallbackModel;
     private final long backoffBaseMs;
+    /** Modell -> System.nanoTime(), bis zu dem es nach hinten sortiert wird. */
+    private final Map<String, Long> cooldownUntil = new ConcurrentHashMap<>();
 
     public MegaLlmAdapter(@RestClient MegaLlmClient client,
                           @ConfigProperty(name = "megallm.api.key") Optional<String> apiKey,
@@ -68,9 +79,9 @@ public class MegaLlmAdapter implements LlmPort {
         if (!isConfigured()) {
             throw new LlmException("MEGALLM_API_KEY ist nicht gesetzt.");
         }
-        List<String> models = models();
-        // Mit mehreren Modellen lieber schnell zum naechsten wechseln, statt lange auf eines zu warten.
-        int retriesPerModel = models.size() > 1 ? 1 : MAX_RETRIES;
+        List<String> models = modelsInTryOrder();
+        // Mit mehreren Modellen sofort zum naechsten wechseln, statt auf eines zu warten.
+        int retriesPerModel = models.size() > 1 ? 0 : MAX_RETRIES;
         long start = System.nanoTime();
 
         RuntimeException last = null;
@@ -81,11 +92,14 @@ public class MegaLlmAdapter implements LlmPort {
                 break;
             }
             try {
-                return completeWith(modelId, systemPrompt, userContent, retriesPerModel);
+                String content = completeWith(modelId, systemPrompt, userContent, retriesPerModel);
+                cooldownUntil.remove(modelId);
+                return content;
             } catch (KeyRejectedException e) {
                 throw e;
             } catch (RuntimeException e) {
                 last = e;
+                cooldownUntil.put(modelId, System.nanoTime() + MODEL_COOLDOWN_MS * 1_000_000);
                 if (i + 1 < models.size()) {
                     LOG.warnf("Modell %s fehlgeschlagen (%s) - weiter mit %s.",
                             modelId, e.getMessage(), models.get(i + 1));
@@ -108,6 +122,23 @@ public class MegaLlmAdapter implements LlmPort {
             }
         });
         return models;
+    }
+
+    /** {@link #models()}, aber Modelle in der Sperrzeit (kuerzlich ausgefallen) ans Ende. */
+    List<String> modelsInTryOrder() {
+        long now = System.nanoTime();
+        List<String> ready = new ArrayList<>();
+        List<String> cooling = new ArrayList<>();
+        for (String m : models()) {
+            Long until = cooldownUntil.get(m);
+            if (until != null && until - now > 0) {
+                cooling.add(m);
+            } else {
+                ready.add(m);
+            }
+        }
+        ready.addAll(cooling);
+        return ready;
     }
 
     private static long elapsedMs(long startNanos) {
