@@ -95,4 +95,63 @@ class MegaLlmTranscriptionClientTest {
         assertEquals(java.util.List.of("gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.5-flash"),
                 client.attemptModels());
     }
+
+    /** Fake-MegaLLM: Status je Modell, 200 liefert "Zwei Eckventile". Gibt die angefragten Modelle zurueck. */
+    private java.util.List<String> runAgainstFakeServer(java.util.Map<String, Integer> statusByModel,
+                                                        java.util.function.Consumer<String> resultSink) throws Exception {
+        java.util.List<String> requested = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            String model = mapper.readTree(exchange.getRequestBody()).path("model").asText();
+            requested.add(model);
+            int status = statusByModel.getOrDefault(model, 200);
+            byte[] body = (status == 200
+                    ? "{\"choices\":[{\"message\":{\"content\":\"Zwei Eckventile\"}}]}"
+                    : "{\"error\":{\"message\":\"No providers available for this model.\"}}")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            client.apiKey = Optional.of("test-key");
+            client.apiUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            client.timeoutSeconds = 10;
+            try {
+                resultSink.accept(client.transcribe(new byte[]{1, 2, 3}, "audio/webm"));
+            } catch (TranscriptionException e) {
+                resultSink.accept("ERROR:" + e.getMessage());
+            }
+        } finally {
+            server.stop(0);
+        }
+        return requested;
+    }
+
+    @Test
+    void triesNextModelsUntilOneAnswers() throws Exception {
+        client.fallbackModel = Optional.of("gemini-3.6-flash,gemini-3.5-flash-lite,gemini-2.5-pro");
+        String[] result = new String[1];
+        java.util.List<String> requested = runAgainstFakeServer(java.util.Map.of(
+                "gemini-3-flash-preview", 503,
+                "gemini-3.6-flash", 503,
+                "gemini-3.5-flash-lite", 400), r -> result[0] = r);
+
+        assertEquals("Zwei Eckventile", result[0]);
+        assertEquals(java.util.List.of("gemini-3-flash-preview", "gemini-3.6-flash",
+                "gemini-3.5-flash-lite", "gemini-2.5-pro"), requested);
+    }
+
+    @Test
+    void invalidKeyStopsImmediately() throws Exception {
+        client.fallbackModel = Optional.of("gemini-3.6-flash");
+        String[] result = new String[1];
+        java.util.List<String> requested = runAgainstFakeServer(
+                java.util.Map.of("gemini-3-flash-preview", 401), r -> result[0] = r);
+
+        assertTrue(result[0].startsWith("ERROR:MegaLLM HTTP 401"), result[0]);
+        assertEquals(java.util.List.of("gemini-3-flash-preview"), requested);
+    }
 }

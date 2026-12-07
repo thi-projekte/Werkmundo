@@ -43,6 +43,9 @@ public class MegaLlmTranscriptionClient {
     /** Obergrenze fuer alle Versuche zusammen, knapp unter dem 60-s-Proxy-Timeout. */
     static final long TOTAL_BUDGET_SECONDS = 55;
 
+    /** Pause vor dem naechsten Modell, nachdem eines mit Fehler abgelehnt hat. */
+    static final long RETRY_PAUSE_MILLIS = 500;
+
     static final String SYSTEM_PROMPT = "Du bist ein Spracherkennungssystem (Speech-to-Text). "
             + "Du schreibst ausschließlich auf, was in der Audiodatei tatsächlich gesprochen wird.";
 
@@ -94,12 +97,16 @@ public class MegaLlmTranscriptionClient {
         long start = System.nanoTime();
 
         TranscriptionException last = null;
+        int emptyResults = 0;
         for (int i = 0; i < models.size(); i++) {
             String modelId = models.get(i);
             if (i > 0 && secondsSince(start) > RETRY_BUDGET_SECONDS) {
                 // Sonst laeuft der Browser-Request in das 60-s-Proxy-Timeout.
                 LOG.warnf("Kein weiterer Transkriptionsversuch, bereits %d s vergangen.", secondsSince(start));
                 break;
+            }
+            if (i > 0 && last != null) {
+                pauseBeforeRetry();
             }
             try {
                 long remaining = TOTAL_BUDGET_SECONDS - secondsSince(start);
@@ -108,10 +115,14 @@ public class MegaLlmTranscriptionClient {
                     return transcript;
                 }
                 // Gemini meldet bei einwandfreier Aufnahme gelegentlich [KEINE_SPRACHE]
-                // (getestet 2026-12-04: dieselbe Datei mal erkannt, mal nicht) -> erneut versuchen.
+                // (getestet 2026-12-04: dieselbe Datei mal erkannt, mal nicht) -> ein zweites Mal versuchen,
+                // danach ist die Aufnahme wirklich leer.
                 LOG.warnf("MegaLLM-Transkription mit %s: keine Sprache erkannt (Versuch %d/%d).",
                         modelId, i + 1, models.size());
                 last = null;
+                if (++emptyResults >= 2) {
+                    return "";
+                }
             } catch (RetryableException e) {
                 LOG.warnf("MegaLLM-Transkription mit %s fehlgeschlagen: %s", modelId, e.getMessage());
                 last = e;
@@ -144,6 +155,15 @@ public class MegaLlmTranscriptionClient {
         return models;
     }
 
+    /** Kurze Pause, MegaLLM meldet bei Ueberlast "temporarily unavailable. Please retry." */
+    void pauseBeforeRetry() {
+        try {
+            Thread.sleep(RETRY_PAUSE_MILLIS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private static long secondsSince(long startNanos) {
         return Duration.ofNanos(System.nanoTime() - startNanos).toSeconds();
     }
@@ -173,11 +193,14 @@ public class MegaLlmTranscriptionClient {
         }
 
         int status = response.statusCode();
-        if (status == 429 || status >= 500) {
-            throw new RetryableException("MegaLLM HTTP " + status + " (" + modelId + "): " + abbreviate(response.body()));
+        if (status == 401 || status == 403) {
+            // Key ungueltig: gilt fuer jedes Modell, weitere Versuche sind sinnlos.
+            throw new TranscriptionException("MegaLLM HTTP " + status + " (" + modelId + "): " + abbreviate(response.body()));
         }
         if (status != 200) {
-            throw new TranscriptionException("MegaLLM HTTP " + status + " (" + modelId + "): " + abbreviate(response.body()));
+            // 429/5xx (ueberlastet, kein Provider) und 400/404 (Modell kann z. B. kein Audio
+            // oder ist entfernt): mit dem naechsten Modell weitermachen.
+            throw new RetryableException("MegaLLM HTTP " + status + " (" + modelId + "): " + abbreviate(response.body()));
         }
         return parseTranscript(response.body());
     }
@@ -239,7 +262,7 @@ public class MegaLlmTranscriptionClient {
         return s.length() > 300 ? s.substring(0, 300) + "..." : s;
     }
 
-    /** Fehler, bei dem das Fallback-Modell probiert wird (429, 5xx, Netzwerk). */
+    /** Fehler, bei dem das naechste Fallback-Modell probiert wird (HTTP-Fehler ausser 401/403, Netzwerk). */
     static class RetryableException extends TranscriptionException {
         RetryableException(String message) {
             super(message);

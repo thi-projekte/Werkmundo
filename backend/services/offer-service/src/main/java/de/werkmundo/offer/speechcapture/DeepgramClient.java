@@ -32,8 +32,12 @@ public class DeepgramClient {
             .connectTimeout(Duration.ofSeconds(10))
             .build();
 
+    public boolean isConfigured() {
+        return apiKey != null && !apiKey.trim().isEmpty() && !"changeme".equals(apiKey);
+    }
+
     public String transcribe(byte[] audioData, String contentType) throws DeepgramException {
-        if (apiKey == null || apiKey.trim().isEmpty() || "changeme".equals(apiKey)) {
+        if (!isConfigured()) {
             throw new DeepgramException("Deepgram API key is not configured correctly.");
         }
 
