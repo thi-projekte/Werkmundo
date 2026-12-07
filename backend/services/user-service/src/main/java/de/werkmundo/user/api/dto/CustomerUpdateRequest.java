@@ -15,6 +15,9 @@ public class CustomerUpdateRequest {
     public String lastName;
     public String phoneNumber;
     public String companyName;
+    public String legalForm;
+    public String vatId;
+    public String tradeRegisterNumber;
     public String street;
     public String houseNumber;
     public String zipCode;

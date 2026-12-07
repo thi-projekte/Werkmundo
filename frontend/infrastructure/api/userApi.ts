@@ -12,6 +12,9 @@ export type CustomerProfile = {
   lastName?: string;
   phoneNumber?: string;
   companyName?: string;
+  legalForm?: string;
+  vatId?: string;
+  tradeRegisterNumber?: string;
   street?: string;
   houseNumber?: string;
   zipCode?: string;

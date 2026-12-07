@@ -9,6 +9,9 @@ public class CustomerResponse {
     public String phoneNumber;
     public String profilePictureUrl;
     public String companyName;
+    public String legalForm;
+    public String vatId;
+    public String tradeRegisterNumber;
     public String street;
     public String houseNumber;
     public String zipCode;

@@ -19,6 +19,7 @@ public class UserService {
 
     @Transactional
     public UserEntity createCustomer(CustomerCreateRequest request) {
+        validateLegalForm(request.companyName, request.legalForm);
         if (UserEntity.findByEmail(request.email) != null) {
             throw new BadRequestException("User with this email already exists");
         }
@@ -35,6 +36,9 @@ public class UserService {
         customer.lastName = request.lastName;
         customer.phoneNumber = request.phoneNumber;
         customer.companyName = request.companyName;
+        customer.legalForm = request.legalForm;
+        customer.vatId = request.vatId;
+        customer.tradeRegisterNumber = request.tradeRegisterNumber;
         customer.street = request.street;
         customer.houseNumber = request.houseNumber;
         customer.zipCode = request.zipCode;
@@ -70,11 +74,17 @@ public class UserService {
             throw new NotFoundException("Customer not found");
         }
 
+        validateLegalForm(data.companyName != null ? data.companyName : customer.companyName,
+                data.legalForm != null ? data.legalForm : customer.legalForm);
+
         // Allow updating common fields if provided
         if (data.firstName != null) customer.firstName = data.firstName;
         if (data.lastName != null) customer.lastName = data.lastName;
         if (data.phoneNumber != null) customer.phoneNumber = data.phoneNumber;
         if (data.companyName != null) customer.companyName = data.companyName;
+        if (data.legalForm != null) customer.legalForm = data.legalForm;
+        if (data.vatId != null) customer.vatId = data.vatId;
+        if (data.tradeRegisterNumber != null) customer.tradeRegisterNumber = data.tradeRegisterNumber;
         if (data.email != null) {
             // Prevent email collision with existing users
             UserEntity existing = UserEntity.findByEmail(data.email);
@@ -100,6 +110,12 @@ public class UserService {
         );
 
         return customer;
+    }
+
+    private static void validateLegalForm(String companyName, String legalForm) {
+        if (companyName != null && !companyName.isBlank() && (legalForm == null || legalForm.isBlank())) {
+            throw new BadRequestException("Rechtsform ist für Unternehmenskunden erforderlich.");
+        }
     }
 
     @Transactional

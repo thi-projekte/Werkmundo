@@ -90,11 +90,10 @@ export const DashboardView = () => {
               <option value="draft">Ohne Kunde als Entwurf speichern</option>
               {customers.map((customer) => (
                 <option key={customer.id} value={customer.id}>
-                  {[customer.firstName, customer.lastName]
+                  {customer.companyName?.trim() || [customer.firstName, customer.lastName]
                     .filter(Boolean)
                     .join(" ")
                     .trim() || customer.email}
-                  {customer.companyName ? ` · ${customer.companyName}` : ""}
                 </option>
               ))}
             </select>

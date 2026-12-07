@@ -81,6 +81,9 @@ public final class UserMapper {
         response.phoneNumber = customer.phoneNumber;
         response.profilePictureUrl = customer.profilePictureUrl;
         response.companyName = customer.companyName;
+        response.legalForm = customer.legalForm;
+        response.vatId = customer.vatId;
+        response.tradeRegisterNumber = customer.tradeRegisterNumber;
         response.street = customer.street;
         response.houseNumber = customer.houseNumber;
         response.zipCode = customer.zipCode;
