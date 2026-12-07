@@ -296,11 +296,11 @@ public class OfferResource {
 
     @POST
     @Path("/offers/{businessKey}/mail-dispatch-number")
+    @Consumes(MediaType.WILDCARD)
     @Produces(MediaType.APPLICATION_JSON)
     @RolesAllowed("OWNER")
     public Response reserveMailDispatchNumber(@PathParam("businessKey") String businessKey) {
-        String offerNumber = offerService.reserveMailDispatchNumber(businessKey, jwt.getSubject());
-        return Response.ok(java.util.Map.of("offerNumber", offerNumber)).build();
+        return Response.ok(offerService.reserveMailDispatchNumber(businessKey, jwt.getSubject())).build();
     }
 
     @POST
@@ -314,7 +314,8 @@ public class OfferResource {
                 businessKey,
                 jwt.getSubject(),
                 contact == null ? null : contact.companyEmail(),
-                contact == null ? null : contact.companyPhoneNumber());
+                contact == null ? null : contact.companyPhoneNumber(),
+                contact == null ? null : contact.snapshotReference());
         return Response.noContent().build();
     }
 
@@ -322,7 +323,8 @@ public class OfferResource {
             @jakarta.validation.constraints.Email
             @jakarta.validation.constraints.Size(max = 254) String companyEmail,
             @jakarta.validation.constraints.Size(max = 40)
-            @jakarta.validation.constraints.Pattern(regexp = "[+0-9 ()/\\-.]+") String companyPhoneNumber) {
+            @jakarta.validation.constraints.Pattern(regexp = "[+0-9 ()/\\-.]+") String companyPhoneNumber,
+            String snapshotReference) {
     }
 
 

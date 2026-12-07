@@ -23,6 +23,6 @@ public class CreateInvoiceDocumentUseCase {
 
         Document document = new Document(DocumentType.INVOICE, referenceId, ownerId, null, recipientEmail,
                 DocumentType.INVOICE.fileName(referenceId), pdf);
-        return repository.save(document);
+        return repository.saveFinal(document);
     }
 }

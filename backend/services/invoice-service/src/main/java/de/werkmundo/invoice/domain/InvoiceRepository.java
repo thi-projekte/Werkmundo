@@ -10,6 +10,8 @@ public interface InvoiceRepository {
 
     Optional<Invoice> findById(UUID id, String ownerId);
 
+    Optional<Invoice> findByOffer(String ownerId, String offerBusinessKey);
+
     List<Invoice> findByOwner(String ownerId);
 
     Optional<Invoice> findByIdempotencyKey(

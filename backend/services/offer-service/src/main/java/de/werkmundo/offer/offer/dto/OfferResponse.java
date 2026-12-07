@@ -17,6 +17,7 @@ public class OfferResponse {
     public String offerNumber;
     public String status;
     public String customerId;
+    public de.werkmundo.offer.offer.OfferSnapshot.Customer kundendaten;
     public String title;
     public String handwerkerId;
     public String speechSnippet;
@@ -29,6 +30,7 @@ public class OfferResponse {
     /** Von der KI geschätzte Arbeitsdauer in Stunden; {@code null}, wenn nicht ausgesprochen. */
     public BigDecimal geschaetzteArbeitsdauerStunden;
     public String annahmeToken;
+    public String snapshotReference;
     public String dispatchCompanyEmail;
     public String dispatchCompanyPhone;
 
@@ -45,13 +47,21 @@ public class OfferResponse {
         response.title = offer.title;
         response.handwerkerId = offer.handwerkerId;
         response.annahmeToken = offer.annahmeToken;
+        response.snapshotReference = offer.snapshot == null ? null : offer.snapshot.reference();
         response.speechSnippet = offer.speechSnippet;
         response.positions = offer.positions != null ? new java.util.ArrayList<>(offer.positions) : null;
+        if (offer.snapshot != null && !Offer.STATUS_ENTWURF.equals(offer.status)) {
+            response.customerId = offer.snapshot.customerId();
+            response.kundendaten = offer.snapshot.kundendaten();
+            response.positions = offer.snapshot.toPositions();
+        }
         response.statusHistory = offer.statusHistory != null ? new java.util.ArrayList<>(offer.statusHistory) : null;
         response.korrekturvorschlaege = offer.korrekturvorschlaege != null ? new java.util.ArrayList<>(offer.korrekturvorschlaege) : null;
         response.createdAt = offer.createdAt;
         response.updatedAt = offer.updatedAt;
-        response.gesamtPreis = offer.gesamtPreis;
+        response.gesamtPreis = offer.snapshot == null || Offer.STATUS_ENTWURF.equals(offer.status) ? offer.gesamtPreis
+                : offer.snapshot.positions().stream().map(p -> p.positionsPreis())
+                        .filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
         response.geschaetzteArbeitsdauerStunden = offer.geschaetzteArbeitsdauerStunden;
         response.dispatchCompanyEmail = offer.dispatchCompanyEmail;
         response.dispatchCompanyPhone = offer.dispatchCompanyPhone;

@@ -34,6 +34,6 @@ public class CreateOfferDocumentUseCase {
                 recipientEmail,
                 DocumentType.OFFER.fileName(businessKey),
                 pdf);
-        return repository.save(document);
+        return repository.saveFinal(document);
     }
 }

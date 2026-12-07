@@ -1,6 +1,7 @@
 package de.werkmundo.invoice.application;
 
 import de.werkmundo.invoice.domain.Invoice;
+import de.werkmundo.invoice.domain.InvoiceStatus;
 import de.werkmundo.invoice.domain.InvoiceCustomerSnapshot;
 import de.werkmundo.invoice.domain.InvoiceRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -87,7 +88,8 @@ public class CreateInvoiceDraftUseCase {
                 netTotal,
                 now,
                 now,
-                positions
+                positions,
+                InvoiceStatus.ENTWURF
         );
     }
 }
