@@ -1,15 +1,33 @@
 package de.werkmundo.invoice.api;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import de.werkmundo.invoice.domain.InvoiceStatus;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
+import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @QuarkusTest
 class InvoiceResourceTest {
+
+    @Inject
+    ObjectMapper objectMapper;
+
+    @Test
+    void keepsDraftStatusAsTextInApiResponse() throws Exception {
+        var response = new InvoiceResource.InvoiceDraftResponse(
+                UUID.randomUUID(), "offer-test", null, BigDecimal.ONE,
+                "EUR", InvoiceStatus.ENTWURF);
+
+        var json = objectMapper.readTree(objectMapper.writeValueAsBytes(response));
+        assertEquals("ENTWURF", json.get("status").asText());
+    }
 
     @Test
     void rejectsUnauthenticatedRequest() {

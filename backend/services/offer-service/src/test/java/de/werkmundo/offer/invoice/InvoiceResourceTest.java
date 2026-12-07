@@ -105,6 +105,11 @@ class InvoiceResourceTest {
             offer.gesamtPreis = new BigDecimal("300.00");
         }
 
+        if (Offer.STATUS_ANGENOMMEN.equals(status)) {
+            offer.snapshot = de.werkmundo.offer.offer.OfferSnapshot.from(
+                    offer, userServiceClient.getCustomer(1L));
+            Mockito.clearInvocations(userServiceClient);
+        }
         offer.persist();
         return offer;
     }
@@ -187,10 +192,169 @@ class InvoiceResourceTest {
                         .path("id");
         }
 
+        private Map<String, String> validInvoiceDetails() {
+                return Map.of("invoiceDate", "2026-12-06", "serviceDate", "2026-12-01",
+                        "name", "Testbetrieb", "street", "Testweg", "houseNumber", "1",
+                        "zipCode", "12345", "city", "Berlin", "taxNumber", "123/456/78901");
+        }
+
+        @Test
+        void processEndpointValidatesStoredDraftBeforeNumberingAndAllowsRetry() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                String endpoint = "/rechnungen/" + offer.businessKey + "/erstellen";
+                Number id = given().post(endpoint).then().statusCode(422)
+                        .body("fieldErrors['details.name']", notNullValue())
+                        .body("invoice.rechnungsnummer", nullValue())
+                        .extract().path("invoice.id");
+                // Der erste Prozessaufruf hat den editierbaren Entwurf trotz Prüfungsfehler gespeichert.
+                given().get("/rechnungen/" + id).then().statusCode(200)
+                        .body("rechnungsnummer", nullValue()).body("positions", hasSize(2));
+                Mockito.verify(processEngineClient, Mockito.never()).sendRechnungsentwurf(
+                        Mockito.eq(offer.businessKey), Mockito.anyString(), Mockito.any());
+
+                given().contentType(ContentType.JSON).body(Map.of("details", validInvoiceDetails(),
+                        "positions", List.of(Map.of("bezeichnung", "Gespeicherte Änderung", "menge", 0,
+                                "einheit", "Stück", "einzelPreis", 15))))
+                        .put("/rechnungen/" + id + "/positions").then().statusCode(200);
+                given().post(endpoint).then().statusCode(422)
+                        .body("fieldErrors['positions[0].menge']", notNullValue())
+                        .body("invoice.id", equalTo(id.intValue()))
+                        .body("invoice.rechnungsnummer", nullValue());
+                Mockito.verify(processEngineClient, Mockito.never()).sendRechnungsentwurf(
+                        Mockito.eq(offer.businessKey), Mockito.anyString(), Mockito.any());
+
+                given().contentType(ContentType.JSON).body(Map.of("positions", List.of(Map.of(
+                        "bezeichnung", "Korrigierte Position", "menge", 2, "einheit", "Stück", "einzelPreis", 15))))
+                        .put("/rechnungen/" + id + "/positions").then().statusCode(200);
+                given().post(endpoint).then().statusCode(204);
+                Mockito.verify(processEngineClient, Mockito.timeout(2000)).sendRechnungsentwurf(
+                        Mockito.eq(offer.businessKey), Mockito.argThat(json -> json.contains("Korrigierte Position")
+                                && json.contains("Testbetrieb") && json.contains("RE-")), Mockito.any());
+                String number = given().get("/rechnungen/" + id).then().statusCode(200)
+                        .body("gesamtPreis", equalTo(30.0f)).extract().path("rechnungsnummer");
+                assertNotNull(number);
+                // Wiederholungen verwenden den vorhandenen Eintrag auch nach dem Versand.
+                given().post(endpoint).then().statusCode(204);
+                given().contentType(ContentType.JSON).post("/rechnungen/" + id + "/mark-sent").then().statusCode(200);
+                given().post(endpoint).then().statusCode(204);
+                given().get("/rechnungen/angebot/" + offer.businessKey).then().statusCode(200)
+                        .body("id", equalTo(id.intValue())).body("rechnungsnummer", equalTo(number))
+                        .body("sentAt", notNullValue());
+                given().contentType(ContentType.JSON).body(Map.of("positions", List.of()))
+                        .put("/rechnungen/" + id + "/positions").then().statusCode(409);
+        }
+
+        @Test
+        void savesChangesBeforeValidationAndAllowsCorrection() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                Number id = createInvoiceDraftForNumberTest(offer);
+                var invalid = given().contentType(ContentType.JSON)
+                        .body(Map.of("details", Map.of("invoiceDate", "2026-02-30"),
+                                "kundendaten", Map.of("email", "ungueltig"),
+                                "positions", List.of(Map.of("bezeichnung", "", "menge", 0,
+                                        "einheit", "", "einzelPreis", -1))))
+                        .post("/rechnungen/" + id + "/prepare-send")
+                        .then().statusCode(422).extract().jsonPath();
+                assertEquals("Gültiges Datum angeben.", invalid.getString("fieldErrors['details.invoiceDate']"));
+                assertNotNull(invalid.getString("fieldErrors['details.name']"));
+                assertNotNull(invalid.getString("fieldErrors['details.taxNumber']"));
+                assertNotNull(invalid.getString("fieldErrors['kundendaten.email']"));
+                assertNotNull(invalid.getString("fieldErrors['positions[0].menge']"));
+                assertNotNull(invalid.getString("fieldErrors['positions[0].bezeichnung']"));
+                assertNotNull(invalid.getString("fieldErrors['positions[0].einheit']"));
+                assertNotNull(invalid.getString("fieldErrors['positions[0].einzelPreis']"));
+                given().get("/rechnungen/" + id).then().statusCode(200)
+                        .body("details.invoiceDate", equalTo("2026-02-30"))
+                        .body("kundendaten.email", equalTo("ungueltig"))
+                        .body("positions[0].menge", equalTo(0.0f))
+                        .body("rechnungsnummer", nullValue());
+                // Auch unvollständige Entwürfe können unabhängig von der Ausstellung gespeichert werden.
+                given().contentType(ContentType.JSON).body(Map.of("positions", List.of()))
+                        .put("/rechnungen/" + id + "/positions").then().statusCode(200);
+                given().contentType(ContentType.JSON).body("null")
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors.positions", notNullValue());
+                given().contentType(ContentType.JSON).body(Map.of(
+                        "details", validInvoiceDetails(),
+                        "kundendaten", Map.of("vorname", "Max", "nachname", "Mustermann",
+                                "email", "max@example.com", "strasse", "Testweg", "hausnummer", "1",
+                                "plz", "12345", "ort", "Berlin"),
+                        "positions", List.of(Map.of("bezeichnung", "Korrigierte Position", "menge", 2,
+                                "einheit", "Stück", "einzelPreis", 15))))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(200)
+                        .body("rechnungsnummer", notNullValue()).body("gesamtPreis", equalTo(30.0f));
+                QuarkusTransaction.requiringNew().run(() -> {
+                        Offer source = Offer.findById(offer.id);
+                        assertEquals("Fliesen", source.snapshot.positions().getFirst().bezeichnung());
+                });
+        }
+
+        @Test
+        void checksStoredAmountsAndTaxDetailsWithoutReplacingPositions() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                Number id = createInvoiceDraftForNumberTest(offer);
+                var details = new java.util.HashMap<>(validInvoiceDetails());
+                details.put("taxNumber", "keine Nummer");
+                details.put("vatId", "DE123");
+                given().contentType(ContentType.JSON).body(Map.of("details", details,
+                        "positions", List.of(Map.of("bezeichnung", "Material", "menge", 1,
+                                "einheit", "Stück", "einzelPreis", 25))))
+                        .put("/rechnungen/" + id + "/positions").then().statusCode(200);
+                QuarkusTransaction.requiringNew().run(() -> {
+                        Invoice stored = Invoice.findById(id.longValue());
+                        stored.gesamtPreis = new BigDecimal("999.00");
+                });
+                given().contentType(ContentType.JSON).body("null")
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors.gesamtPreis", notNullValue())
+                        .body("fieldErrors['details.taxNumber']", notNullValue())
+                        .body("fieldErrors['details.vatId']", notNullValue())
+                        .body("invoice.rechnungsnummer", nullValue());
+                var vatDetails = new java.util.HashMap<>(validInvoiceDetails());
+                vatDetails.remove("taxNumber");
+                vatDetails.put("vatId", "DE123456789");
+                given().contentType(ContentType.JSON).body(Map.of("details", vatDetails,
+                        "positions", List.of(Map.of("bezeichnung", "Material", "menge", 1,
+                                "einheit", "Stück", "einzelPreis", 25))))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(200);
+        }
+
+        @Test
+        void rejectsUnstorablePrecisionWithFieldErrorAndKeepsDraft() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                Number id = createInvoiceDraftForNumberTest(offer);
+                given().contentType(ContentType.JSON).body(Map.of("positions", List.of(Map.of(
+                        "bezeichnung", "Material", "menge", new BigDecimal("1.00001"),
+                        "einheit", "Stück", "einzelPreis", new BigDecimal("1.001")))))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors['positions[0].menge']", notNullValue())
+                        .body("fieldErrors['positions[0].einzelPreis']", notNullValue());
+                given().get("/rechnungen/" + id).then().statusCode(200)
+                        .body("positions", hasSize(2)).body("rechnungsnummer", nullValue());
+        }
+
+        @Test
+        void reportsOversizedTotalAndTextWithoutDatabaseFailure() {
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                Number id = createInvoiceDraftForNumberTest(offer);
+                var position = Map.of("bezeichnung", "Material", "menge", 1,
+                        "einheit", "Stück", "einzelPreis", new BigDecimal("6000000000000.00"));
+                given().contentType(ContentType.JSON).body(Map.of("positions", List.of(position, position)))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors.gesamtPreis", notNullValue());
+                var details = new java.util.HashMap<>(validInvoiceDetails());
+                details.put("name", "x".repeat(256));
+                given().contentType(ContentType.JSON).body(Map.of("details", details, "positions", List.of()))
+                        .post("/rechnungen/" + id + "/prepare-send").then().statusCode(422)
+                        .body("fieldErrors['details.name']", notNullValue());
+                given().get("/rechnungen/" + id).then().statusCode(200)
+                        .body("positions", hasSize(2)).body("rechnungsnummer", nullValue());
+        }
+
         private String prepareInvoiceForNumberTest(Number invoiceId) {
                 return given()
                         .contentType(ContentType.JSON)
-                        .body(Map.of("positions", List.of(Map.of(
+                        .body(Map.of("details", validInvoiceDetails(), "positions", List.of(Map.of(
                                 "bezeichnung", "Testposition",
                                 "menge", 1,
                                 "einheit", "Stück",
@@ -257,6 +421,31 @@ class InvoiceResourceTest {
                 .post("/rechnungen")
                 .then()
                 .statusCode(409);
+
+        QuarkusTransaction.requiringNew().run(() ->
+                assertEquals(0, Invoice.count("offerBusinessKey", offer.businessKey)));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+    }
+
+    @Test
+    void shouldRejectForeignAcceptedOfferWithoutCreatingInvoice() {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer storedOffer = Offer.findById(offer.id);
+            storedOffer.handwerkerId = "other-owner";
+        });
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("businessKey", offer.businessKey))
+                .when()
+                .post("/rechnungen")
+                .then()
+                .statusCode(403);
+
+        QuarkusTransaction.requiringNew().run(() ->
+                assertEquals(0, Invoice.count("offerBusinessKey", offer.businessKey)));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
     }
 
     /**
@@ -444,4 +633,182 @@ class InvoiceResourceTest {
                 .then()
                 .statusCode(404);
     }
+    @Test
+    void concurrentCreationReturnsOneInvoiceAndReusesIssuedInvoice() throws Exception {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var results = new java.util.ArrayList<java.util.concurrent.Future<Long>>();
+            for (int i = 0; i < 2; i++) {
+                results.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Teststart abgelaufen");
+                    }
+                    return given().contentType(ContentType.JSON)
+                            .body(Map.of("businessKey", offer.businessKey))
+                            .post("/rechnungen").then().statusCode(201)
+                            .extract().jsonPath().getLong("id");
+                }));
+            }
+            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            start.countDown();
+            Long id = results.get(0).get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(id, results.get(1).get(30, java.util.concurrent.TimeUnit.SECONDS));
+            QuarkusTransaction.requiringNew().run(() -> {
+                assertEquals(1, Invoice.count("offerBusinessKey", offer.businessKey));
+                Invoice invoice = Invoice.findById(id);
+                assertEquals(offer.positions.size(), invoice.positions.size());
+                invoice.rechnungsnummer = "RE-203-" + UUID.randomUUID();
+                invoice.sentAt = java.time.LocalDateTime.now();
+            });
+            Mockito.clearInvocations(userServiceClient);
+            var repeated = given().contentType(ContentType.JSON)
+                    .body(Map.of("businessKey", offer.businessKey))
+                    .post("/rechnungen").then().statusCode(201).extract().jsonPath();
+            assertEquals(id.longValue(), repeated.getLong("id"));
+            assertNotNull(repeated.getString("rechnungsnummer"));
+            assertNotNull(repeated.getString("sentAt"));
+            Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+            QuarkusTransaction.requiringNew().run(() ->
+                    assertEquals(1, Invoice.count("offerBusinessKey", offer.businessKey)));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void invoicesOnlyAcceptedStoredVersionAfterCustomerAndOfferChanges() {
+        Offer acceptedVersion = createOffer(Offer.STATUS_ENTWURF, true);
+        Offer laterDraft = createOffer(Offer.STATUS_ENTWURF, true);
+        var prepared = given().post("/offers/" + acceptedVersion.businessKey + "/mail-dispatch-number")
+                .then().statusCode(200).extract().jsonPath();
+        assertEquals("Max", prepared.getString("snapshot.kundendaten.vorname"));
+
+        CustomerDTO changedCustomer = new CustomerDTO();
+        changedCustomer.id = 1L;
+        changedCustomer.firstName = "Neue Stammdaten";
+        changedCustomer.email = "neu@example.com";
+        Mockito.when(userServiceClient.getCustomer(any())).thenReturn(changedCustomer);
+        given().contentType(ContentType.JSON)
+                .body(Map.of("snapshotReference", prepared.getString("snapshot.reference")))
+                .post("/offers/" + acceptedVersion.businessKey + "/mail-dispatch-confirmation")
+                .then().statusCode(204);
+        given().contentType(ContentType.JSON).body(Map.of("entscheidung", "angenommen"))
+                .post("/angebote/annahme/" + acceptedVersion.annahmeToken + "~" + prepared.getString("snapshot.reference"))
+                .then().statusCode(200);
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer current = Offer.findById(acceptedVersion.id);
+            current.positions.getFirst().bezeichnung = "Nachträglich anderer Datenstand";
+            current.positions.getFirst().einzelPreis = new BigDecimal("999.00");
+            Offer newer = Offer.findById(laterDraft.id);
+            newer.positions.stream().filter(p -> Integer.valueOf(1).equals(p.reihenfolge))
+                    .findFirst().orElseThrow().bezeichnung = "Neue Angebotsversion";
+        });
+        Mockito.clearInvocations(userServiceClient);
+        given().get("/offers/" + acceptedVersion.businessKey).then().statusCode(200)
+                .body("businessKey", equalTo(acceptedVersion.businessKey))
+                .body("status", equalTo("ANGENOMMEN"))
+                .body("kundendaten.vorname", equalTo("Max"))
+                .body("positions[0].bezeichnung", equalTo("Fliesen"));
+        var invoice = given().contentType(ContentType.JSON)
+                .body(Map.of("businessKey", acceptedVersion.businessKey))
+                .post("/rechnungen").then().statusCode(201).extract().jsonPath();
+        assertEquals(acceptedVersion.businessKey, invoice.getString("offerBusinessKey"));
+        assertEquals("Max", invoice.getString("kundendaten.vorname"));
+        assertEquals("Fliesen", invoice.getString("positions[0].bezeichnung"));
+        assertEquals(25.0, invoice.getDouble("positions[0].einzelPreis"));
+        assertEquals(10.0, invoice.getDouble("positions[0].menge"));
+        assertEquals("m²", invoice.getString("positions[0].einheit"));
+        assertEquals(300.0, invoice.getDouble("gesamtPreis"));
+        long invoiceId = invoice.getLong("id");
+        given().contentType(ContentType.JSON).body(Map.of("businessKey", laterDraft.businessKey))
+                .post("/rechnungen").then().statusCode(409);
+        QuarkusTransaction.requiringNew().run(() -> {
+            Invoice saved = Invoice.findById(invoiceId);
+            saved.kundeVorname = "Rechnung geändert";
+            saved.positions.getFirst().bezeichnung = "Rechnung geändert";
+        });
+        given().get("/offers/" + acceptedVersion.businessKey).then().statusCode(200)
+                .body("kundendaten.vorname", equalTo("Max"))
+                .body("positions[0].bezeichnung", equalTo("Fliesen"));
+        given().get("/offers/" + laterDraft.businessKey).then().statusCode(200)
+                .body("status", equalTo("ENTWURF"))
+                .body("positions.bezeichnung", hasItem("Neue Angebotsversion"));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+    }
+
+    @Test
+    void doesNotInventHistoricalDataForLegacyAcceptedOffer() {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer stored = Offer.findById(offer.id);
+            stored.snapshot = null;
+        });
+        given().contentType(ContentType.JSON).body(Map.of("businessKey", offer.businessKey))
+                .post("/rechnungen").then().statusCode(422);
+        QuarkusTransaction.requiringNew().run(() ->
+                assertEquals(0, Invoice.count("offerBusinessKey", offer.businessKey)));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+    }
+
+    @Test
+    void directManualAcceptanceAlsoCapturesCustomerAndPositions() {
+        Offer offer = createOffer(Offer.STATUS_ENTWURF, true);
+        given().contentType(ContentType.JSON).body(Map.of("status", "ANGENOMMEN"))
+                .put("/offers/" + offer.businessKey + "/status").then().statusCode(200);
+        Mockito.clearInvocations(userServiceClient);
+        given().get("/offers/" + offer.businessKey).then().statusCode(200)
+                .body("kundendaten.vorname", equalTo("Max"))
+                .body("positions[0].bezeichnung", equalTo("Fliesen"));
+        given().contentType(ContentType.JSON).body(Map.of("businessKey", offer.businessKey))
+                .post("/rechnungen").then().statusCode(201)
+                .body("kundendaten.vorname", equalTo("Max"));
+        Mockito.verify(userServiceClient, Mockito.never()).getCustomer(any());
+    }
+
+    @Test
+    void stalePreparationCannotConfirmAnotherDataStand() {
+        Offer offer = createOffer(Offer.STATUS_ENTWURF, true);
+        String first = given().post("/offers/" + offer.businessKey + "/mail-dispatch-number")
+                .then().statusCode(200).extract().jsonPath().getString("snapshot.reference");
+        String second = given().post("/offers/" + offer.businessKey + "/mail-dispatch-number")
+                .then().statusCode(200).extract().jsonPath().getString("snapshot.reference");
+        assertNotEquals(first, second);
+        given().contentType(ContentType.JSON).body(Map.of("snapshotReference", first))
+                .post("/offers/" + offer.businessKey + "/mail-dispatch-confirmation")
+                .then().statusCode(409);
+        given().get("/offers/" + offer.businessKey).then().body("status", equalTo("ENTWURF"));
+        given().contentType(ContentType.JSON).body(Map.of("snapshotReference", second))
+                .post("/offers/" + offer.businessKey + "/mail-dispatch-confirmation")
+                .then().statusCode(204);
+        given().contentType(ContentType.JSON).body(Map.of("entscheidung", "angenommen"))
+                .post("/angebote/annahme/" + offer.annahmeToken).then().statusCode(409);
+        given().get("/angebote/annahme/" + offer.annahmeToken + "~" + first)
+                .then().statusCode(409);
+        given().contentType(ContentType.JSON).body(Map.of("entscheidung", "angenommen"))
+                .post("/angebote/annahme/" + offer.annahmeToken + "~" + first)
+                .then().statusCode(409);
+        given().contentType(ContentType.JSON).body(Map.of("entscheidung", "angenommen"))
+                .post("/angebote/annahme/" + offer.annahmeToken + "~" + second)
+                .then().statusCode(200);
+    }
+
+    @Test
+    void customerChangeInvalidatesPreparedStand() {
+        Offer offer = createOffer(Offer.STATUS_ENTWURF, true);
+        String reference = given().post("/offers/" + offer.businessKey + "/mail-dispatch-number")
+                .then().statusCode(200).extract().jsonPath().getString("snapshot.reference");
+        given().contentType(ContentType.JSON).body(Map.of("customerId", 1))
+                .put("/offers/" + offer.businessKey + "/customer").then().statusCode(200);
+        given().contentType(ContentType.JSON).body(Map.of("snapshotReference", reference))
+                .post("/offers/" + offer.businessKey + "/mail-dispatch-confirmation")
+                .then().statusCode(409);
+        given().get("/offers/" + offer.businessKey).then().body("status", equalTo("ENTWURF"));
+    }
+
 }

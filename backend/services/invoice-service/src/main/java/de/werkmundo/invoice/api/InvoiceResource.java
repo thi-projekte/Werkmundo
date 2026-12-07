@@ -1,6 +1,7 @@
 package de.werkmundo.invoice.api;
 
 import de.werkmundo.invoice.application.CreateInvoiceFromOfferUseCase;
+import de.werkmundo.invoice.domain.InvoiceStatus;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -61,7 +62,8 @@ public class InvoiceResource {
                 invoice.offerBusinessKey(),
                 invoice.rechnungsnummer(),
                 invoice.gesamtPreis(),
-                "EUR"
+                "EUR",
+                invoice.status()
         );
     }
 
@@ -102,7 +104,8 @@ public class InvoiceResource {
             String offerBusinessKey,
             String rechnungsnummer,
             BigDecimal nettoGesamt,
-            String waehrung
+            String waehrung,
+            InvoiceStatus status
     ) {
     }
 }

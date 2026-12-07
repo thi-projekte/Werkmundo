@@ -2,6 +2,7 @@ import { authorizedFetch, authorizedJson, ApiError } from "../http/apiClient";
 import type { OfferRecord } from "./offerApi";
 
 export type InvoiceRecord = {
+  details?: InvoiceDetails | null;
   id: number;
   rechnungsnummer: string | null;
   sentAt?: string | null;
@@ -20,12 +21,24 @@ export type InvoiceRecord = {
   };
 };
 
+export type InvoiceDetails = {
+  invoiceDate: string; serviceDate: string;
+  name: string; street: string; houseNumber: string; zipCode: string; city: string;
+  email: string; taxNumber: string; vatId: string;
+};
+
+export class InvoiceValidationError extends Error {
+  constructor(message: string, public fieldErrors: Record<string, string>, public invoice?: InvoiceRecord) {
+    super(message);
+  }
+}
+
 export type InvoicePositionRecord = {
-  bezeichnung: string;
-  menge: number | string;
+  bezeichnung: string | null;
+  menge: number | string | null;
   einheit?: string;
-  einzelPreis: number | string;
-  positionsPreis: number | string;
+  einzelPreis: number | string | null;
+  positionsPreis: number | string | null;
   id?: number;
 };
 
@@ -64,6 +77,21 @@ export type CreatedDocument = {
   documentId: string;
 };
 
+export type DocumentSendAttempt = {
+  attemptId: string;
+  documentId: string;
+  recipientEmail: string;
+  attemptedAt: string;
+  completedAt?: string | null;
+  result: "IN_PROGRESS" | "SENT" | "FAILED" | "UNKNOWN";
+  errorMessage?: string | null;
+};
+
+export type SendAttemptOptions = {
+  attemptId: string;
+  resend: boolean;
+};
+
 const offerServiceUrl =
   import.meta.env.VITE_OFFER_SERVICE_URL || "http://localhost:8082";
 const documentServiceUrl =
@@ -71,6 +99,12 @@ const documentServiceUrl =
 
 export function listDocuments(): Promise<DocumentMetadata[]> {
   return authorizedJson<DocumentMetadata[]>(`${documentServiceUrl}/documents`);
+}
+
+export function getOfferDocumentMetadata(businessKey: string): Promise<DocumentMetadata> {
+  return authorizedJson<DocumentMetadata>(
+    `${documentServiceUrl}/documents/offers/${encodeURIComponent(businessKey)}`,
+  );
 }
 
 export function getDocumentOffers(): Promise<OfferRecord[]> {
@@ -92,20 +126,28 @@ export type InvoicePositionInput = Pick<
   "id" | "bezeichnung" | "menge" | "einheit" | "einzelPreis"
 >;
 
-export function saveInvoicePositions(id: number, positions: InvoicePositionInput[]) {
-  return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen/${id}/positions`, {
-    method: "PUT",
+async function updateInvoice(id: number, action: "positions" | "prepare-send", invoice: InvoiceRecord) {
+  const response = await authorizedFetch(`${offerServiceUrl}/rechnungen/${id}/${action}`, {
+    method: action === "positions" ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ positions }),
+    body: JSON.stringify({ positions: invoice.positions, details: invoice.details, kundendaten: invoice.kundendaten }),
   });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    if (response.status === 422 && body?.fieldErrors) {
+      throw new InvoiceValidationError(body.message, body.fieldErrors, body.invoice);
+    }
+    throw new ApiError(`Rechnung konnte nicht verarbeitet werden (HTTP ${response.status}).`, response.status);
+  }
+  return response.json() as Promise<InvoiceRecord>;
 }
 
-export function prepareInvoiceSending(id: number, positions: InvoicePositionInput[]) {
-  return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen/${id}/prepare-send`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ positions }),
-  });
+export function saveInvoicePositions(id: number, invoice: InvoiceRecord) {
+  return updateInvoice(id, "positions", invoice);
+}
+
+export function prepareInvoiceSending(id: number, invoice: InvoiceRecord) {
+  return updateInvoice(id, "prepare-send", invoice);
 }
 
 export function markInvoiceSent(id: number) {
@@ -114,15 +156,27 @@ export function markInvoiceSent(id: number) {
   });
 }
 
-export async function shareInvoice(reference: string): Promise<void> {
-  const response = await authorizedFetch(
-    `${documentServiceUrl}/documents/invoices/${encodeURIComponent(reference)}/share`,
-    { method: "POST" },
+export function getDocumentSendAttempts(
+  type: "OFFER" | "INVOICE",
+  reference: string,
+): Promise<DocumentSendAttempt[]> {
+  return authorizedJson<DocumentSendAttempt[]>(
+    `${documentServiceUrl}/documents/${type === "OFFER" ? "offers" : "invoices"}/${encodeURIComponent(reference)}/send-attempts`,
   );
+}
 
-  if (!response.ok) {
-    throw new ApiError(`Rechnungsversand fehlgeschlagen (HTTP ${response.status}).`, response.status);
-  }
+export function shareInvoice(
+  reference: string,
+  options: SendAttemptOptions,
+): Promise<DocumentSendAttempt> {
+  return authorizedJson<DocumentSendAttempt>(
+    `${documentServiceUrl}/documents/invoices/${encodeURIComponent(reference)}/share`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(options),
+    },
+  );
 }
 
 export function createInvoice(businessKey: string): Promise<InvoiceRecord> {
@@ -225,18 +279,15 @@ export async function fetchDocumentPdf(documentId: string): Promise<Blob> {
 export async function shareOffer(
   businessKey: string,
   accessLink: string,
-  documentId?: string,
-): Promise<void> {
-  const response = await authorizedFetch(
+  documentId: string,
+  options: SendAttemptOptions,
+): Promise<DocumentSendAttempt> {
+  return authorizedJson<DocumentSendAttempt>(
     `${documentServiceUrl}/documents/offers/${encodeURIComponent(businessKey)}/share`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accessLink, documentId }),
+      body: JSON.stringify({ accessLink, documentId, ...options }),
     },
   );
-
-  if (!response.ok) {
-    throw new ApiError(`E-Mail konnte nicht versendet werden (HTTP ${response.status}).`, response.status);
-  }
 }

@@ -44,6 +44,11 @@ public class Offer extends BaseEntity {
     @Column(name = "request_text", columnDefinition = "TEXT")
     public List<String> customerChangeRequests = new ArrayList<>();
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @jakarta.persistence.Convert(converter = OfferSnapshotConverter.class)
+    @Column(name = "offer_snapshot", columnDefinition = "TEXT")
+    public OfferSnapshot snapshot;
+
     // Status Konstanten
     public static final String STATUS_ERFASST = "ERFASST";
     public static final String STATUS_ENTWURF = "ENTWURF";

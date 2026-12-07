@@ -1,6 +1,7 @@
 package de.werkmundo.invoice.infrastructure;
 
 import de.werkmundo.invoice.domain.Invoice;
+import de.werkmundo.invoice.domain.InvoiceStatus;
 import de.werkmundo.invoice.domain.InvoiceCustomerSnapshot;
 import de.werkmundo.invoice.domain.InvoicePosition;
 import de.werkmundo.invoice.domain.InvoicePositionType;
@@ -42,7 +43,9 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
     @Transactional
     public void insert(Invoice invoice) {
         try (Connection connection = dataSource.get().getConnection()) {
-            insertInvoice(connection, invoice, null);
+            if (!insertInvoice(connection, invoice, null)) {
+                throw new WebApplicationException("Für dieses Angebot existiert bereits eine Rechnung", 409);
+            }
             insertPositions(connection, invoice);
         } catch (SQLException exception) {
             throw new IllegalStateException(
@@ -66,10 +69,12 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
                 return invoice;
             }
 
-            Invoice existing = findByIdempotencyKey(
-                    connection, invoice.ownerId(), idempotencyKey)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Die bereits erstellte Rechnung wurde nicht gefunden"));
+            var existingForKey = findByIdempotencyKey(connection, invoice.ownerId(), idempotencyKey);
+            Invoice existing = existingForKey.isPresent()
+                    ? existingForKey.get()
+                    : findByOffer(connection, invoice.ownerId(), invoice.offerBusinessKey())
+                            .orElseThrow(() -> new IllegalStateException(
+                                    "Die bereits erstellte Rechnung wurde nicht gefunden"));
 
             if (!existing.offerBusinessKey().equals(invoice.offerBusinessKey())) {
                 throw new WebApplicationException(
@@ -83,6 +88,27 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
             throw new IllegalStateException(
                     "Rechnung konnte nicht gespeichert oder geladen werden",
                     exception);
+        }
+    }
+
+    @Override
+    public Optional<Invoice> findByOffer(String ownerId, String offerBusinessKey) {
+        try (Connection connection = dataSource.get().getConnection()) {
+            return findByOffer(connection, ownerId, offerBusinessKey);
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Rechnung zum Angebot konnte nicht geladen werden", exception);
+        }
+    }
+
+    private Optional<Invoice> findByOffer(
+            Connection connection, String ownerId, String offerBusinessKey) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "SELECT * FROM invoices WHERE owner_id = ? AND offer_business_key = ?")) {
+            statement.setString(1, ownerId);
+            statement.setString(2, offerBusinessKey);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? Optional.of(readInvoice(connection, result)) : Optional.empty();
+            }
         }
     }
 
@@ -196,11 +222,10 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
                     id, owner_id, offer_business_key, rechnungsnummer,
                     kunde_vorname, kunde_nachname, kunde_email,
                     kunde_strasse, kunde_hausnummer, kunde_plz, kunde_ort,
-                    gesamt_preis, created_at, updated_at, idempotency_key
+                    gesamt_preis, created_at, updated_at, idempotency_key, status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT ON CONSTRAINT invoices_owner_idempotency_unique
-                DO NOTHING
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
                 """;
 
         try (var statement = connection.prepareStatement(sql)) {
@@ -223,6 +248,7 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
             statement.setObject(
                     14, invoice.updatedAt().atOffset(ZoneOffset.UTC));
             statement.setObject(15, idempotencyKey);
+            statement.setString(16, invoice.status() == null ? null : invoice.status().name());
 
             return statement.executeUpdate() == 1;
         }
@@ -263,6 +289,7 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
             throws SQLException {
 
         UUID id = row.getObject("id", UUID.class);
+        String status = row.getString("status");
 
         var customer = new InvoiceCustomerSnapshot(
                 row.getString("kunde_vorname"),
@@ -283,7 +310,8 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
                 row.getBigDecimal("gesamt_preis"),
                 row.getObject("created_at", OffsetDateTime.class).toInstant(),
                 row.getObject("updated_at", OffsetDateTime.class).toInstant(),
-                readPositions(connection, id)
+                readPositions(connection, id),
+                status == null ? null : InvoiceStatus.valueOf(status)
         );
     }
 

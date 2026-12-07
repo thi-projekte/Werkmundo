@@ -67,6 +67,12 @@ public class InvoiceOfferLoader {
                     422);
         }
 
+        if (offer.kundendaten() == null) {
+            throw new WebApplicationException(
+                    "Die festgehaltenen Kundendaten des angenommenen Angebots fehlen",
+                    422);
+        }
+
         if (offer.positions() == null || offer.positions().isEmpty()) {
             throw new WebApplicationException(
                     "Das Angebot enthält keine Positionen",

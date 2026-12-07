@@ -8,6 +8,7 @@ import de.werkmundo.invoice.domain.InvoiceCustomerSnapshot;
 import de.werkmundo.invoice.domain.InvoicePosition;
 import de.werkmundo.invoice.domain.InvoicePositionType;
 import de.werkmundo.invoice.domain.InvoiceRepository;
+import de.werkmundo.invoice.domain.InvoiceStatus;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -77,6 +78,7 @@ class PostgresInvoiceRepositoryTest {
         assertEquals(owner, loaded.ownerId());
         assertEquals(invoice.offerBusinessKey(), loaded.offerBusinessKey());
         assertNull(loaded.rechnungsnummer());
+        assertEquals(InvoiceStatus.ENTWURF, loaded.status());
         assertEquals(invoice.kundendaten(), loaded.kundendaten());
         assertEquals(invoice.gesamtPreis(), loaded.gesamtPreis());
         assertEquals(invoice.createdAt(), loaded.createdAt());
@@ -210,7 +212,8 @@ class PostgresInvoiceRepositoryTest {
                 total,
                 timestamp,
                 timestamp,
-                positions
+                positions,
+                InvoiceStatus.ENTWURF
         );
     }
 

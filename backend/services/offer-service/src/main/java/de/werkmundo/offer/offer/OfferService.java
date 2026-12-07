@@ -80,6 +80,9 @@ public class OfferService {
     OsrmClient osrmClient;
 
     @Inject
+    OfferSnapshotCapture snapshotCapture;
+
+    @Inject
     ObjectMapper objectMapper;
 
     /**
@@ -373,7 +376,7 @@ public class OfferService {
             String handwerkerId,
             UpdateDraftPositionsRequest request) {
 
-        Offer offer = findOwnOfferOrThrow(businessKey, handwerkerId);
+        Offer offer = findOwnOfferOrThrow(businessKey, handwerkerId, LockModeType.PESSIMISTIC_WRITE);
 
         if (!Offer.STATUS_ENTWURF.equals(offer.status)) {
             throw new jakarta.ws.rs.WebApplicationException(
@@ -434,6 +437,7 @@ public class OfferService {
         offer.positions.addAll(updatedPositions);
         offer.gesamtPreis = total;
 
+        offer.snapshot = null;
         return OfferResponse.fromEntity(offer);
     }
 
@@ -449,7 +453,7 @@ public class OfferService {
                     "Eine g├╝ltige Kunden-ID ist erforderlich");
         }
 
-        Offer offer = findOwnOfferOrThrow(businessKey, handwerkerId);
+        Offer offer = findOwnOfferOrThrow(businessKey, handwerkerId, LockModeType.PESSIMISTIC_WRITE);
 
         if (!Offer.STATUS_ENTWURF.equals(offer.status)) {
             throw new jakarta.ws.rs.WebApplicationException(
@@ -467,6 +471,7 @@ public class OfferService {
 
         offer.customerId = customerId.toString();
 
+        offer.snapshot = null;
         return OfferResponse.fromEntity(offer);
     }
 
@@ -870,9 +875,7 @@ public class OfferService {
             throw new WebApplicationException("Token darf nicht leer sein.", 400);
         }
 
-        Offer offer = Offer.find("annahmeToken", token)
-                .withLock(LockModeType.PESSIMISTIC_WRITE)
-                .firstResult();
+        Offer offer = findOfferByCustomerToken(token);
 
         if (offer == null) {
             throw new WebApplicationException("Angebot nicht gefunden.", 404);
@@ -993,7 +996,8 @@ public class OfferService {
      */
     @Transactional
     public void setStatusVersendet(String businessKey) {
-        Offer offer = Offer.find("businessKey", businessKey).firstResult();
+        Offer offer = Offer.find("businessKey", businessKey)
+                .withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
         if (offer == null) {
             throw new WebApplicationException("Angebot mit BusinessKey " + businessKey + " nicht gefunden", 404);
         }
@@ -1002,6 +1006,7 @@ public class OfferService {
             throw new WebApplicationException("Angebot befindet sich nicht im Status VERSANDBEREIT", 409);
         }
 
+        snapshotCapture.capture(offer);
         ensureOfferNumber(offer);
         offer.status = Offer.STATUS_VERSENDET;
 
@@ -1015,10 +1020,15 @@ public class OfferService {
     }
 
     @Transactional
-    public void confirmMailDispatch(String businessKey, String userId, String companyEmail, String companyPhoneNumber) {
+    public void confirmMailDispatch(String businessKey, String userId, String companyEmail, String companyPhoneNumber, String snapshotReference) {
         Offer offer = findOwnOfferOrThrow(
                 businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
 
+        if (offer.snapshot == null || snapshotReference == null
+                || !snapshotReference.equals(offer.snapshot.reference())) {
+            throw new WebApplicationException(
+                    "Der vorbereitete Angebotsstand ist nicht mehr aktuell. Bitte das Angebot erneut prüfen.", 409);
+        }
         if (Offer.STATUS_VERSENDET.equals(offer.status)) {
             return;
         }
@@ -1046,7 +1056,7 @@ public class OfferService {
 
 
     @Transactional
-    public String reserveMailDispatchNumber(String businessKey, String userId) {
+    public MailDispatchPreparation reserveMailDispatchNumber(String businessKey, String userId) {
         Offer offer = findOwnOfferOrThrow(
                 businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
 
@@ -1056,10 +1066,14 @@ public class OfferService {
                     "Dieses Angebot kann nicht für den Versand vorbereitet werden.", 409);
         }
 
+        offer.snapshot = null;
+        snapshotCapture.capture(offer);
         ensureOfferNumber(offer);
-        return offer.angebotsnummer;
+        return new MailDispatchPreparation(offer.angebotsnummer, offer.snapshot);
     }
 
+
+    public record MailDispatchPreparation(String offerNumber, OfferSnapshot snapshot) {}
 
     private void ensureOfferNumber(Offer offer) {
         if (offer.angebotsnummer == null || offer.angebotsnummer.isBlank()) {
@@ -1154,6 +1168,7 @@ public class OfferService {
             }
 
             if (Offer.STATUS_ANGENOMMEN.equals(targetStatus)) {
+                if (draft) snapshotCapture.capture(offer);
                 ensureOfferNumber(offer);
             }
 
@@ -1193,7 +1208,7 @@ public class OfferService {
             throw new WebApplicationException("Token darf nicht leer sein", 400);
         }
 
-        Offer offer = Offer.find("annahmeToken", token).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
+        Offer offer = findOfferByCustomerToken(token);
         if (offer == null) {
             throw new WebApplicationException("Angebot mit Token nicht gefunden", 404);
         }
@@ -1203,4 +1218,21 @@ public class OfferService {
 
         return OfferResponse.fromEntity(offer);
     }
+    private Offer findOfferByCustomerToken(String token) {
+        int separator = token.lastIndexOf('~');
+        String accessToken = separator < 0 ? token : token.substring(0, separator);
+        Offer offer = Offer.find("annahmeToken", accessToken)
+                .withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
+        if (offer != null && separator < 0 && offer.snapshot != null
+                && offer.snapshot.reference() != null) {
+            throw new WebApplicationException("Der Kundenlink enthält keine Angebotsstand-Referenz.", 409);
+        }
+        if (offer != null && separator >= 0
+                && (offer.snapshot == null
+                    || !token.substring(separator + 1).equals(offer.snapshot.reference()))) {
+            throw new WebApplicationException("Dieser Kundenlink gehört zu einem überholten Angebotsstand.", 409);
+        }
+        return offer;
+    }
+
 }

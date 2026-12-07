@@ -15,6 +15,8 @@ import java.util.List;
  */
 public class InvoiceResponse {
 
+    public de.werkmundo.offer.invoice.InvoiceDetails details;
+
     public Long id;
     public String rechnungsnummer;
     public String offerBusinessKey;
@@ -32,7 +34,7 @@ public class InvoiceResponse {
 
     /**
      * Snapshot der Kundendaten zum Zeitpunkt der Rechnungserstellung.
-     * Kein Join, keine FK – die Daten sind in der Rechnung unveränderlich gespeichert.
+     * Kein Join, keine FK – eigene Kopie, im Rechnungsentwurf korrigierbar.
      */
     public static class KundendatenSnapshot {
         public String vorname;
@@ -52,6 +54,7 @@ public class InvoiceResponse {
         }
 
         InvoiceResponse response = new InvoiceResponse();
+        response.details = invoice.details;
         response.id = invoice.id;
         response.rechnungsnummer = invoice.rechnungsnummer;
         response.offerBusinessKey = invoice.offerBusinessKey;
