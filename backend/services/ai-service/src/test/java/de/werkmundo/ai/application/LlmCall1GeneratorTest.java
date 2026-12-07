@@ -15,6 +15,7 @@ import org.mockito.Mockito;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -84,5 +85,28 @@ class LlmCall1GeneratorTest {
         when(llm.complete(anyString(), anyString())).thenReturn("Tut mir leid, das kann ich nicht.");
 
         assertEquals(4.0, generator.generate(ERSTANGEBOT).geschaetzteArbeitsdauerStunden());
+    }
+
+    @Test
+    void ohneStubBeiFehler_wirftStattWallboxBeispiel() {
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.complete(anyString(), anyString())).thenThrow(new LlmException("503"));
+
+        assertThrows(LlmException.class, () -> generator.generate(ERSTANGEBOT, false));
+    }
+
+    @Test
+    void jsonMitTextDrumherum_wirdGeparst() {
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.complete(anyString(), anyString())).thenReturn("""
+                Hier ist das Ergebnis:
+                ```json
+                {"strukturierteAngebotspositionen":{"leistungen":[],
+                  "material":[{"bezeichnung":"Doppelsteckdose","menge":3,"einheit":"Stk"}],"notizen":[]}}
+                ```
+                """);
+
+        assertEquals("Doppelsteckdose", generator.generate(ERSTANGEBOT, false)
+                .strukturierteAngebotspositionen().material().get(0).bezeichnung());
     }
 }

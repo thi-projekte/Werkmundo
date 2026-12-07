@@ -35,7 +35,17 @@ public class LlmCall1Generator {
         this.stub = stub;
     }
 
+    /** Mit Stub-Fallback bei LLM-Fehler (Process-Engine-Pfad: der Prozess darf nicht haengen bleiben). */
     public ErgebnisKi generate(AnalyseAuftrag auftrag) {
+        return generate(auftrag, true);
+    }
+
+    /**
+     * @param stubBeiFehler {@code false}: ein LLM-/Parse-Fehler wird als {@link LlmException} geworfen,
+     *                      statt das Wallbox-Beispiel zu liefern. Sonst bekaeme der Handwerker ein Angebot,
+     *                      das mit seiner Spracheingabe nichts zu tun hat. Ohne Key gibt es weiterhin den Stub.
+     */
+    public ErgebnisKi generate(AnalyseAuftrag auftrag, boolean stubBeiFehler) {
         if (!llm.isConfigured()) {
             LOG.warnf("Kein LLM konfiguriert (MEGALLM_API_KEY fehlt) - Stub-Fallback (%s, businessKey=%s).",
                     auftrag.typ(), auftrag.businessKey());
@@ -50,6 +60,11 @@ public class LlmCall1Generator {
             LOG.infof("LLM-Call 1 erfolgreich (%s, businessKey=%s).", auftrag.typ(), auftrag.businessKey());
             return ergebnis;
         } catch (RuntimeException e) {
+            if (!stubBeiFehler) {
+                LOG.errorf("LLM-Call 1 fehlgeschlagen (%s, businessKey=%s): %s",
+                        auftrag.typ(), auftrag.businessKey(), e.getMessage());
+                throw e instanceof LlmException le ? le : new LlmException("LLM-Call 1 fehlgeschlagen: " + e.getMessage(), e);
+            }
             LOG.errorf(e, "LLM-Call 1 fehlgeschlagen - Stub-Fallback (%s, businessKey=%s).",
                     auftrag.typ(), auftrag.businessKey());
             return stub.generate(auftrag.typ());
