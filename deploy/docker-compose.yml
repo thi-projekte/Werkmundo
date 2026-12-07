@@ -256,8 +256,8 @@ services:
       HTTP_PORT: "8086"
       MEGALLM_API_KEY: ${MEGALLM_API_KEY:-}
       MEGALLM_MODEL: ${MEGALLM_MODEL:-gemini-3-flash-preview}
-      # google-gemma-4-26b gibt es bei MegaLLM nicht mehr
-      MEGALLM_MODEL_FALLBACK: ${MEGALLM_MODEL_FALLBACK:-gemini-3.5-flash}
+      # Fallbacks kommagetrennt, der Reihe nach; auch andere Anbieter, falls Gemini komplett ausfällt.
+      MEGALLM_MODEL_FALLBACK: ${MEGALLM_MODEL_FALLBACK:-gemini-3.6-flash,gemini-3.5-flash,claude-haiku-4-5-20251001,gpt-4o,deepseek-v4.1-flash}
       CATALOG_MOCK_ENABLED: ${CATALOG_MOCK_ENABLED:-false}
       CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://werkmundo-catalog:8080}
       AI_SECURITY_ENABLED: "false"

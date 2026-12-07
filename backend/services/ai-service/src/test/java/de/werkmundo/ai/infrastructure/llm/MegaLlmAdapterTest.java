@@ -75,8 +75,8 @@ class MegaLlmAdapterTest {
         });
 
         assertEquals("OK vom Fallback", adapter(client, "primaer", "fallback").complete("sys", "user"));
-        // 1 Versuch + 3 Retries auf dem Primaermodell, dann 1x Fallback
-        assertEquals(MegaLlmAdapter.MAX_RETRIES + 2, models.size());
+        // Mit Fallback nur 1 Versuch + 1 Retry auf dem Primaermodell, dann 1x Fallback
+        assertEquals(3, models.size());
         assertEquals("fallback", models.get(models.size() - 1));
     }
 
@@ -109,6 +109,34 @@ class MegaLlmAdapterTest {
         Mockito.when(client.complete(Mockito.anyString(), Mockito.any(ChatRequest.class))).thenReturn(leer);
 
         assertThrows(LlmException.class, () -> adapter(client, "gleich", "gleich").complete("sys", "user"));
+        Mockito.verify(client, Mockito.times(1)).complete(Mockito.anyString(), Mockito.any(ChatRequest.class));
+    }
+
+    @Test
+    void mehrereFallbacks_werdenDerReiheNachProbiert() {
+        List<String> models = new ArrayList<>();
+        MegaLlmClient client = Mockito.mock(MegaLlmClient.class);
+        Mockito.when(client.complete(Mockito.anyString(), Mockito.any(ChatRequest.class))).thenAnswer(inv -> {
+            ChatRequest req = inv.getArgument(1);
+            models.add(req.model());
+            return switch (req.model()) {
+                case "gemini-a" -> status(503);
+                case "gemini-b" -> status(400);
+                default -> ok("OK von " + req.model());
+            };
+        });
+
+        assertEquals("OK von claude", adapter(client, "gemini-a", " gemini-b, gemini-a ,,claude,gpt").complete("sys", "user"));
+        assertEquals(List.of("gemini-a", "gemini-a", "gemini-b", "claude"), models);
+    }
+
+    @Test
+    void http401_keinWeiteresModell() {
+        MegaLlmClient client = Mockito.mock(MegaLlmClient.class);
+        Response unauthorized = status(401);
+        Mockito.when(client.complete(Mockito.anyString(), Mockito.any(ChatRequest.class))).thenReturn(unauthorized);
+
+        assertThrows(LlmException.class, () -> adapter(client, "primaer", "fallback").complete("sys", "user"));
         Mockito.verify(client, Mockito.times(1)).complete(Mockito.anyString(), Mockito.any(ChatRequest.class));
     }
 }

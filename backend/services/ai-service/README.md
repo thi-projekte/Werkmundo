@@ -60,7 +60,7 @@ Frontend → offer-service → Process Engine ──POST /ai/process──▶ ai
 - **LLM-Call 1 (Extraktion):** Sprachschnipsel + Vorlage (bzw. bestehende Positionen + Korrektur) → `leistungen`, `material`, `notizen`, `korrekturvorschlaege`, `geschaetzteArbeitsdauerStunden`
 - **LLM-Call 2 (Produktauswahl):** pro Materialposition Kandidaten aus dem Katalog suchen, das LLM wählt genau einen oder `KEIN_TREFFER` → `katalogProduktId`
 - **Datenschutz:** Preise gehen nie an die KI. Der offer-service ergänzt sie über die `katalogProduktId`.
-- **Fallbacks:** ohne LLM / bei LLM-Fehler → Stub (Call 1) bzw. Top-Suchtreffer (Call 2); Modell-Fallback `gemini-3-flash-preview` → `google-gemma-4-26b`.
+- **Fallbacks:** ohne LLM / bei LLM-Fehler → Stub (Call 1) bzw. Top-Suchtreffer (Call 2); Modell-Fallback `gemini-3-flash-preview` → Liste aus `MEGALLM_MODEL_FALLBACK` (kommagetrennt, auch Nicht-Gemini-Modelle).
 
 Schnittstellen als JSON-Schema: [contracts/ai/AiAnalysisRequest.json](contracts/ai/AiAnalysisRequest.json),
 [contracts/ai/AiAnalysisResult.json](contracts/ai/AiAnalysisResult.json),
@@ -113,7 +113,7 @@ Alles per Env-Variable (Vorlage: [.env.example](.env.example)). Wichtigste Werte
 |---|---|---|
 | `HTTP_PORT` | `8086` | Port (8081–8085 und 8090 belegt das lokale Setup) |
 | `MEGALLM_API_KEY` | leer → Stub | API-Key für MegaLLM, **nie committen** |
-| `MEGALLM_MODEL` / `MEGALLM_MODEL_FALLBACK` | `gemini-3-flash-preview` / `google-gemma-4-26b` | Modellwahl |
+| `MEGALLM_MODEL` / `MEGALLM_MODEL_FALLBACK` | `gemini-3-flash-preview` / `gemini-3.6-flash,gemini-3.5-flash,claude-haiku-4-5-20251001,gpt-4o,deepseek-v4.1-flash` | Modellwahl |
 | `CATALOG_MOCK_ENABLED` | `true` | `false` = echter catalog-service |
 | `CATALOG_SERVICE_URL` | `http://localhost:8083` | catalog-service |
 | `CAMUNDA_ENGINE_URL` | `http://localhost:8085/engine-rest` | Process Engine |
