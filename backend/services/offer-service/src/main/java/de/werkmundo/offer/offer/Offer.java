@@ -29,6 +29,9 @@ public class Offer extends BaseEntity {
     @Column(name = "offer_title")
     public String title;
 
+    @Column(name = "source_offer_business_key")
+    public String sourceOfferBusinessKey;
+
     @com.fasterxml.jackson.annotation.JsonIgnore
     @Column(name = "customer_access_token_hash")
     public String customerAccessTokenHash;

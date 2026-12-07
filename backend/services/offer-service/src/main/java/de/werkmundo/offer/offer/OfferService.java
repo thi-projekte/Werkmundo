@@ -366,6 +366,68 @@ public class OfferService {
         return OfferResponse.fromEntity(offer);
     }
 
+    @Transactional
+    public OfferResponse duplicateOffer(String businessKey, String handwerkerId) {
+        Offer original = findOwnOfferOrThrow(businessKey, handwerkerId);
+
+        Offer duplicate = new Offer();
+        duplicate.businessKey = "angebot-" + UUID.randomUUID();
+        duplicate.handwerkerId = handwerkerId;
+        duplicate.sourceOfferBusinessKey = original.businessKey;
+        duplicate.customerId = original.customerId;
+        duplicate.title = duplicateTitle(original, handwerkerId);
+        duplicate.status = Offer.STATUS_ENTWURF;
+
+        for (OfferPosition originalPosition : original.positions) {
+            OfferPosition position = new OfferPosition();
+            position.offer = duplicate;
+            position.type = OfferPositionType.OTHER;
+            position.hersteller = originalPosition.hersteller;
+            position.bezeichnung = originalPosition.bezeichnung;
+            position.beschreibung = originalPosition.beschreibung;
+            position.menge = originalPosition.menge;
+            position.einheit = originalPosition.einheit;
+            position.einzelPreis = originalPosition.einzelPreis;
+            if (position.einzelPreis == null
+                    && originalPosition.positionsPreis != null
+                    && originalPosition.menge != null
+                    && originalPosition.menge.signum() > 0) {
+                position.einzelPreis = originalPosition.positionsPreis
+                        .divide(originalPosition.menge, 2, RoundingMode.HALF_UP);
+            }
+            position.positionsPreis = originalPosition.positionsPreis;
+            position.reihenfolge = originalPosition.reihenfolge;
+            duplicate.positions.add(position);
+        }
+
+        berechneGesamtpreis(duplicate);
+        OfferStatusHistory history = new OfferStatusHistory();
+        history.offer = duplicate;
+        history.status = Offer.STATUS_ENTWURF;
+        history.notiz = "Als Entwurf aus Angebot " + original.businessKey + " übernommen";
+        duplicate.statusHistory.add(history);
+
+        duplicate.persist();
+        return OfferResponse.fromEntity(duplicate);
+    }
+
+    private String duplicateTitle(Offer original, String handwerkerId) {
+        String baseTitle = original.title == null || original.title.isBlank()
+                ? "Angebot"
+                : original.title.trim();
+        String copyTitle = baseTitle + " - Kopie";
+        if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, copyTitle).count() == 0) {
+            return copyTitle;
+        }
+
+        for (int copyNumber = 2; ; copyNumber++) {
+            copyTitle = baseTitle + " - Kopie (" + copyNumber + ")";
+            if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, copyTitle).count() == 0) {
+                return copyTitle;
+            }
+        }
+    }
+
 
     @Transactional
     public OfferResponse updateDraftPositions(
@@ -1046,7 +1108,7 @@ public class OfferService {
 
 
     @Transactional
-    public String reserveMailDispatchNumber(String businessKey, String userId) {
+    public OfferResponse reserveMailDispatchNumber(String businessKey, String userId) {
         Offer offer = findOwnOfferOrThrow(
                 businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
 
@@ -1057,7 +1119,10 @@ public class OfferService {
         }
 
         ensureOfferNumber(offer);
-        return offer.angebotsnummer;
+        if (offer.annahmeToken == null || offer.annahmeToken.isBlank()) {
+            offer.annahmeToken = UUID.randomUUID().toString();
+        }
+        return OfferResponse.fromEntity(offer);
     }
 
 

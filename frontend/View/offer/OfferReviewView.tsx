@@ -595,13 +595,13 @@ export function OfferReviewView() {
     || (sendInProgress ? "Für dieses Angebot läuft bereits ein Versand." : undefined)
     || (!resendAllowed && !documentParties?.recipientEmail?.trim()
       ? "Beim Kunden ist keine E-Mail-Adresse hinterlegt."
-      : !offer?.annahmeToken
+      : resendAllowed && !offer?.annahmeToken
         ? "Für dieses Angebot fehlt der Kundenlink."
         : undefined);
 
   const send = async () => {
     if (
-      busy || !offer?.annahmeToken || mailBlockedReason
+      busy || !offer || mailBlockedReason
       || !positions.length || hasUnsavedChanges
     ) return;
     if (!resendAllowed && (!offer.customerId || !documentParties)) return;
@@ -622,9 +622,9 @@ export function OfferReviewView() {
       if (resendAllowed) {
         documentId = await getStoredOfferDocumentId(businessKey, sendAttempts);
       } else {
-        if (!numberedOffer.offerNumber) {
-          const { offerNumber } = await reserveOfferMailDispatchNumber(businessKey);
-          numberedOffer = { ...offer, offerNumber };
+        if (!numberedOffer.offerNumber || !numberedOffer.annahmeToken) {
+          const { offerNumber, annahmeToken } = await reserveOfferMailDispatchNumber(businessKey);
+          numberedOffer = { ...offer, offerNumber, annahmeToken };
           setOffer(numberedOffer);
         }
 
@@ -644,9 +644,12 @@ export function OfferReviewView() {
       if (!numberedOffer.offerNumber && resendAllowed) {
         throw new Error("Für den erneuten Versand fehlt die ursprüngliche Angebotsnummer.");
       }
+      if (!numberedOffer.annahmeToken) {
+        throw new Error("Für dieses Angebot konnte kein Kundenlink erstellt werden.");
+      }
 
       const accessLink = new URL(
-        `/angebote/annahme/${encodeURIComponent(offer.annahmeToken)}`,
+        `/angebote/annahme/${encodeURIComponent(numberedOffer.annahmeToken)}`,
         window.location.origin,
       ).toString();
 
@@ -824,6 +827,16 @@ const downloadPdf = async () => {
             <span><small>Angebotsnummer</small><strong>{offer.offerNumber || "Noch nicht vergeben"}</strong></span>
             <span><small>Datum</small><strong>{offer.createdAt ? new Date(offer.createdAt).toLocaleDateString("de-DE") : "—"}</strong></span>
             <span><small>Gültig bis</small><strong>{formatOfferValidUntil(offer.createdAt)}</strong></span>
+            {offer.sourceOfferBusinessKey && (
+              <span>
+                <Link
+                  className="wm-button wm-button-primary wm-offer-source-link"
+                  to={`/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey)}/bearbeiten`}
+                >
+                  Ursprungsangebot öffnen
+                </Link>
+              </span>
+            )}
           </section>
 
           <section className="wm-offer-edit-grid">

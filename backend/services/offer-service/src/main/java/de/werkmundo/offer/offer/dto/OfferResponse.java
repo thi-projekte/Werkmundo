@@ -18,6 +18,7 @@ public class OfferResponse {
     public String status;
     public String customerId;
     public String title;
+    public String sourceOfferBusinessKey;
     public String handwerkerId;
     public String speechSnippet;
     public List<OfferPosition> positions;
@@ -43,6 +44,7 @@ public class OfferResponse {
         response.status = offer.status;
         response.customerId = offer.customerId;
         response.title = offer.title;
+        response.sourceOfferBusinessKey = offer.sourceOfferBusinessKey;
         response.handwerkerId = offer.handwerkerId;
         response.annahmeToken = offer.annahmeToken;
         response.speechSnippet = offer.speechSnippet;

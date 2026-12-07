@@ -20,6 +20,7 @@ export type OfferRecord = {
   annahmeToken?: string | null;
   customerId?: string;
   title?: string;
+  sourceOfferBusinessKey?: string | null;
   status: string;
     statusHistory?: {
     id?: number;
@@ -68,6 +69,19 @@ export function createOffer(input: CreateOfferInput): Promise<OfferRecord> {
 
 export function saveOfferDraft(input: SaveOfferDraftInput): Promise<OfferRecord> {
   return postJson<OfferRecord>("/offers/drafts", input);
+}
+
+export async function duplicateOffer(businessKey: string): Promise<OfferRecord> {
+  const response = await authorizedFetch(
+    `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/duplicate`,
+    { method: "POST" },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Angebot konnte nicht dupliziert werden (HTTP ${response.status}).`);
+  }
+
+  return (await response.json()) as OfferRecord;
 }
 
 export async function getOffers(): Promise<OfferRecord[]> {
@@ -183,7 +197,7 @@ export async function confirmOfferMailDispatch(
 
 export async function reserveOfferMailDispatchNumber(
   businessKey: string,
-): Promise<{ offerNumber: string }> {
+): Promise<{ offerNumber: string; annahmeToken: string }> {
   const response = await authorizedFetch(
     `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/mail-dispatch-number`,
     { method: "POST" },
