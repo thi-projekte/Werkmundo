@@ -578,6 +578,12 @@ export function OfferReviewView() {
       return;
     }
 
+    if (
+      latestSendAttempt?.result === "UNKNOWN" &&
+      !window.confirm(
+        "Der vorherige Versandstatus ist unklar. Die E-Mail könnte bereits zugestellt worden sein. Trotzdem erneut senden?",
+      )
+    ) return;
     setSending(true);
     setMailError("");
     setNotice("");
@@ -587,7 +593,16 @@ export function OfferReviewView() {
       let documentId: string;
       let snapshotReference: string | undefined;
 
-      if (resendAllowed) {
+      if (latestSendAttempt?.result === "UNKNOWN") {
+        documentId = latestSendAttempt.documentId;
+
+        if (!resendAllowed) {
+          if (!offer.snapshotReference) {
+            throw new Error("Der ursprüngliche Angebotsstand fehlt. Der Versand wurde nicht wiederholt.");
+          }
+          snapshotReference = offer.snapshotReference;
+        }
+      } else if (resendAllowed) {
         const document = await getOfferDocumentMetadata(businessKey);
         documentId = document.documentId;
       } else {
@@ -656,7 +671,10 @@ export function OfferReviewView() {
         setMailError("Ein Versand läuft bereits.");
         return;
       }
-
+      if (attempt.result === "UNKNOWN") {
+        setMailError("Der Versandstatus ist unklar. Prüfe, ob die E-Mail angekommen ist.");
+        return;
+      }
       if (attempt.result !== "SENT") {
         setMailError(attempt.errorMessage || "Der Versand ist fehlgeschlagen.");
         return;
@@ -1040,6 +1058,11 @@ const downloadPdf = async () => {
               Letzter erfolgreicher Versand an {latestSendAttempt.recipientEmail} am{" "}
               {new Date(latestSendAttempt.completedAt || latestSendAttempt.attemptedAt)
                 .toLocaleString("de-DE")}.
+            </p>
+          )}
+          {latestSendAttempt?.result === "UNKNOWN" && (
+            <p role="status">
+              Der letzte Versandstatus ist unklar. Prüfe den Posteingang vor einem erneuten Versand.
             </p>
           )}
           {latestSendAttempt?.result === "FAILED" && (

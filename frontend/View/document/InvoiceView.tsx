@@ -173,6 +173,12 @@ export function InvoiceView() {
 
   async function submitInvoice(send: boolean) {
     if (!invoice || busy) return;
+    if (
+      send && latestSendAttempt?.result === "UNKNOWN" &&
+      !window.confirm(
+        "Der vorherige Versandstatus ist unklar. Die E-Mail könnte bereits zugestellt worden sein. Trotzdem erneut senden?",
+      )
+    ) return;
 
     setBusy(true);
     setActionError("");
@@ -213,6 +219,10 @@ export function InvoiceView() {
 
       if (attempt.result === "IN_PROGRESS") {
         setNotice("Der Versand läuft bereits.");
+        return;
+      }
+      if (attempt.result === "UNKNOWN") {
+        setActionError("Der Versandstatus ist unklar. Prüfe, ob die E-Mail angekommen ist.");
         return;
       }
       if (attempt.result === "FAILED") {
@@ -521,6 +531,11 @@ export function InvoiceView() {
               Letzter erfolgreicher Versand an {latestSendAttempt.recipientEmail} am{" "}
               {new Date(latestSendAttempt.completedAt || latestSendAttempt.attemptedAt)
                 .toLocaleString("de-DE")}.
+            </p>
+          )}
+          {latestSendAttempt?.result === "UNKNOWN" && (
+            <p role="status">
+              Der letzte Versandstatus ist unklar. Prüfe den Posteingang vor einem erneuten Versand.
             </p>
           )}
           {latestSendAttempt?.result === "FAILED" && (

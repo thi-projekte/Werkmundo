@@ -265,7 +265,7 @@ public class PostgresDocumentRepository implements DocumentRepository {
         String sql = """
                 UPDATE document_send_attempts
                 SET result = ?, error_message = ?, completed_at = clock_timestamp()
-                WHERE document_id = ? AND attempt_id = ? AND result = 'IN_PROGRESS'
+                WHERE document_id = ? AND attempt_id = ? AND result IN ('IN_PROGRESS', 'UNKNOWN')
                 """;
         try (var connection = dataSource.get().getConnection();
              var statement = connection.prepareStatement(sql)) {
@@ -287,6 +287,7 @@ public class PostgresDocumentRepository implements DocumentRepository {
     @Override
     public List<DocumentSendAttempt> findSendAttemptsByReferenceAndOwner(
             DocumentType type, String referenceId, String ownerId) {
+        markOverdueSendAttemptsUnknown(type, referenceId, ownerId);
         String sql = """
                 SELECT a.attempt_id, a.document_id, a.document_type, a.reference_id,
                        a.recipient_email, a.attempted_at,
@@ -297,6 +298,30 @@ public class PostgresDocumentRepository implements DocumentRepository {
                 ORDER BY a.attempted_at DESC, a.attempt_id DESC
                 """;
         return query(sql, PostgresDocumentRepository::readSendAttempt, ownerId, type.name(), referenceId);
+    }
+
+    private void markOverdueSendAttemptsUnknown(
+            DocumentType type, String referenceId, String ownerId) {
+        String sql = """
+                UPDATE document_send_attempts a
+                SET result = 'UNKNOWN'
+                FROM documents d
+                WHERE d.id = a.document_id
+                  AND d.owner_id = ?
+                  AND d.document_type = ?
+                  AND d.reference_id = ?
+                  AND a.result = 'IN_PROGRESS'
+                  AND a.attempted_at <= clock_timestamp() - INTERVAL '15 minutes'
+                """;
+        try (var connection = dataSource.get().getConnection();
+             var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, ownerId);
+            statement.setString(2, type.name());
+            statement.setString(3, referenceId);
+            statement.executeUpdate();
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not update overdue document send attempts", exception);
+        }
     }
 
     @Override

@@ -83,7 +83,7 @@ export type DocumentSendAttempt = {
   recipientEmail: string;
   attemptedAt: string;
   completedAt?: string | null;
-  result: "IN_PROGRESS" | "SENT" | "FAILED";
+  result: "IN_PROGRESS" | "SENT" | "FAILED" | "UNKNOWN";
   errorMessage?: string | null;
 };
 
