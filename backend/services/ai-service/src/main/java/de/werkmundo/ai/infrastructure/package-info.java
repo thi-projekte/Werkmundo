@@ -5,7 +5,7 @@
  * <ul>
  *   <li>{@code llm/} – MegaLLM (OpenAI-kompatible Chat-Completions-API), Retry und Modell-Fallback</li>
  *   <li>{@code catalog/} – Produktsuche: Mock-Katalog (lokal, Default) oder catalog-service (REST)</li>
- *   <li>{@code processengine/} – Message-Korrelation {@code ergebnisKI} an die Process Engine (CIB seven / Camunda 7 REST)</li>
+ *   <li>{@code processengine/} – Message-Korrelation {@code angebotspositionenEingegangen} an die Process Engine (CIB seven / Camunda 7 REST)</li>
  *   <li>{@code auth/} – technisches Keycloak-Token (client_credentials) fuer ausgehende Aufrufe, per Env aktivierbar</li>
  * </ul>
  *

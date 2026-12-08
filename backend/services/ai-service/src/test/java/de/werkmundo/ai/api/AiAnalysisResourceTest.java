@@ -83,9 +83,26 @@ class AiAnalysisResourceTest {
         verify(camundaClient, timeout(3000)).correlate(captor.capture());
 
         CamundaCorrelationRequest sent = captor.getValue();
-        Assertions.assertEquals("ergebnisKI", sent.messageName());
+        Assertions.assertEquals("angebotspositionenEingegangen", sent.messageName());
         Assertions.assertEquals("BK-T-ERST", sent.businessKey());
-        Assertions.assertTrue(sent.processVariables().get("ergebnisKI").value().contains("Wallbox"));
+        Assertions.assertTrue(sent.processVariables().get("angebotspositionen").value().toString().contains("Wallbox"));
+        Assertions.assertEquals(Boolean.TRUE, sent.processVariables().get("positionsermittlungErfolgreich").value());
+    }
+
+    @Test
+    void analysen_mitFeldnamenAusDemBpmnModell() {
+        given().contentType("application/json")
+                .body("""
+                        { "angebotId": "BK-T-BPMN", "handwerkerId": "hw-1", "spracheingabeId": "x",
+                          "sprachschnipsel": "Wallbox in der Garage installieren." }
+                        """)
+                .when().post("/ai/analysen")
+                .then().statusCode(202)
+                .body("businessKey", equalTo("BK-T-BPMN"));
+
+        ArgumentCaptor<CamundaCorrelationRequest> captor = ArgumentCaptor.forClass(CamundaCorrelationRequest.class);
+        verify(camundaClient, timeout(3000)).correlate(captor.capture());
+        Assertions.assertEquals("BK-T-BPMN", captor.getValue().businessKey());
     }
 
     @Test

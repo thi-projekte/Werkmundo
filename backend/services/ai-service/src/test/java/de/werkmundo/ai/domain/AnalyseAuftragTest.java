@@ -38,6 +38,13 @@ class AnalyseAuftragTest {
     }
 
     @Test
+    void erstangebot_ohneVorlage_bekommtLeereVorlage() {
+        AnalyseAuftrag a = AnalyseAuftrag.of("BK-6", null, null, "Wallbox installieren", null, null);
+        assertEquals(ProcessType.ERSTANGEBOT, a.typ());
+        assertTrue(a.vorlage().leistungen().isEmpty());
+    }
+
+    @Test
     void unvollstaendigesErstangebot_wirdAbgelehnt() {
         assertThrows(UngueltigerAuftragException.class,
                 () -> AnalyseAuftrag.of("BK-4", null, VORLAGE, null, null, null));

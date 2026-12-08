@@ -36,7 +36,7 @@ public class AiAnalysisResource {
 
     /**
      * Aufruf durch die Process Engine. Antwortet sofort mit 202; das Ergebnis wird im
-     * Hintergrund erzeugt und als Message {@code ergebnisKI} per {@code businessKey} korreliert.
+     * Hintergrund erzeugt und als Message {@code angebotspositionenEingegangen} per {@code businessKey} korreliert.
      *
      * @param handwerkerId Keycloak-ID des Handwerkers (Mandant fuer die Katalogsuche), optional
      */
@@ -47,6 +47,17 @@ public class AiAnalysisResource {
         AnalyseAuftrag auftrag = toAuftrag(request, handwerkerId);
         useCase.startAsync(auftrag);
         return Response.accepted(AcceptedResponse.accepted(auftrag.businessKey())).build();
+    }
+
+    /**
+     * Alias fuer {@link #process}, so wie der Endpunkt im BPMN-Modell 03
+     * (Task "Auftrag zur Positionsermittlung senden") dokumentiert ist.
+     */
+    @POST
+    @Path("/analysen")
+    public Response analysen(AiAnalysisRequest request,
+                             @HeaderParam("X-Handwerker-Id") String handwerkerId) {
+        return process(request, handwerkerId);
     }
 
     /**

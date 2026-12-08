@@ -20,7 +20,7 @@ import java.util.concurrent.TimeoutException;
  *
  * <p><b>Warum asynchron?</b> Der HTTP-Connector der Process Engine blockiert die Prozess-
  * ausfuehrung waehrend unseres Aufrufs. Erst nach unserer Antwort legt die Engine am folgenden
- * Receive Task die Subscription fuer die Message {@code ergebnisKI} an. Deshalb antwortet die
+ * Receive Task die Subscription fuer die Message {@code angebotspositionenEingegangen} an. Deshalb antwortet die
  * api-Schicht sofort mit 202 und die eigentliche Arbeit laeuft hier im Hintergrund
  * ({@link ManagedExecutor}, damit der Quarkus-Kontext erhalten bleibt). Fehler nach der 202
  * koennen nur noch geloggt werden.
@@ -111,8 +111,20 @@ public class AnalyzeVoiceInputUseCase {
         }
     }
 
+    /**
+     * Process-Engine-Pfad. Ohne API-Key gibt es weiterhin den Stub (lokale Tests). Ein LLM-Fehler
+     * liefert aber kein Beispielergebnis mehr, sondern meldet {@code positionsermittlungErfolgreich=false},
+     * damit das BPMN-Modell 03 sofort in "Positionsermittlung fehlgeschlagen" laeuft (leerer
+     * Angebotsentwurf) statt nach 5 Minuten ueber den Timer.
+     */
     void analysiereUndMelde(AnalyseAuftrag auftrag) {
-        ErgebnisKi ergebnis = analysiere(auftrag, true);
+        ErgebnisKi ergebnis;
+        try {
+            ergebnis = analysiere(auftrag, false);
+        } catch (RuntimeException e) {
+            workflowNotifier.sendeFehlschlag(auftrag.businessKey(), e.getMessage());
+            return;
+        }
         workflowNotifier.sendeErgebnis(auftrag.businessKey(), ergebnis);
     }
 }

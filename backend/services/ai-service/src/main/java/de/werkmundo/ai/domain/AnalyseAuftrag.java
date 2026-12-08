@@ -8,7 +8,7 @@ package de.werkmundo.ai.domain;
  * Erstangebot):
  * <ul>
  *   <li><b>Korrektur:</b> bestehende Positionen UND {@code korrekturschnipsel} vorhanden</li>
- *   <li><b>Erstangebot:</b> {@code vorlage} UND {@code sprachschnipsel} vorhanden</li>
+ *   <li><b>Erstangebot:</b> {@code sprachschnipsel} vorhanden ({@code vorlage} optional, sonst leer)</li>
  *   <li><b>sonst:</b> {@link UngueltigerAuftragException} (fail-fast, z.B. auch fuer die nicht
  *       unterstuetzte Rechnungskorrektur, deren Payload Preise enthaelt)</li>
  * </ul>
@@ -47,12 +47,14 @@ public record AnalyseAuftrag(
             return new AnalyseAuftrag(businessKey, handwerkerId, ProcessType.KORREKTUR,
                     null, null, bestehendePositionen, korrekturschnipsel);
         }
-        if (vorlage != null && sprachschnipsel != null) {
+        if (sprachschnipsel != null && !sprachschnipsel.isBlank()) {
+            // Die Vorlage ist optional: das BPMN-Modell kennt keine Vorlage-Variable.
+            Vorlage effektiveVorlage = vorlage != null ? vorlage : new Vorlage(null, null, null);
             return new AnalyseAuftrag(businessKey, handwerkerId, ProcessType.ERSTANGEBOT,
-                    vorlage, sprachschnipsel, null, null);
+                    effektiveVorlage, sprachschnipsel, null, null);
         }
         throw new UngueltigerAuftragException(
-                "Payload enthaelt weder Erstangebot-Felder (vorlage + sprachschnipsel) noch "
+                "Payload enthaelt weder Erstangebot-Felder (sprachschnipsel) noch "
                         + "Korrektur-Felder (strukturierteAngebotspositionen + korrekturschnipsel). "
                         + "Rechnungskorrektur wird nicht unterstuetzt. businessKey=" + businessKey);
     }

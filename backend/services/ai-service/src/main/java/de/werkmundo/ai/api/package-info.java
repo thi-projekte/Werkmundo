@@ -3,7 +3,7 @@
  *
  * <ul>
  *   <li>{@code POST /ai/process} – Aufruf durch die Process Engine (HTTP-Connector). Antwortet
- *       sofort mit 202; das Ergebnis kommt spaeter als Message {@code ergebnisKI}.</li>
+ *       sofort mit 202; das Ergebnis kommt spaeter als Message {@code angebotspositionenEingegangen}.</li>
  *   <li>{@code POST /ai/analyze} – gleicher Payload, aber synchron mit dem Ergebnis in der
  *       Antwort. Fuer lokale Tests ohne Process Engine.</li>
  * </ul>
