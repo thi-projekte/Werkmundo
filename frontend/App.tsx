@@ -21,25 +21,8 @@ import { OfferShareView } from "./View/offer/OfferShareView";
 import { LogoutView } from "./View/user/LogoutView";
 import { RequireAuth } from "./View/user/RequireAuth";
 import { CustomerOfferView } from "./View/offer/CustomerOfferView";
+import { LandingPage } from "./View/landing/LandingPage";
 
-function HomeView() {
-  return (
-    <AuthLayout title="Willkommen">
-      <h1 className="wm-auth-title">
-        Weniger tippen.
-        <span>Mehr schaffen.</span>
-      </h1>
-      <div className="wm-button-row">
-        <Link className="wm-button wm-button-primary" to="/login">
-          Zur Anmeldung
-        </Link>
-        <Link className="wm-button wm-button-secondary" to="/registrieren">
-          Registrieren
-        </Link>
-      </div>
-    </AuthLayout>
-  );
-}
 
 function NotFoundView() {
   return (
@@ -55,7 +38,7 @@ function NotFoundView() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<HomeView />} />
+      <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginView />} />
       <Route path="/registrieren" element={<RegistrationView />} />
       <Route
