@@ -2,7 +2,7 @@ import "../dashboard/components/dashboard.css";
 import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import { useEffect, useState, useRef, type Dispatch, type FormEvent, type ChangeEvent, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BriefcaseBusiness, Check, ImagePlus, Minus, Plus, ReceiptText, Trash2, UsersRound, Brush, X } from "lucide-react";
+import { BriefcaseBusiness, Check, ImagePlus, Minus, Plus, ReceiptText, Pencil, Trash2, UsersRound, Brush, X } from "lucide-react";
 import { getCurrentUser, getLaborRates, getProfilePicturePreview, saveLaborRates, uploadProfilePicture } from "../../infrastructure/api/userApi";
 import {
   COMPANY_SETUP_STORAGE_KEY,
@@ -228,6 +228,12 @@ export function ProfileView() {
                   resetCrop(); setPendingPhoto(file); setPhotoMode("edit");
                   };
 
+  const openPhotoEditor = () => {
+    setPhotoError("");
+    resetCrop();
+    setPhotoMode("edit");
+  };
+
   const changeCompanyPhoto = async () => {
     if (!source || photoBusy) return;
     setPhotoError(""); setPhotoNotice(""); setPhotoBusy(true);
@@ -276,15 +282,24 @@ export function ProfileView() {
         {tab === "unternehmen" && (
           <div className="wm-profile-content wm-company-content">
             <section className="wm-profile-company-card">
-              <button type="button" className="wm-profile-company-mark wm-photo-avatar" aria-label="Profilbild ansehen" onClick={() => { setPhotoError(""); if (companyPhoto) setPhotoMode("view"); else photoInput.current?.click(); }}>
-                {companyPhoto ? <img src={companyPhoto} alt="Profilbild" /> : <BriefcaseBusiness size={22} aria-hidden="true" />}
-              </button>
+              <div className="wm-profile-avatar-wrap">
+                {companyPhoto ? (
+                  <button type="button" className="wm-profile-company-mark wm-photo-avatar" aria-label="Profilbild ansehen" onClick={() => { setPhotoError(""); setPhotoMode("view"); }}>
+                    <img src={companyPhoto} alt="Profilbild" />
+                  </button>
+                ) : (
+                  <div className="wm-profile-company-mark"><BriefcaseBusiness size={22} aria-hidden="true" /></div>
+                )}
+                <button type="button" className="wm-profile-photo-edit" aria-label="Profilbild ändern" title="Profilbild ändern" disabled={photoBusy} onClick={openPhotoEditor}>
+                  <Pencil size={14} aria-hidden="true" />
+                </button>
+              </div>
               <span className="wm-photo-company-name">
                 <strong>{company.companyName || "Dein Unternehmen"}</strong>
                 <small>{company.trade || "Unternehmensprofil"}</small>
               </span>
               <div className="wm-photo-actions">
-                <button type="button" className="wm-photo-select" disabled={photoBusy} onClick={() => { setPhotoError(""); if (companyPhoto) { resetCrop(); setPhotoMode("edit"); } else photoInput.current?.click(); }}><ImagePlus size={18} /> Profilbild ändern</button>
+                <button type="button" className="wm-photo-select" disabled={photoBusy} onClick={openPhotoEditor}><ImagePlus size={18} /> Profilbild ändern</button>
                 {!photoMode && <input ref={photoInput} hidden type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={selectPhoto} />}
               </div>
             </section>
@@ -295,18 +310,21 @@ export function ProfileView() {
               <div className="wm-photo-modal">
                 <input ref={photoInput} hidden type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={selectPhoto} />
                 <div className="wm-section-heading"><h2>{photoMode === "edit" ? "Profilbild bearbeiten" : "Profilbild"}</h2><button type="button" className="wm-add-button" disabled={photoBusy} onClick={closePhoto} aria-label="Schließen"><X size={19}/></button></div>
-                {photoMode === "view" ? <img className="wm-photo-large" src={companyPhoto} alt="Profilbild in Großansicht" /> : <>
+                {photoMode === "view" ? <img className="wm-photo-large" src={companyPhoto} alt="Profilbild in Großansicht" /> : source ? <>
                   <div className="wm-photo-crop" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); dragStart.current = { x: event.clientX, y: event.clientY, ox: offsetX, oy: offsetY }; }} onPointerUp={() => { dragStart.current = null; }} onPointerCancel={() => { dragStart.current = null; }} onPointerMove={event => { const start = dragStart.current; if (!start) return; const size = event.currentTarget.clientWidth; const clamp = (n: number) => Math.max(-1, Math.min(1, n)); if (cropWidth > 1) setOffsetX(clamp(start.ox + 2*(event.clientX-start.x)/(size*(cropWidth-1)))); if (cropHeight > 1) setOffsetY(clamp(start.oy + 2*(event.clientY-start.y)/(size*(cropHeight-1)))); }}>
                     {source && <img draggable={false} src={source} alt="Bildausschnitt" onLoad={event => setPhotoSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} onError={() => setPhotoError("Diese Bilddatei konnte nicht gelesen werden.")} style={{width: `${cropWidth*100}%`, height: `${cropHeight*100}%`, left: `${(1-cropWidth)*50 + offsetX*(cropWidth-1)*50}%`, top: `${(1-cropHeight)*50 + offsetY*(cropHeight-1)*50}%`}} />}
                   </div>
                   <label className="wm-photo-range">Zoom <input type="range" min="1" max="3" step="0.01" value={zoom} onChange={e => setZoom(Number(e.target.value))}/></label>
                   <label className="wm-photo-range">Horizontal <input type="range" min="-1" max="1" step="0.01" value={offsetX} onChange={e => setOffsetX(Number(e.target.value))}/></label>
                   <label className="wm-photo-range">Vertikal <input type="range" min="-1" max="1" step="0.01" value={offsetY} onChange={e => setOffsetY(Number(e.target.value))}/></label>
-                </>}
+                </> : <p className="wm-photo-instruction">Wähle ein Bild aus, um dein Profilbild zu ändern.</p>}
+                {photoMode === "edit" && <div className="wm-photo-upload-area">
+                  <button type="button" className="wm-photo-upload-circle" disabled={photoBusy} aria-label="Neues Bild auswählen" onClick={() => photoInput.current?.click()}><ImagePlus size={28} aria-hidden="true" /></button>
+                  <span>Neues Bild</span>
+                </div>}
                 {photoError && <p className="wm-photo-feedback wm-dashboard-error" role="alert">{photoError}</p>}
-                <div className="wm-photo-actions">
+                <div className="wm-photo-actions wm-photo-modal-footer">
                   {photoMode === "view" ? <button type="button" className="wm-photo-select" onClick={() => { resetCrop(); setPhotoMode("edit"); }}><Brush size={18}/> Bearbeiten</button> : <>
-                    <button type="button" className="wm-photo-select" disabled={photoBusy} onClick={() => photoInput.current?.click()}><ImagePlus size={18}/> Neues Bild</button>
                     <button type="button" className="wm-button wm-button-secondary" disabled={photoBusy} onClick={closePhoto}>Abbrechen</button>
                     <button type="button" className="wm-button wm-button-primary" disabled={photoBusy || !source} onClick={() => void changeCompanyPhoto()}>{photoBusy ? "Speichert …" : "Bild speichern"}</button>
                   </>}
