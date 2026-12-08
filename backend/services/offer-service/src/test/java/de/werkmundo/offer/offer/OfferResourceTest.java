@@ -967,6 +967,79 @@ class OfferResourceTest {
                 .statusCode(400);
     }
 
+    @Test
+    @TestSecurity(user = "test-user", roles = {"OWNER"})
+    @OidcSecurity(claims = {@Claim(key = "sub", value = "99")})
+    void shouldReplaceOpenSourceOfferAfterDispatchConfirmation() {
+        assertReplacementAfterDispatch(Offer.STATUS_VERSENDET, 204, Offer.STATUS_ERSETZT);
+    }
+
+    @Test
+    @TestSecurity(user = "test-user", roles = {"OWNER"})
+    @OidcSecurity(claims = {@Claim(key = "sub", value = "99")})
+    void shouldKeepAnsweredSourceOfferAndReportReplacementConflict() {
+        assertReplacementAfterDispatch(Offer.STATUS_ANGENOMMEN, 409, Offer.STATUS_ANGENOMMEN);
+        assertReplacementAfterDispatch(Offer.STATUS_ABGELEHNT, 409, Offer.STATUS_ABGELEHNT);
+    }
+
+    private void assertReplacementAfterDispatch(
+            String sourceStatus, int expectedHttpStatus, String expectedSourceStatus) {
+        String sourceKey = "angebot-" + UUID.randomUUID();
+        String replacementKey = "angebot-" + UUID.randomUUID();
+        String snapshotReference = UUID.randomUUID().toString();
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer source = new Offer();
+            source.businessKey = sourceKey;
+            source.handwerkerId = "99";
+            source.customerId = "1";
+            source.title = "Ursprüngliches Angebot";
+            source.angebotsnummer = "ANG-" + UUID.randomUUID().toString().substring(0, 8);
+            source.status = sourceStatus;
+            source.persist();
+
+            Offer replacement = new Offer();
+            replacement.businessKey = replacementKey;
+            replacement.handwerkerId = "99";
+            replacement.customerId = "1";
+            replacement.title = "Ersatzangebot";
+            replacement.angebotsnummer = "ANG-" + UUID.randomUUID().toString().substring(0, 8);
+            replacement.sourceOfferBusinessKey = sourceKey;
+            replacement.status = Offer.STATUS_ENTWURF;
+            replacement.snapshot = new OfferSnapshot(snapshotReference, "1", null, List.of());
+            replacement.persist();
+        });
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(java.util.Map.of(
+                        "snapshotReference", snapshotReference,
+                        "replaceOriginal", true))
+                .when()
+                .post("/offers/{businessKey}/mail-dispatch-confirmation", replacementKey)
+                .then()
+                .statusCode(expectedHttpStatus);
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer source = Offer.find("businessKey", sourceKey).firstResult();
+            Offer replacement = Offer.find("businessKey", replacementKey).firstResult();
+
+            assertEquals(expectedSourceStatus, source.status);
+            assertEquals("Ursprüngliches Angebot", source.title);
+            assertEquals(Offer.STATUS_VERSENDET, replacement.status);
+            assertEquals(sourceKey, replacement.sourceOfferBusinessKey);
+
+            if (expectedHttpStatus == 204) {
+                assertEquals(replacementKey, source.replacedByOfferBusinessKey);
+                assertTrue(source.statusHistory.stream()
+                        .anyMatch(entry -> Offer.STATUS_ERSETZT.equals(entry.status)));
+            } else {
+                assertNull(source.replacedByOfferBusinessKey);
+            }
+        });
+    }
+
+
     // =========================================================================
     // KOST-1: Arbeitszeit-Tests
     // =========================================================================
