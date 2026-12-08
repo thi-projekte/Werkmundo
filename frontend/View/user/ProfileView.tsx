@@ -3,7 +3,7 @@ import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import { useEffect, useState, useRef, type Dispatch, type FormEvent, type ChangeEvent, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BriefcaseBusiness, Check, ImagePlus, Minus, Plus, ReceiptText, Pencil, Trash2, UsersRound, Brush, X } from "lucide-react";
-import { getCurrentUser, getLaborRates, getProfilePicturePreview, saveLaborRates, uploadProfilePicture } from "../../infrastructure/api/userApi";
+import { getCurrentUser, getLaborRates, getProfilePicturePreview, saveContactName, saveLaborRates, uploadProfilePicture } from "../../infrastructure/api/userApi";
 import {
   COMPANY_SETUP_STORAGE_KEY,
   INVOICE_SETUP_STORAGE_KEY,
@@ -161,6 +161,9 @@ export function ProfileView() {
     setError("");
     try {
       sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...company, employees: readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value.employees }));
+      void saveContactName(company.contact).catch((nameError: unknown) => {
+        console.warn("Ansprechpartner konnte nicht als Name gespeichert werden:", nameError);
+      });
       setEditingCompany(false);
       setNotice("Unternehmensangaben für diese Sitzung gespeichert.");
     } catch (saveError) {
