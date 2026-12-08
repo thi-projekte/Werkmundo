@@ -7,6 +7,7 @@ import de.werkmundo.ai.application.port.WorkflowNotifier;
 import de.werkmundo.ai.domain.ErgebnisKi;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -18,8 +19,12 @@ import org.jboss.logging.Logger;
 /**
  * {@link WorkflowNotifier} fuer die Process Engine (CIB seven / Camunda 7 REST-API).
  *
- * <p>Serialisiert das {@link ErgebnisKi} und korreliert es als Message {@code ergebnisKI} per
- * {@code businessKey}.
+ * <p>Serialisiert das {@link ErgebnisKi} und korreliert es als Message
+ * {@code angebotspositionenEingegangen} (BPMN-Modell 03, Receive Task "Angebotspositionen
+ * empfangen") per {@code businessKey}. Variablen: {@code angebotspositionen} (JSON-String),
+ * {@code positionsermittlungErfolgreich} (Boolean) und zur Abwaertskompatibilitaet
+ * {@code ergebnisKI}. Der Message-Name ist ueber {@code ai.processengine.message-name}
+ * konfigurierbar.
  *
  * <p><b>Retry bei HTTP 400:</b> Die Engine legt die Message-Subscription erst an, nachdem sie
  * unsere 202-Antwort verarbeitet hat. Ist das Ergebnis sehr schnell fertig (z.B. Stub ohne
@@ -35,14 +40,26 @@ public class CamundaWorkflowNotifier implements WorkflowNotifier {
     private final ObjectMapper objectMapper;
     private final int maxAttempts;
     private final long waitMs;
+    private final String messageName;
 
+    /** Konstruktor fuer Tests: Message-Name wie im BPMN-Modell 03. */
+    public CamundaWorkflowNotifier(CamundaMessageClient client, ObjectMapper objectMapper,
+                                   int maxAttempts, long waitMs) {
+        this(client, objectMapper, maxAttempts, waitMs, WorkflowMessageNames.ANGEBOTSPOSITIONEN_MESSAGE);
+    }
+
+    @Inject
     public CamundaWorkflowNotifier(@RestClient CamundaMessageClient client,
                                    ObjectMapper objectMapper,
                                    @ConfigProperty(name = "ai.processengine.correlation.max-attempts", defaultValue = "5")
                                    int maxAttempts,
                                    @ConfigProperty(name = "ai.processengine.correlation.wait-ms", defaultValue = "1000")
-                                   long waitMs) {
+                                   long waitMs,
+                                   @ConfigProperty(name = "ai.processengine.message-name",
+                                           defaultValue = WorkflowMessageNames.ANGEBOTSPOSITIONEN_MESSAGE)
+                                   String messageName) {
         this.client = client;
+        this.messageName = messageName;
         this.objectMapper = objectMapper;
         this.maxAttempts = Math.max(1, maxAttempts);
         this.waitMs = waitMs;
@@ -50,22 +67,45 @@ public class CamundaWorkflowNotifier implements WorkflowNotifier {
 
     @Override
     public void sendeErgebnis(String businessKey, ErgebnisKi ergebnis) {
-        CamundaCorrelationRequest request = CamundaCorrelationRequest.ergebnisKI(businessKey, toJson(ergebnis));
+        boolean erfolgreich = hatPositionen(ergebnis);
+        sende(CamundaCorrelationRequest.angebotspositionen(messageName, businessKey, toJson(ergebnis), erfolgreich));
+    }
 
+    @Override
+    public void sendeFehlschlag(String businessKey, String grund) {
+        LOG.warnf("Positionsermittlung fehlgeschlagen (businessKey=%s): %s", businessKey, grund);
+        sende(CamundaCorrelationRequest.angebotspositionen(messageName, businessKey, null, false));
+    }
+
+    /** Erfolgreich = mindestens eine Leistung, ein Material oder eine Arbeitszeit erkannt. */
+    static boolean hatPositionen(ErgebnisKi ergebnis) {
+        if (ergebnis == null) {
+            return false;
+        }
+        boolean positionen = ergebnis.strukturierteAngebotspositionen() != null
+                && (!ergebnis.strukturierteAngebotspositionen().leistungen().isEmpty()
+                || !ergebnis.strukturierteAngebotspositionen().material().isEmpty());
+        return positionen || !ergebnis.arbeitszeiten().isEmpty()
+                || ergebnis.geschaetzteArbeitsdauerStunden() != null;
+    }
+
+    private void sende(CamundaCorrelationRequest request) {
+        String businessKey = request.businessKey();
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             int status = correlate(request);
             if (status < 400) {
-                LOG.infof("ergebnisKI an Process Engine korreliert (businessKey=%s, HTTP %d).", businessKey, status);
+                LOG.infof("%s an Process Engine korreliert (businessKey=%s, HTTP %d).",
+                        request.messageName(), businessKey, status);
                 return;
             }
             if (status == 400 && attempt < maxAttempts) {
-                LOG.infof("Process Engine wartet noch nicht auf ergebnisKI (businessKey=%s, Versuch %d/%d).",
-                        businessKey, attempt, maxAttempts);
+                LOG.infof("Process Engine wartet noch nicht auf %s (businessKey=%s, Versuch %d/%d).",
+                        request.messageName(), businessKey, attempt, maxAttempts);
                 pause();
                 continue;
             }
-            throw new IllegalStateException("Process Engine hat ergebnisKI abgelehnt: HTTP " + status
-                    + " (businessKey=" + businessKey + ")");
+            throw new IllegalStateException("Process Engine hat " + request.messageName() + " abgelehnt: HTTP "
+                    + status + " (businessKey=" + businessKey + ")");
         }
     }
 
@@ -84,7 +124,7 @@ public class CamundaWorkflowNotifier implements WorkflowNotifier {
         try {
             return objectMapper.writeValueAsString(ergebnis);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("ergebnisKI konnte nicht serialisiert werden.", e);
+            throw new IllegalStateException("KI-Ergebnis konnte nicht serialisiert werden.", e);
         }
     }
 

@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Ergebnis der KI-Verarbeitung. Geht als Prozessvariable {@code ergebnisKI} (Message gleichen
- * Namens, korreliert per {@code businessKey}) an die Process Engine.
+ * Ergebnis der KI-Verarbeitung. Geht als Prozessvariable {@code angebotspositionen} (Message
+ * {@code angebotspositionenEingegangen}, korreliert per {@code businessKey}) an die Process Engine.
  *
  * <pre>
  * {

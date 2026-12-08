@@ -11,4 +11,13 @@ public interface WorkflowNotifier {
      * @throws RuntimeException wenn die Engine das Ergebnis nicht annimmt
      */
     void sendeErgebnis(String businessKey, ErgebnisKi ergebnis);
+
+    /**
+     * Meldet, dass keine Positionen ermittelt werden konnten (LLM-Fehler, Timeout). Die
+     * Prozessinstanz laeuft dann sofort in den Pfad "Positionsermittlung fehlgeschlagen",
+     * statt auf den Timer zu warten.
+     *
+     * @throws RuntimeException wenn die Engine die Meldung nicht annimmt
+     */
+    void sendeFehlschlag(String businessKey, String grund);
 }

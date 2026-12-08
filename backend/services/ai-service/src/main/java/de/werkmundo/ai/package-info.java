@@ -4,7 +4,7 @@
  * <p>Der ai-service ist ein zustandsloser HTTP-Service. Die Process Engine ruft ihn per
  * HTTP-Connector auf ({@code POST /ai/process}). Er analysiert einen Sprachschnipsel
  * (Erstangebot) bzw. einen Korrekturschnipsel (Korrektur) in zwei LLM-Schritten und sendet
- * das strukturierte Ergebnis als Message {@code ergebnisKI} per {@code businessKey} an die
+ * das strukturierte Ergebnis als Message {@code angebotspositionenEingegangen} per {@code businessKey} an die
  * Engine zurueck.
  *
  * <p>Schichten (Zielstruktur aus Issue #29, gleiche Struktur wie die anderen Services):
