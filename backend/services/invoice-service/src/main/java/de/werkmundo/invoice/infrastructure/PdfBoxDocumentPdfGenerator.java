@@ -172,6 +172,7 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
 
     private static final class StyledPage implements AutoCloseable {
         private static final float[] COLUMN_WIDTHS = {220, 55, 75, 78, 71};
+        private static final float POSITION_NUMBER_WIDTH = 28;
         private static final float ROW_TEXT_SIZE = 9;
         private static final float ROW_LINE_HEIGHT = 12;
 
@@ -311,7 +312,8 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
             String[] labels = {"BESCHREIBUNG", "MENGE", "PREIS", "GESAMT", "UST."};
             for (int i = 0; i < labels.length; i++) {
                 if (i == 0) {
-                    drawText(content, labels[i], bold, 8, Color.WHITE, x + 8, bottom + 10);
+                    drawCenteredText(content, "POS.", bold, 8, Color.WHITE, x, POSITION_NUMBER_WIDTH, bottom + 10);
+                    drawText(content, labels[i], bold, 8, Color.WHITE, x + POSITION_NUMBER_WIDTH + 8, bottom + 10);
                 } else {
                     drawCenteredText(content, labels[i], bold, 8, Color.WHITE, x, COLUMN_WIDTHS[i], bottom + 10);
                 }
@@ -324,13 +326,13 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
         }
 
         private float itemHeight(LineItem item) throws IOException {
-            int lineCount = Math.max(1, wrapText(item.description(), regular, (int) ROW_TEXT_SIZE, COLUMN_WIDTHS[0] - 16).size());
+            int lineCount = Math.max(1, wrapText(item.description(), regular, (int) ROW_TEXT_SIZE, COLUMN_WIDTHS[0] - POSITION_NUMBER_WIDTH - 16).size());
             return Math.max(30, lineCount * ROW_LINE_HEIGHT + 12);
         }
 
         private void drawItem(LineItem item, List<TaxLine> taxLines, int index) throws IOException {
             List<String> description = wrapText(
-                    item.description(), regular, (int) ROW_TEXT_SIZE, COLUMN_WIDTHS[0] - 16);
+                    item.description(), regular, (int) ROW_TEXT_SIZE, COLUMN_WIDTHS[0] - POSITION_NUMBER_WIDTH - 16);
             float height = itemHeight(item);
             float bottom = cursorY - height + 5;
             content.setNonStrokingColor(index % 2 == 0 ? Color.WHITE : LIGHT_PURPLE);
@@ -338,8 +340,12 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
             content.fill();
 
             float textY = cursorY - 8;
+            drawCenteredText(
+                    content, Integer.toString(index + 1), regular, (int) ROW_TEXT_SIZE,
+                    BODY_COLOR, OFFER_MARGIN, POSITION_NUMBER_WIDTH, textY);
             for (String line : description) {
-                drawText(content, line, regular, (int) ROW_TEXT_SIZE, BODY_COLOR, OFFER_MARGIN + 8, textY);
+                drawText(content, line, regular, (int) ROW_TEXT_SIZE, BODY_COLOR,
+                        OFFER_MARGIN + POSITION_NUMBER_WIDTH + 8, textY);
                 textY -= ROW_LINE_HEIGHT;
             }
 
@@ -353,12 +359,15 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
                     x,
                     COLUMN_WIDTHS[1],
                     cursorY - 16);
-            x += COLUMN_WIDTHS[1];
-            drawRightText(content, offerMoney(item.unitPrice()), regular, 8, BODY_COLOR, x + COLUMN_WIDTHS[2] - 6, cursorY - 16);
-            x += COLUMN_WIDTHS[2];
-            drawRightText(content, offerMoney(item.lineTotal()), regular, 8, BODY_COLOR, x + COLUMN_WIDTHS[3] - 6, cursorY - 16);
-            x += COLUMN_WIDTHS[3];
-            drawRightText(content, itemTaxText(item, taxLines), regular, 7, BODY_COLOR, x + COLUMN_WIDTHS[4] - 6, cursorY - 16);
+                    x += COLUMN_WIDTHS[1];
+                    drawCenteredText(content, offerMoney(item.unitPrice()), regular, 8, BODY_COLOR,
+                            x, COLUMN_WIDTHS[2], cursorY - 16);
+                    x += COLUMN_WIDTHS[2];
+                    drawCenteredText(content, offerMoney(item.lineTotal()), regular, 8, BODY_COLOR,
+                            x, COLUMN_WIDTHS[3], cursorY - 16);
+                    x += COLUMN_WIDTHS[3];
+                    drawCenteredText(content, itemTaxText(item, taxLines), regular, 7, BODY_COLOR,
+                            x, COLUMN_WIDTHS[4], cursorY - 16);
 
             content.setStrokingColor(BORDER_COLOR);
             content.setLineWidth(0.5f);
@@ -369,7 +378,7 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
         }
 
         private float summaryHeight(DocumentSnapshot snapshot) throws IOException {
-            float height = (snapshot.taxLines().size() + 2) * 20 + 20;
+            float height = (snapshot.taxLines().size() + 2) * 20 + 42;
             if (snapshot.notes() != null && !snapshot.notes().isBlank()) {
                 height += Math.max(1, wrapText(snapshot.notes(), regular, 8, OFFER_WIDTH).size()) * 12 + 8;
             }
@@ -379,7 +388,7 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
         private void drawSummary(DocumentSnapshot snapshot) throws IOException {
             float x = OFFER_MARGIN + 250;
             float width = OFFER_WIDTH - 250;
-            float y = cursorY - 10;
+            float y = cursorY - 24;
 
             drawRightText(content, "GESAMT", regular, 9, BODY_COLOR, x + 135, y);
             drawRightText(content, offerMoney(snapshot.netAmount()), regular, 9, BODY_COLOR, OFFER_MARGIN + OFFER_WIDTH, y);
@@ -390,6 +399,9 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
                 drawRightText(content, offerMoney(tax.amount()), regular, 9, BODY_COLOR, OFFER_MARGIN + OFFER_WIDTH, y);
                 y -= 20;
             }
+            y -= 8;
+
+            content.setNonStrokingColor(LIGHT_GREEN);
 
             content.setNonStrokingColor(LIGHT_GREEN);
             content.addRect(x, y - 6, width, 23);
