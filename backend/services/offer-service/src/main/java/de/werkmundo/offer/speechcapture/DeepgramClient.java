@@ -25,6 +25,10 @@ public class DeepgramClient {
     @ConfigProperty(name = "deepgram.language", defaultValue = "de")
     String language;
 
+    /** Kurz halten: Deepgram ist der erste Anbieter, danach muss MegaLLM noch ins 60-s-Proxy-Timeout passen. */
+    @ConfigProperty(name = "deepgram.timeout-seconds", defaultValue = "10")
+    int timeoutSeconds;
+
     @Inject
     ObjectMapper objectMapper;
 
@@ -49,7 +53,7 @@ public class DeepgramClient {
                     .header("Authorization", "Token " + apiKey)
                     .header("Content-Type", requestContentType)
                     .POST(HttpRequest.BodyPublishers.ofByteArray(audioData))
-                    .timeout(Duration.ofSeconds(30))
+                    .timeout(Duration.ofSeconds(timeoutSeconds))
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());

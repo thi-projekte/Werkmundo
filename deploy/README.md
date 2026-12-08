@@ -74,9 +74,11 @@ Ohne `MEGALLM_API_KEY` liefert der ai-service nur ein festes Beispiel (Wallbox).
 Der ai-service hängt nur im Netz `werkmundo-intern` und braucht deshalb keinen Proxy Host und kein Token.
 Die Katalogsuche nutzt den eingebauten Mock-Katalog, die Katalog-IDs werden im Direktmodus nicht übernommen.
 
-**Spracheingabe:** Die Transkription (`/speech-capture/transcribe`) läuft über MegaLLM mit einem
-audiofähigen Gemini-Modell und nutzt denselben `MEGALLM_API_KEY` wie der ai-service (wird im Stack
-auch an den offer-service gereicht). Alternativ `SPEECH_PROVIDER=deepgram` mit `DEEPGRAM_API_KEY`.
+**Spracheingabe:** Die Transkription (`/speech-capture/transcribe`) probiert die Anbieter aus
+`SPEECH_PROVIDERS` der Reihe nach (Standard `deepgram,megallm`), nicht konfigurierte werden übersprungen:
+1. Deepgram nova-3, nur wenn `DEEPGRAM_API_KEY` gesetzt ist.
+2. MegaLLM mit dem Gemini-Modell `SPEECH_MODEL`, danach die Modelle aus `SPEECH_MODEL_FALLBACK`
+   (gleicher `MEGALLM_API_KEY` wie der ai-service).
 
 ## Noch nicht im Stack
 
