@@ -1,0 +1,42 @@
+/* Einheitlicher Bezugspunkt fuer den Einrichtungsfortschritt im App-Layout. */
+.wm-app-shell > .wm-app-content > .wm-app-page-frame {
+  position: relative;
+  width: min(100%, 1320px);
+  margin-inline: auto;
+  direction: ltr;
+  min-width: 0;
+}
+
+/* Auf kleinen Bildschirmen bleibt die Anzeige im normalen Dokumentfluss. */
+.wm-app-page-frame > .wm-setup-progress {
+  margin: 0 0 12px auto;
+  max-width: 100%;
+}
+
+@media (min-width: 1024px) {
+  /* Dieselben Innenabstaende fuer alle geschuetzten App-Seiten. */
+  .shell.wm-app-shell > .shell-content.wm-app-content {
+    padding: 26px 28px;
+  }
+}
+
+@media (min-width: 1200px) {
+  /* Bezugspunkt ist der gemeinsame Seitenrahmen, nicht die Titelhoehe. */
+  .wm-app-page-frame:has(> .wm-setup-progress):has(.wm-dashboard-heading)
+    > .wm-setup-progress {
+    position: absolute;
+    top: 0;
+    right: 32px;
+    margin: 0;
+    z-index: 1;
+    max-width: 260px;
+  }
+
+  /* Platz fuer den Fortschritt reservieren, auch bei langen Seitentiteln. */
+  .wm-app-page-frame:has(> .wm-setup-progress) .wm-dashboard-heading {
+    box-sizing: border-box;
+    min-height: 42px;
+    padding-right: 280px;
+    flex-wrap: wrap;
+  }
+}
