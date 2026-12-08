@@ -940,15 +940,16 @@ const downloadPdf = async () => {
                 <table className="wm-offer-edit-table">
                   <thead>
                     <tr>
-                      <th>Bezeichnung</th><th>Menge</th><th>Einheit</th>
+                      <th scope="col">Pos.</th><th>Bezeichnung</th><th>Menge</th><th>Einheit</th>
                       <th>Einzelpreis</th><th>Gesamt</th><th><span className="wm-sr-only">Aktionen</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {positions.map((position) => {
+                    {positions.map((position, index) => {
                       const lineTotal = parseAmount(position.menge) * parseAmount(position.einzelPreis);
                       return (
                         <tr key={position.key}>
+                          <td>{index + 1}</td>
                           <td className="wm-offer-description-cell">
                             <div
                               onBlur={(event) => {
