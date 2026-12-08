@@ -26,6 +26,7 @@ import {
   type OfferPosition,
   type OfferRecord,
 } from "../../infrastructure/api/offerApi";
+import { ApiError } from "../../infrastructure/http/apiClient";
 import {
   createInvoice,
   fetchDocumentPdf,
@@ -239,6 +240,7 @@ export function OfferReviewView() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
+  const [replaceSourceOffer, setReplaceSourceOffer] = useState(false);
   const [mailError, setMailError] = useState("");
   const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
   const [sendHistoryError, setSendHistoryError] = useState("");
@@ -264,6 +266,7 @@ export function OfferReviewView() {
   const hasSuccessfulSend = sendAttempts.some((attempt) => attempt.result === "SENT");
   const sentOffer = hasSuccessfulSend || [
     "VERSENDET",
+    "ERSETZT",
     "ANGENOMMEN",
     "ABGELEHNT",
     "AENDERUNG_GEWUENSCHT",
@@ -273,6 +276,7 @@ export function OfferReviewView() {
     let active = true;
     setLoading(true);
     setOffer(null);
+    setReplaceSourceOffer(false);
     setPositions([]);
     setOriginalPositions([]);
     setDocumentParties(null);
@@ -438,7 +442,9 @@ export function OfferReviewView() {
   const editable = offer?.status === "ENTWURF" && !sentOffer && !busy;
   const initialSendAllowed = !sentOffer
     && (offer?.status === "ENTWURF" || offer?.status === "VERSANDBEREIT");
-  const resendAllowed = sentOffer;
+  const resendAllowed = sentOffer && offer?.status !== "ERSETZT";
+  const canReplaceSourceOffer = Boolean(offer?.sourceOfferBusinessKey)
+    && ["ENTWURF", "VERSANDBEREIT", "VERSENDET"].includes(offer?.status ?? "");
   const sendBlockedReason = initialSendAllowed || resendAllowed
     ? undefined
     : "Dieses Angebot ist nicht mehr zum Versand freigegeben.";
@@ -619,6 +625,19 @@ export function OfferReviewView() {
     try {
       let numberedOffer = offer;
       let documentId: string;
+      if (replaceSourceOffer) {
+        if (!offer.sourceOfferBusinessKey) {
+          throw new Error("Für dieses Duplikat wurde kein Ursprungsangebot gefunden.");
+        }
+        const sourceOffer = await getOffer(offer.sourceOfferBusinessKey);
+        const alreadyReplacedByThisOffer =
+          sourceOffer.status === "ERSETZT"
+          && sourceOffer.replacedByBusinessKey === offer.businessKey;
+        if (sourceOffer.status !== "VERSENDET" && !alreadyReplacedByThisOffer) {
+          throw new Error("Das Ursprungsangebot ist nicht mehr offen und wurde nicht verändert.");
+        }
+      }
+
       if (resendAllowed) {
         documentId = await getStoredOfferDocumentId(businessKey, sendAttempts);
       } else {
@@ -675,15 +694,28 @@ export function OfferReviewView() {
 
       setSendDialogOpen(false);
 
-      if (offer.status === "ENTWURF" || offer.status === "VERSANDBEREIT") {
+      if (
+        replaceSourceOffer
+        || offer.status === "ENTWURF"
+        || offer.status === "VERSANDBEREIT"
+      ) {
         try {
           await confirmOfferMailDispatch(businessKey, {
             companyEmail: documentParties?.companyEmail,
             companyPhoneNumber: documentParties?.companyPhoneNumber,
-          });
+          }, replaceSourceOffer);
         } catch (failure: unknown) {
+          if (
+            failure instanceof ApiError
+            && failure.code === "SOURCE_OFFER_NOT_OPEN"
+            && replaceSourceOffer
+          ) {
+            setOffer({ ...numberedOffer, status: "VERSENDET" });
+            setError(failure.message);
+            return;
+          }
           setError(
-            "Die E-Mail wurde versendet, aber der Angebotsstatus konnte nicht aktualisiert werden: " +
+            `Die E-Mail wurde versendet, aber ${replaceSourceOffer ? "die Ersetzung" : "der Angebotsstatus"} konnte nicht bestätigt werden. Bitte aktualisieren Sie den Status, bevor Sie erneut senden. ` +
               (failure instanceof Error ? failure.message : "Unbekannter Fehler."),
           );
           return;
@@ -691,7 +723,11 @@ export function OfferReviewView() {
         setOffer({ ...numberedOffer, status: "VERSENDET" });
       }
 
-      setNotice("E-Mail wurde versendet.");
+      setNotice(
+        replaceSourceOffer
+          ? "E-Mail wurde versendet und das Ursprungsangebot ersetzt."
+          : "E-Mail wurde versendet.",
+      );
     } catch (failure: unknown) {
       setMailError(
         failure instanceof Error ? failure.message : "Die E-Mail konnte nicht versendet werden.",
@@ -1017,6 +1053,7 @@ const downloadPdf = async () => {
 
                   setError("");
                   setMailError("");
+                  setReplaceSourceOffer(false);
                   setSendDialogOpen(true);
                 }}
               >
@@ -1073,10 +1110,16 @@ const downloadPdf = async () => {
               offerNumber={offer.offerNumber}
               sending={sending}
               resend={sendAttempts.length > 0 || resendAllowed}
+              canReplaceSourceOffer={canReplaceSourceOffer}
+              replaceSourceOffer={replaceSourceOffer}
               error={mailError}
               blockedReason={mailBlockedReason}
-              onClose={() => setSendDialogOpen(false)}
+              onClose={() => {
+                setReplaceSourceOffer(false);
+                setSendDialogOpen(false);
+              }}
               onSend={() => void send()}
+              onReplaceSourceOfferChange={setReplaceSourceOffer}
             />
           )}
           <p className="wm-profile-hint">Änderungen werden mit „Entwurf speichern“ dauerhaft gespeichert.</p>

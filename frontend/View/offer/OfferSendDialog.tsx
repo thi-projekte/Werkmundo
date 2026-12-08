@@ -7,10 +7,13 @@ type OfferSendDialogProps = {
   offerNumber?: string | null;
   sending: boolean;
   resend?: boolean;
+  canReplaceSourceOffer?: boolean;
+  replaceSourceOffer: boolean;
   error: string;
   blockedReason?: string;
   onClose: () => void;
   onSend: () => void;
+  onReplaceSourceOfferChange: (replace: boolean) => void;
 };
 
 export default function OfferSendDialog({
@@ -19,10 +22,13 @@ export default function OfferSendDialog({
   offerNumber,
   sending,
   resend = false,
+  canReplaceSourceOffer = false,
+  replaceSourceOffer,
   error,
   blockedReason,
   onClose,
   onSend,
+  onReplaceSourceOfferChange,
 }: OfferSendDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -61,6 +67,24 @@ export default function OfferSendDialog({
           </dd>
         </div>
       </dl>
+
+      {canReplaceSourceOffer && (
+        <div className="wm-offer-replacement-choice">
+          <label>
+            <input
+              type="checkbox"
+              checked={replaceSourceOffer}
+              disabled={sending}
+              onChange={(event) => onReplaceSourceOfferChange(event.target.checked)}
+            />
+            <span>Offenes Ursprungsangebot ersetzen</span>
+          </label>
+          <p>
+            Nur nach bestätigtem Versand wird das Ursprungsangebot als ersetzt markiert.
+            Bei fehlgeschlagenem Versand bleibt es unverändert.
+          </p>
+        </div>
+      )}
 
       {blockedReason && <p role="status">{blockedReason}</p>}
       {error && <p className="wm-dashboard-error" role="alert">{error}</p>}

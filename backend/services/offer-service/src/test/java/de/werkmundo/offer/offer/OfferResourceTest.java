@@ -967,6 +967,138 @@ class OfferResourceTest {
                 .statusCode(400);
     }
 
+    @Test
+    @TestSecurity(user = "test-user", roles = {"OWNER"})
+    @OidcSecurity(claims = {
+            @Claim(key = "sub", value = "99")
+    })
+    void shouldReplaceOpenSourceOfferAfterDispatchConfirmation() {
+        String sourceBusinessKey = "angebot-" + UUID.randomUUID();
+        String replacementBusinessKey = "angebot-" + UUID.randomUUID();
+        String sourceToken = UUID.randomUUID().toString();
+        Long sourceId = QuarkusTransaction.requiringNew().call(() -> {
+            Offer source = new Offer();
+            source.businessKey = sourceBusinessKey;
+            source.handwerkerId = "99";
+            source.customerId = "1";
+            source.title = "Ursprüngliches Angebot";
+            source.angebotsnummer = "ANG-ORIGINAL";
+            source.annahmeToken = sourceToken;
+            source.status = Offer.STATUS_VERSENDET;
+
+            OfferPosition position = new OfferPosition();
+            position.offer = source;
+            position.bezeichnung = "Originalposition";
+            position.menge = new BigDecimal("2");
+            position.einheit = "Stk.";
+            position.einzelPreis = new BigDecimal("25.00");
+            position.positionsPreis = new BigDecimal("50.00");
+            source.positions.add(position);
+
+            OfferStatusHistory sent = new OfferStatusHistory();
+            sent.offer = source;
+            sent.status = Offer.STATUS_VERSENDET;
+            source.statusHistory.add(sent);
+            source.persist();
+
+            Offer replacement = new Offer();
+            replacement.businessKey = replacementBusinessKey;
+            replacement.handwerkerId = "99";
+            replacement.customerId = "1";
+            replacement.title = "Neues Angebot";
+            replacement.angebotsnummer = "ANG-NEU-0001";
+            replacement.sourceOfferBusinessKey = sourceBusinessKey;
+            replacement.status = Offer.STATUS_ENTWURF;
+            replacement.persist();
+            return source.id;
+        });
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("replaceSourceOffer", true))
+                .when()
+                .post("/offers/{businessKey}/mail-dispatch-confirmation", replacementBusinessKey)
+                .then()
+                .statusCode(204);
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer source = Offer.findById(sourceId);
+            Offer replacement = Offer.find("businessKey", replacementBusinessKey).firstResult();
+            assertNotNull(source);
+            assertNotNull(replacement);
+            assertEquals(Offer.STATUS_ERSETZT, source.status);
+            assertEquals(replacementBusinessKey, source.replacedByBusinessKey);
+            assertEquals("Ursprüngliches Angebot", source.title);
+            assertEquals("ANG-ORIGINAL", source.angebotsnummer);
+            assertEquals("Originalposition", source.positions.get(0).bezeichnung);
+            assertEquals(Offer.STATUS_VERSENDET, replacement.status);
+            assertEquals(sourceBusinessKey, replacement.sourceOfferBusinessKey);
+            assertTrue(source.statusHistory.stream()
+                    .anyMatch(history -> Offer.STATUS_ERSETZT.equals(history.status)));
+        });
+
+        given()
+                .when()
+                .get("/angebote/annahme/{token}", sourceToken)
+                .then()
+                .statusCode(200)
+                .body("status", equalTo(Offer.STATUS_ERSETZT))
+                .body("title", equalTo("Ursprüngliches Angebot"))
+                .body("offerNumber", equalTo("ANG-ORIGINAL"))
+                .body("positions.size()", equalTo(1));
+
+        given()
+                .contentType(ContentType.JSON)
+                .body("{\"entscheidung\":\"angenommen\"}")
+                .when()
+                .post("/angebote/annahme/{token}", sourceToken)
+                .then()
+                .statusCode(409);
+    }
+
+    @Test
+    @TestSecurity(user = "test-user", roles = {"OWNER"})
+    @OidcSecurity(claims = {
+            @Claim(key = "sub", value = "99")
+    })
+    void shouldKeepAnsweredSourceOfferAndReportReplacementConflict() {
+        for (String decidedStatus : List.of(Offer.STATUS_ANGENOMMEN, Offer.STATUS_ABGELEHNT)) {
+            String sourceBusinessKey = "angebot-" + UUID.randomUUID();
+            String replacementBusinessKey = "angebot-" + UUID.randomUUID();
+            QuarkusTransaction.requiringNew().run(() -> {
+                Offer source = new Offer();
+                source.businessKey = sourceBusinessKey;
+                source.handwerkerId = "99";
+                source.status = decidedStatus;
+                source.persist();
+
+                Offer replacement = new Offer();
+                replacement.businessKey = replacementBusinessKey;
+                replacement.handwerkerId = "99";
+                replacement.angebotsnummer = "ANG-NEU-0001";
+                replacement.sourceOfferBusinessKey = sourceBusinessKey;
+                replacement.status = Offer.STATUS_ENTWURF;
+                replacement.persist();
+            });
+
+            given()
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("replaceSourceOffer", true))
+                    .when()
+                    .post("/offers/{businessKey}/mail-dispatch-confirmation", replacementBusinessKey)
+                    .then()
+                    .statusCode(409);
+
+            QuarkusTransaction.requiringNew().run(() -> {
+                Offer source = Offer.find("businessKey", sourceBusinessKey).firstResult();
+                Offer replacement = Offer.find("businessKey", replacementBusinessKey).firstResult();
+                assertEquals(decidedStatus, source.status);
+                assertNull(source.replacedByBusinessKey);
+                assertEquals(Offer.STATUS_VERSENDET, replacement.status);
+            });
+        }
+    }
+
     // =========================================================================
     // KOST-1: Arbeitszeit-Tests
     // =========================================================================

@@ -1024,6 +1024,11 @@
   background: #f8e6e2;
 }
 
+.wm-status-ersetzt {
+  color: #625a6c;
+  background: #e7e5e9;
+}
+
 .wm-document-amount {
   min-width: 74px;
   color: #291741;
@@ -2254,6 +2259,17 @@
   gap: 4px;
 }
 
+.wm-offer-document-heading {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.wm-offer-document-relation {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .wm-offer-document-name {
   color: inherit;
   text-decoration: none;
@@ -2508,7 +2524,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .wm-offer-document-name,
+  .wm-offer-document-heading,
   .wm-offer-document-contact {
     grid-column: 1 / -1;
   }

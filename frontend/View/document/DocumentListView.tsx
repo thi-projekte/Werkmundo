@@ -80,6 +80,7 @@ function getRejectionComment(offer: OfferRecord): string | undefined {
 function statusLabel(status: string) {
   const labels: Record<string, string> = {
     VERSENDET: "Versendet",
+    ERSETZT: "Ersetzt",
     ANGENOMMEN: "Angenommen",
     ABGELEHNT: "Abgelehnt",
     AENDERUNG_GEWUENSCHT: "Änderung gewünscht",
@@ -334,6 +335,7 @@ export function DocumentListView() {
                 <option value="alle">Filter: Alle</option>
                 <option value="ENTWURF">Entwürfe</option>
                 <option value="VERSENDET">Versendet</option>
+                <option value="ERSETZT">Ersetzt</option>
                 <option value="ANGENOMMEN">Angenommen</option>
                 <option value="ABGELEHNT">Abgelehnt</option>
                 <option value="AENDERUNG_GEWUENSCHT">Änderung gewünscht</option>
@@ -380,16 +382,34 @@ export function DocumentListView() {
             {filteredOffers.map((offer) => (
               <li key={offer.businessKey}>
                 <div className="wm-offer-document-row">
-                  <Link
-                    className="wm-offer-document-name"
-                    to={`/angebote/${encodeURIComponent(offer.businessKey)}/bearbeiten`}
-                  >
-                    <strong>{offer.title || "Angebot"}</strong>
-                    <small>
-                      {customersById.get(String(offer.customerId))?.companyName?.trim()
-                        || (offer.customerId ? "Kein Unternehmen hinterlegt" : "Kein Kunde zugeordnet")}
-                    </small>
-                  </Link>
+                  <div className="wm-offer-document-heading">
+                    <Link
+                      className="wm-offer-document-name"
+                      to={`/angebote/${encodeURIComponent(offer.businessKey)}/bearbeiten`}
+                    >
+                      <strong>{offer.title || "Angebot"}</strong>
+                      <small>
+                        {customersById.get(String(offer.customerId))?.companyName?.trim()
+                          || (offer.customerId ? "Kein Unternehmen hinterlegt" : "Kein Kunde zugeordnet")}
+                      </small>
+                    </Link>
+                    {offer.sourceOfferBusinessKey && (
+                      <small className="wm-offer-document-relation">
+                        Duplikat von{" "}
+                        <Link to={`/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey)}/bearbeiten`}>
+                          {offersByKey.get(offer.sourceOfferBusinessKey)?.title || "Ursprungsangebot"}
+                        </Link>
+                      </small>
+                    )}
+                    {offer.replacedByBusinessKey && (
+                      <small className="wm-offer-document-relation">
+                        Ersetzt durch{" "}
+                        <Link to={`/angebote/${encodeURIComponent(offer.replacedByBusinessKey)}/bearbeiten`}>
+                          {offersByKey.get(offer.replacedByBusinessKey)?.title || "neues Angebot"}
+                        </Link>
+                      </small>
+                    )}
+                  </div>
 
                   <span className="wm-offer-document-contact">
                     <span className="wm-offer-document-meta">

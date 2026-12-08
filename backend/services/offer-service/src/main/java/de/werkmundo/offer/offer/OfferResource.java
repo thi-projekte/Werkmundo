@@ -201,7 +201,7 @@ public class OfferResource {
         OfferResponse offer = offerService.getPublicOffer(token);
 
         if (!java.util.Set.of(
-                "VERSENDET", "ANGENOMMEN", "ABGELEHNT", "AENDERUNG_GEWUENSCHT"
+                "VERSENDET", "ERSETZT", "ANGENOMMEN", "ABGELEHNT", "AENDERUNG_GEWUENSCHT"
         ).contains(offer.status)) {
             throw new jakarta.ws.rs.NotFoundException("Angebot nicht verfügbar.");
         }
@@ -325,11 +325,20 @@ public class OfferResource {
     public Response confirmMailDispatch(
             @PathParam("businessKey") String businessKey,
             @Valid DispatchContact contact) {
-        offerService.confirmMailDispatch(
+        boolean replacementConfirmed = offerService.confirmMailDispatch(
                 businessKey,
                 jwt.getSubject(),
                 contact == null ? null : contact.companyEmail(),
-                contact == null ? null : contact.companyPhoneNumber());
+                contact == null ? null : contact.companyPhoneNumber(),
+                contact != null && contact.replaceSourceOffer());
+        if (!replacementConfirmed) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of(
+                            "code", "SOURCE_OFFER_NOT_OPEN",
+                            "message",
+                            "Die E-Mail wurde versendet, aber das Ursprungsangebot war nicht mehr offen und wurde nicht ersetzt. Das neue Angebot bleibt versendet."))
+                    .build();
+        }
         return Response.noContent().build();
     }
 
@@ -337,7 +346,8 @@ public class OfferResource {
             @jakarta.validation.constraints.Email
             @jakarta.validation.constraints.Size(max = 254) String companyEmail,
             @jakarta.validation.constraints.Size(max = 40)
-            @jakarta.validation.constraints.Pattern(regexp = "[+0-9 ()/\\-.]+") String companyPhoneNumber) {
+            @jakarta.validation.constraints.Pattern(regexp = "[+0-9 ()/\\-.]+") String companyPhoneNumber,
+            boolean replaceSourceOffer) {
     }
 
 

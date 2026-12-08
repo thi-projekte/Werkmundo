@@ -1077,33 +1077,65 @@ public class OfferService {
     }
 
     @Transactional
-    public void confirmMailDispatch(String businessKey, String userId, String companyEmail, String companyPhoneNumber) {
+    public boolean confirmMailDispatch(
+            String businessKey,
+            String userId,
+            String companyEmail,
+            String companyPhoneNumber,
+            boolean replaceSourceOffer) {
         Offer offer = findOwnOfferOrThrow(
                 businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
 
-        if (Offer.STATUS_VERSENDET.equals(offer.status)) {
-            return;
+        if (!Offer.STATUS_VERSENDET.equals(offer.status)) {
+            if (!Offer.STATUS_ENTWURF.equals(offer.status)
+                    && !Offer.STATUS_VERSANDBEREIT.equals(offer.status)) {
+                throw new WebApplicationException(
+                        "Dieses Angebot kann nicht als versendet bestätigt werden.", 409);
+            }
+
+            ensureOfferNumber(offer);
+            offer.dispatchCompanyEmail = companyEmail;
+            offer.dispatchCompanyPhone = companyPhoneNumber;
+            offer.status = Offer.STATUS_VERSENDET;
+
+            OfferStatusHistory history = new OfferStatusHistory();
+            history.offer = offer;
+            history.status = Offer.STATUS_VERSENDET;
+            history.zeitpunkt = LocalDateTime.now();
+            history.notiz = "E-Mail-Versand bestätigt";
+            offer.statusHistory.add(history);
         }
 
-        if (!Offer.STATUS_ENTWURF.equals(offer.status)
-                && !Offer.STATUS_VERSANDBEREIT.equals(offer.status)) {
-            throw new WebApplicationException(
-                    "Dieses Angebot kann nicht als versendet bestätigt werden.", 409);
+        return !replaceSourceOffer || markSourceOfferReplaced(offer);
+    }
+
+    private boolean markSourceOfferReplaced(Offer replacement) {
+        if (replacement.sourceOfferBusinessKey == null || replacement.sourceOfferBusinessKey.isBlank()) {
+            return false;
         }
 
-        ensureOfferNumber(offer);
-        offer.dispatchCompanyEmail = companyEmail;
-        offer.dispatchCompanyPhone = companyPhoneNumber;
-        offer.status = Offer.STATUS_VERSENDET;
+        Offer source = Offer.find("businessKey", replacement.sourceOfferBusinessKey)
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
+                .firstResult();
+        if (source == null || !Objects.equals(source.handwerkerId, replacement.handwerkerId)) {
+            return false;
+        }
+        if (Offer.STATUS_ERSETZT.equals(source.status)) {
+            return replacement.businessKey.equals(source.replacedByBusinessKey);
+        }
+        if (!Offer.STATUS_VERSENDET.equals(source.status)) {
+            return false;
+        }
 
+        source.status = Offer.STATUS_ERSETZT;
+        source.replacedByBusinessKey = replacement.businessKey;
         OfferStatusHistory history = new OfferStatusHistory();
-        history.offer = offer;
-        history.status = Offer.STATUS_VERSENDET;
+        history.offer = source;
+        history.status = Offer.STATUS_ERSETZT;
         history.zeitpunkt = LocalDateTime.now();
-        history.notiz = "E-Mail-Versand bestätigt";
-        offer.statusHistory.add(history);
-
-        offer.persist();
+        history.notiz = "Durch Angebot " + replacement.businessKey + " ersetzt";
+        source.statusHistory.add(history);
+        return true;
     }
 
 

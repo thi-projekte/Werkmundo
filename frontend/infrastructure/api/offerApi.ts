@@ -1,4 +1,4 @@
-import { authorizedFetch } from "../http/apiClient";
+import { ApiError, authorizedFetch } from "../http/apiClient";
 
 export type OfferPosition = {
   id?: number;
@@ -21,6 +21,7 @@ export type OfferRecord = {
   customerId?: string;
   title?: string;
   sourceOfferBusinessKey?: string | null;
+  replacedByBusinessKey?: string | null;
   status: string;
     statusHistory?: {
     id?: number;
@@ -180,18 +181,32 @@ export async function updateDraftPositions(
 export async function confirmOfferMailDispatch(
   businessKey: string,
   contact: { companyEmail?: string; companyPhoneNumber?: string },
+  replaceSourceOffer = false,
 ): Promise<void> {
   const response = await authorizedFetch(
     `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/mail-dispatch-confirmation`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(contact),
+      body: JSON.stringify({ ...contact, replaceSourceOffer }),
     },
   );
 
   if (!response.ok) {
-    throw new Error(`Versandstatus konnte nicht gespeichert werden (HTTP ${response.status}).`);
+    if (response.status === 409 && replaceSourceOffer) {
+      const error = await response.json() as { code?: string; message?: string };
+      if (error.code === "SOURCE_OFFER_NOT_OPEN") {
+        throw new ApiError(
+          error.message || "Das Ursprungsangebot war nicht mehr offen und wurde nicht ersetzt.",
+          response.status,
+          error.code,
+        );
+      }
+    }
+    throw new ApiError(
+      `Versandstatus konnte nicht gespeichert werden (HTTP ${response.status}).`,
+      response.status,
+    );
   }
 }
 

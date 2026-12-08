@@ -319,6 +319,27 @@
   overflow-wrap: anywhere;
 }
 
+.wm-offer-replacement-choice {
+  margin-block: 1rem;
+}
+
+.wm-offer-replacement-choice label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.wm-offer-replacement-choice input {
+  margin-top: 0.2rem;
+}
+
+.wm-offer-replacement-choice p {
+  margin: 0.35rem 0 0 1.5rem;
+  color: #625a6c;
+  font-size: 0.875rem;
+}
+
 .wm-offer-mail-actions {
   justify-content: flex-end;
   flex-wrap: wrap;
