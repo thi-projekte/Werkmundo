@@ -77,13 +77,16 @@ class OfferTest {
     }
 
     @Test
-    void offerDetailsCanOnlyBeChangedBeforeSendingOrAfterChangeRequest() {
+    void offerDetailsCannotBeChangedAfterSendingOrAChangeRequest() {
         Offer offer = new Offer("business-123");
         offer.markReadyToSend();
 
         assertThrows(IllegalStateException.class, () -> offer.setEstimatedWorkDurationHours(BigDecimal.TEN));
         offer.markSent();
         assertThrows(IllegalStateException.class, () -> offer.setEstimatedWorkDurationHours(BigDecimal.ONE));
+
+        offer.requestChanges("Please update the delivery date");
+        assertThrows(IllegalStateException.class, () -> offer.setEstimatedWorkDurationHours(BigDecimal.ZERO));
     }
 
     @Test

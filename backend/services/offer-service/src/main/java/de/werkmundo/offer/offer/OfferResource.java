@@ -84,6 +84,17 @@ public class OfferResource {
                 .build();
     }
 
+    @POST
+    @Path("/offers/{businessKey}/duplicate")
+    @Consumes(MediaType.WILDCARD)
+    @RolesAllowed({"OWNER"})
+    public Response duplicateOffer(@PathParam("businessKey") String businessKey) {
+        OfferResponse response = offerService.duplicateOffer(businessKey, jwt.getSubject());
+        return Response.status(201)
+                .entity(response)
+                .build();
+    }
+
     /**
      * Verarbeitet das KI-Ergebnis für ein bestimmtes Angebot, adressiert über den
      * businessKey.
@@ -300,7 +311,7 @@ public class OfferResource {
     @Produces(MediaType.APPLICATION_JSON)
     @RolesAllowed("OWNER")
     public Response reserveMailDispatchNumber(@PathParam("businessKey") String businessKey) {
-        return Response.ok(offerService.reserveMailDispatchNumber(businessKey, jwt.getSubject())).build();
+    return Response.ok(offerService.reserveMailDispatchNumber(businessKey, jwt.getSubject())).build();
     }
 
     @POST
