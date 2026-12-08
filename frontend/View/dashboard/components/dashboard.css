@@ -1363,7 +1363,8 @@
   background: #8bd344;
 }
 
-.wm-profile-photo-edit:focus-within {
+.wm-profile-photo-edit:focus-within,
+.wm-profile-photo-edit:focus-visible {
   outline: 2px solid #291741;
   outline-offset: 2px;
 }
@@ -2610,3 +2611,18 @@
   pointer-events: none;
 }
 .wm-setup-card .wm-custom-select:focus-within { z-index: 21; }
+
+.wm-profile-page .wm-profile-avatar-wrap { position: relative; flex: 0 0 72px; width: 72px; height: 72px; }
+.wm-profile-page .wm-profile-avatar-wrap .wm-profile-company-mark { cursor: default; }
+.wm-profile-page .wm-profile-avatar-wrap button.wm-photo-avatar { cursor: pointer; }
+.wm-profile-page .wm-profile-avatar-wrap .wm-profile-photo-edit { width: 26px; height: 26px; padding: 0; right: 0; bottom: 0; background: #fff; color: #76b936; border: 2px solid #f8f8f8; box-shadow: 0 1px 5px #0002; }
+.wm-profile-page .wm-profile-avatar-wrap .wm-profile-photo-edit:hover { background: #e9f3df; }
+.wm-profile-page .wm-profile-avatar-wrap .wm-profile-photo-edit:disabled { cursor: not-allowed; opacity: .6; }
+.wm-photo-modal .wm-photo-instruction { margin: 0; text-align: center; }
+.wm-photo-modal .wm-photo-upload-area { display: grid; justify-items: center; gap: 7px; color: #426e22; font-size: 13px; font-weight: 600; padding: 8px 0; }
+.wm-photo-modal .wm-photo-upload-circle { display: grid; place-items: center; width: 72px; height: 72px; aspect-ratio: 1; box-sizing: border-box; padding: 0; border: 1px solid #c9d9bc; border-radius: 50%; background: #f5f8f0; color: #76b936; cursor: pointer; }
+.wm-photo-modal .wm-photo-upload-circle:hover:not(:disabled) { background: #e9f3df; }
+.wm-photo-modal .wm-photo-upload-circle:focus-visible { outline: 2px solid #76b936; outline-offset: 3px; }
+.wm-photo-modal .wm-photo-upload-circle:disabled { opacity: .6; cursor: not-allowed; }
+.wm-photo-modal .wm-photo-modal-footer { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; width: 100%; padding-top: 12px; border-top: 1px solid #e5e3e7; }
+.wm-photo-modal .wm-photo-modal-footer > button { width: 100%; min-width: 0; box-sizing: border-box; justify-content: center; white-space: normal; }
