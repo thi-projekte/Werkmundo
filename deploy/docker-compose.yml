@@ -20,8 +20,9 @@
 #   KEYCLOAK_ADMIN_PASSWORD   Pflicht
 #   KEYCLOAK_DB_PASSWORD      Pflicht
 #   MEGALLM_API_KEY           Pflicht für echte KI-Ergebnisse und die Spracheingabe (ohne Key liefert der ai-service nur ein Beispiel)
-#   DEEPGRAM_API_KEY          optional, nur bei SPEECH_PROVIDER=deepgram (Standard: Transkription über MegaLLM).
+#   DEEPGRAM_API_KEY          optional, erster Anbieter der Spracheingabe (danach MegaLLM/Gemini).
 #                             Eigener Key von deepgram.com nötig - MegaLLM bietet kein Deepgram an.
+#   SPEECH_PROVIDERS          optional, Standard deepgram,megallm: Reihenfolge der Spracheingabe
 #   CATALOG_MOCK_ENABLED      optional, Standard false: ai-service sucht im echten Katalog
 #   IMAGE_TAG                 optional, Standard main, z. B. sha-abc1234
 #   AI_DIRECT_ENABLED         optional, Standard true: "Angebot erstellen" ruft den ai-service direkt auf
@@ -225,10 +226,11 @@ services:
       # KI ohne Process Engine: POST /offers ruft den ai-service direkt auf
       AI_DIRECT_ENABLED: ${AI_DIRECT_ENABLED:-true}
       AI_SERVICE_URL: http://werkmundo-ai:8086
-      # Spracheingabe (Transkription) über MegaLLM, gleicher Key wie der ai-service.
-      # Alternativ SPEECH_PROVIDER=deepgram + DEEPGRAM_API_KEY.
+      # Spracheingabe (Transkription), MegaLLM mit gleichem Key wie der ai-service.
+      # Reihenfolge: erst Deepgram (nur mit DEEPGRAM_API_KEY), dann MegaLLM mit SPEECH_MODEL,
+      # danach die SPEECH_MODEL_FALLBACK-Modelle.
       MEGALLM_API_KEY: ${MEGALLM_API_KEY:-}
-      SPEECH_PROVIDER: ${SPEECH_PROVIDER:-megallm}
+      SPEECH_PROVIDERS: ${SPEECH_PROVIDERS:-deepgram,megallm}
       # Modellwahl ohne Rebuild änderbar; Fallbacks kommagetrennt, der Reihe nach probiert.
       SPEECH_MODEL: ${SPEECH_MODEL:-gemini-3-flash-preview}
       SPEECH_MODEL_FALLBACK: ${SPEECH_MODEL_FALLBACK:-gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-2.5-pro,gemini-3.1-pro-preview}

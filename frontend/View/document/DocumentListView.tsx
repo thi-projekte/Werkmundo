@@ -1,8 +1,8 @@
 /// <reference path="../../vite-env.d.ts" />
 import "../dashboard/components/dashboard.css";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Check, Search, X } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Check, Copy, Search, X } from "lucide-react";
 import {
   getDocumentOffers,
   getInvoices,
@@ -10,6 +10,7 @@ import {
 } from "../../infrastructure/api/documentApi";
 import { getCustomers, type CustomerProfile } from "../../infrastructure/api/userApi";
 import {
+  duplicateOffer,
   getOffer,
   updateOfferDecision,
   type OfferRecord,
@@ -79,6 +80,7 @@ function getRejectionComment(offer: OfferRecord): string | undefined {
 function statusLabel(status: string) {
   const labels: Record<string, string> = {
     VERSENDET: "Versendet",
+    ERSETZT: "Ersetzt",
     ANGENOMMEN: "Angenommen",
     ABGELEHNT: "Abgelehnt",
     AENDERUNG_GEWUENSCHT: "Änderung gewünscht",
@@ -91,6 +93,7 @@ function statusLabel(status: string) {
 
 export function DocumentListView() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const tab: DocumentTab =
     searchParams.get("tab") === "rechnungen" ? "rechnungen" : "angebote";
 
@@ -105,6 +108,8 @@ export function DocumentListView() {
   const [search, setSearch] = useState("");
   const [pendingDecision, setPendingDecision] = useState<string | null>(null);
   const [decisionError, setDecisionError] = useState("");
+  const [duplicatingOffer, setDuplicatingOffer] = useState<string | null>(null);
+  const [duplicateError, setDuplicateError] = useState("");
   const [statusFilter, setStatusFilter] = useState("alle");
 
   useEffect(() => {
@@ -251,6 +256,25 @@ export function DocumentListView() {
     }
   }
 
+  async function createOfferDuplicate(offer: OfferRecord) {
+    if (duplicatingOffer) return;
+
+    setDuplicatingOffer(offer.businessKey);
+    setDuplicateError("");
+    try {
+      const duplicate = await duplicateOffer(offer.businessKey);
+      navigate(`/angebote/${encodeURIComponent(duplicate.businessKey)}/bearbeiten`);
+    } catch (failure: unknown) {
+      setDuplicateError(
+        failure instanceof Error
+          ? failure.message
+          : "Angebot konnte nicht dupliziert werden.",
+      );
+    } finally {
+      setDuplicatingOffer(null);
+    }
+  }
+
   function setTab(nextTab: DocumentTab) {
     setSearchParams({ tab: nextTab });
     setStatusFilter("alle");
@@ -311,6 +335,7 @@ export function DocumentListView() {
                 <option value="alle">Filter: Alle</option>
                 <option value="ENTWURF">Entwürfe</option>
                 <option value="VERSENDET">Versendet</option>
+                <option value="ERSETZT">Ersetzt</option>
                 <option value="ANGENOMMEN">Angenommen</option>
                 <option value="ABGELEHNT">Abgelehnt</option>
                 <option value="AENDERUNG_GEWUENSCHT">Änderung gewünscht</option>
@@ -332,6 +357,11 @@ export function DocumentListView() {
         {tab === "angebote" && decisionError && (
           <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
             {decisionError}
+          </p>
+        )}
+        {tab === "angebote" && duplicateError && (
+          <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
+            {duplicateError}
           </p>
         )}
 
@@ -394,6 +424,13 @@ export function DocumentListView() {
                     <span className={`wm-document-status wm-status-${offer.status.toLowerCase()}`}>
                       {statusLabel(offer.status)}
                     </span>
+                    {offer.replacedByOfferBusinessKey && (
+                      <Link
+                        to={`/angebote/${encodeURIComponent(offer.replacedByOfferBusinessKey)}/bearbeiten`}
+                      >
+                        Ersatzangebot öffnen
+                      </Link>
+                    )}
                     {getRejectionComment(offer) && (
                       <small className="wm-offer-customer-comment">
                         Kundenkommentar: {getRejectionComment(offer)}
@@ -401,39 +438,52 @@ export function DocumentListView() {
                     )}
                   </span>
 
-                  <span className="wm-offer-document-meta" style={{ textAlign: "right" }}>
-                    <small>Betrag</small>
-                    <strong className="wm-document-amount">
-                      {formatGrossPrice(offer.gesamtPreis)}
-                    </strong>
-                  </span>
+                  <span className="wm-offer-document-summary">
+                    <span className="wm-offer-document-meta wm-offer-document-amount">
+                      <small>Betrag</small>
+                      <strong className="wm-document-amount">
+                        {formatGrossPrice(offer.gesamtPreis)}
+                      </strong>
+                    </span>
 
-                  <span className="wm-offer-document-actions">
-                    {["ENTWURF", "VERSENDET", "ABGELEHNT"].includes(offer.status) && (
+                    <span className="wm-offer-document-actions">
+                      <button
+                        type="button"
+                        className="wm-offer-decision"
+                        title="Angebot duplizieren"
+                        aria-label={`${offer.title || "Angebot"} duplizieren`}
+                        disabled={duplicatingOffer !== null}
+                        onClick={() => void createOfferDuplicate(offer)}
+                      >
+                        <Copy size={16} aria-hidden="true" />
+                      </button>
                       <button
                         type="button"
                         className="wm-offer-decision wm-offer-decision-accept"
                         title="Als angenommen markieren"
                         aria-label={`${offer.title || "Angebot"} als angenommen markieren`}
-                        disabled={pendingDecision !== null}
+                        disabled={
+                          pendingDecision !== null
+                          || !["ENTWURF", "VERSENDET", "ABGELEHNT"].includes(offer.status)
+                        }
                         onClick={() => openDecisionDialog(offer, "ANGENOMMEN")}
                       >
                         <Check size={17} aria-hidden="true" />
                       </button>
-                    )}
 
-                    {["ENTWURF", "VERSENDET", "ANGENOMMEN"].includes(offer.status) && (
-                      <button
-                        type="button"
-                        className="wm-offer-decision wm-offer-decision-reject"
-                        title="Als abgelehnt markieren"
-                        aria-label={`${offer.title || "Angebot"} als abgelehnt markieren`}
-                        disabled={pendingDecision !== null}
-                        onClick={() => openDecisionDialog(offer, "ABGELEHNT")}
-                      >
-                        <X size={17} aria-hidden="true" />
-                      </button>
-                    )}
+                      {["ENTWURF", "VERSENDET", "ANGENOMMEN"].includes(offer.status) && (
+                        <button
+                          type="button"
+                          className="wm-offer-decision wm-offer-decision-reject"
+                          title="Als abgelehnt markieren"
+                          aria-label={`${offer.title || "Angebot"} als abgelehnt markieren`}
+                          disabled={pendingDecision !== null}
+                          onClick={() => openDecisionDialog(offer, "ABGELEHNT")}
+                        >
+                          <X size={17} aria-hidden="true" />
+                        </button>
+                      )}
+                    </span>
                   </span>
                 </div>
               </li>

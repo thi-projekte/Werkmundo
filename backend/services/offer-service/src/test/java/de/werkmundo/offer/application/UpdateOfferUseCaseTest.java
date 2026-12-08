@@ -4,7 +4,6 @@ import de.werkmundo.offer.application.command.CreateOfferPositionCommand;
 import de.werkmundo.offer.application.command.UpdateOfferCommand;
 import de.werkmundo.offer.application.usecase.offer.UpdateOfferUseCase;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.werkmundo.offer.domain.Offer;
@@ -21,7 +20,7 @@ import org.junit.jupiter.api.Test;
 class UpdateOfferUseCaseTest {
 
     @Test
-    void updatesOfferAfterCustomerChangeRequestAndReturnsItToDraft() {
+    void cannotUpdateOfferAfterCustomerChangeRequest() {
         Offer existingOffer = new Offer("business-123");
         existingOffer.markReadyToSend();
         existingOffer.markSent();
@@ -29,18 +28,10 @@ class UpdateOfferUseCaseTest {
         AtomicInteger saveCalls = new AtomicInteger();
         UpdateOfferUseCase useCase = new UpdateOfferUseCase(repositoryFor(existingOffer, saveCalls));
 
-        Offer result = useCase.execute(updateCommand("business-123"));
+        assertThrows(IllegalStateException.class, () -> useCase.execute(updateCommand("business-123")));
 
-        assertSame(existingOffer, result);
-        assertEquals("customer-456", result.getCustomerId());
-        assertEquals("craftsman-789", result.getCraftsmanId());
-        assertEquals(new BigDecimal("25.00"), result.getTotalPrice());
-        assertEquals(OfferStatus.DRAFT, result.getStatus());
-        assertEquals(5, result.getStatusHistory().size());
-        assertEquals(1, result.getPositions().size());
-        assertSame(result, result.getPositions().get(0).getOffer());
-        assertEquals("Wood", result.getPositions().get(0).getName());
-        assertEquals(1, saveCalls.get());
+        assertEquals(OfferStatus.CHANGE_REQUESTED, existingOffer.getStatus());
+        assertEquals(0, saveCalls.get());
     }
 
     @Test

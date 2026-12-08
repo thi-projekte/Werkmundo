@@ -32,6 +32,7 @@ import jakarta.ws.rs.ServiceUnavailableException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.util.Comparator;
 import java.util.List;
 import de.werkmundo.invoice.document.infrastructure.PostgresDocumentRepository;
 import jakarta.annotation.security.PermitAll;
@@ -131,6 +132,7 @@ public class DocumentResource {
         if (request.recipientEmail() == null || request.recipientEmail().isBlank()) {
             throw new BadRequestException("Offer customer email is required");
         }
+        ensureOfferDocumentCanBeGenerated(businessKey);
         if (!documentPdfGenerator.isResolvable()) {
             throw new ServiceUnavailableException("Document PDF generation is not configured");
         }
@@ -246,6 +248,11 @@ public class DocumentResource {
         if (document.type() != DocumentType.OFFER || !businessKey.equals(document.referenceId())) {
             throw new NotFoundException("Offer document was not found");
         }
+        String sentDocumentId = sentDocumentId(businessKey);
+        if (sentDocumentId != null && !sentDocumentId.equals(storedDocumentId)) {
+            throw new WebApplicationException(
+                    "A sent offer must be shared using its original PDF", Response.Status.CONFLICT);
+        }
         String attemptId = request.attemptId() == null || request.attemptId().isBlank()
                 ? UUID.randomUUID().toString()
                 : request.attemptId();
@@ -343,6 +350,29 @@ public class DocumentResource {
         }
 
         return documents.completeSendAttempt(storedDocumentId, parsedAttemptId.toString(), true, null);
+    }
+
+    private void ensureOfferDocumentCanBeGenerated(String businessKey) {
+        if (!offerService.isResolvable()) {
+            throw new ServiceUnavailableException("Offer status verification is not configured");
+        }
+        String authorization = jwt.getRawToken() == null ? null : "Bearer " + jwt.getRawToken();
+        OfferResponse offer = offerService.get().getOffer(businessKey, authorization);
+        boolean editable = offer != null
+                && ("ENTWURF".equals(offer.status()) || "VERSANDBEREIT".equals(offer.status()));
+        if (!editable || sentDocumentId(businessKey) != null) {
+            throw new WebApplicationException(
+                    "A sent offer cannot be changed or regenerated", Response.Status.CONFLICT);
+        }
+    }
+
+    private String sentDocumentId(String businessKey) {
+        return documentRepository().findSendAttemptsByReferenceAndOwner(
+                        DocumentType.OFFER, businessKey, ownerId()).stream()
+                .filter(attempt -> "SENT".equals(attempt.result()))
+                .min(Comparator.comparing(DocumentSendAttempt::attemptedAt))
+                .map(DocumentSendAttempt::documentId)
+                .orElse(null);
     }
 
     private void validateOfferDispatch(String businessKey, boolean explicitResend) {
