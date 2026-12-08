@@ -28,6 +28,7 @@ import de.werkmundo.offer.user.AnfahrtskostenKonfiguration;
 import de.werkmundo.offer.user.CustomerDTO;
 import de.werkmundo.offer.routing.OsrmClient;
 import de.werkmundo.offer.routing.RoutingException;
+import de.werkmundo.offer.infrastructure.OfferNumberGenerator;
 import de.werkmundo.offer.common.OfferPositionType;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -221,6 +222,179 @@ class OfferResourceTest {
     @OidcSecurity(claims = {
             @Claim(key = "sub", value = "99")
     })
+    void shouldDuplicateOwnedOfferAsIndependentDraft() {
+        String sourceBusinessKey = "angebot-" + UUID.randomUUID();
+        String sourceOfferNumber = "ANG-" + UUID.randomUUID().toString().substring(0, 20);
+        String sourceToken = UUID.randomUUID().toString();
+        String sourceTitle = "Badrenovierung " + UUID.randomUUID();
+        Long sourceId = QuarkusTransaction.requiringNew().call(() -> {
+            Offer source = new Offer();
+            source.businessKey = sourceBusinessKey;
+            source.handwerkerId = "99";
+            source.customerId = "1";
+            source.title = sourceTitle;
+            source.angebotsnummer = sourceOfferNumber;
+            source.annahmeToken = sourceToken;
+            source.customerAccessTokenHash = "access-token-hash";
+            source.customerAccessTokenExpiresAt = java.time.Instant.now().plusSeconds(3600);
+            source.dispatchCompanyEmail = "firma@example.com";
+            source.dispatchCompanyPhone = "+49 123 456";
+            source.status = Offer.STATUS_ANGENOMMEN;
+
+            OfferPosition position = new OfferPosition();
+            position.offer = source;
+            position.type = OfferPositionType.MATERIAL;
+            position.hersteller = "Hersteller";
+            position.bezeichnung = "Fliese";
+            position.beschreibung = "Wandfliese";
+            position.menge = new BigDecimal("12.5");
+            position.einheit = "m²";
+            position.katalogProduktId = "catalog-123";
+            position.einzelPreis = new BigDecimal("19.90");
+            position.positionsPreis = new BigDecimal("248.75");
+            position.reihenfolge = 2;
+            source.positions.add(position);
+
+            OfferStatusHistory sent = new OfferStatusHistory();
+            sent.offer = source;
+            sent.status = Offer.STATUS_VERSENDET;
+            source.statusHistory.add(sent);
+            OfferStatusHistory accepted = new OfferStatusHistory();
+            accepted.offer = source;
+            accepted.status = Offer.STATUS_ANGENOMMEN;
+            source.statusHistory.add(accepted);
+
+            source.persist();
+            return source.id;
+        });
+
+        String duplicateBusinessKey = given()
+                .when()
+                .post("/offers/{businessKey}/duplicate", sourceBusinessKey)
+                .then()
+                .statusCode(201)
+                .body("businessKey", not(equalTo(sourceBusinessKey)))
+                .body("sourceOfferBusinessKey", equalTo(sourceBusinessKey))
+                .body("customerId", equalTo("1"))
+                .body("title", equalTo(sourceTitle + " - Kopie"))
+                .body("status", equalTo(Offer.STATUS_ENTWURF))
+                .body("offerNumber", nullValue())
+                .body("annahmeToken", nullValue())
+                .body("positions.size()", equalTo(1))
+                .body("positions[0].menge", equalTo(12.5f))
+                .body("positions[0].einheit", equalTo("m²"))
+                .body("positions[0].einzelPreis", equalTo(19.9f))
+                .extract()
+                .path("businessKey");
+
+        given()
+                .when()
+                .post("/offers/{businessKey}/duplicate", sourceBusinessKey)
+                .then()
+                .statusCode(201)
+                .body("title", equalTo(sourceTitle + " - Kopie (2)"));
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer source = Offer.findById(sourceId);
+            Offer duplicate = Offer.find("businessKey", duplicateBusinessKey).firstResult();
+
+            assertNotNull(source);
+            assertNotNull(duplicate);
+            assertEquals(Offer.STATUS_ANGENOMMEN, source.status);
+            assertNotNull(source.angebotsnummer);
+            assertNotNull(source.annahmeToken);
+            assertEquals(1, source.positions.size());
+            assertEquals(Offer.STATUS_ENTWURF, duplicate.status);
+            assertEquals(sourceBusinessKey, duplicate.sourceOfferBusinessKey);
+            assertNull(duplicate.angebotsnummer);
+            assertNull(duplicate.annahmeToken);
+            assertNull(duplicate.customerAccessTokenHash);
+            assertNull(duplicate.customerAccessTokenExpiresAt);
+            assertNull(duplicate.dispatchCompanyEmail);
+            assertNull(duplicate.dispatchCompanyPhone);
+            assertEquals(1, duplicate.statusHistory.size());
+            assertEquals(Offer.STATUS_ENTWURF, duplicate.statusHistory.get(0).status);
+            assertNotEquals(source.positions.get(0).id, duplicate.positions.get(0).id);
+            assertEquals(source.positions.get(0).menge, duplicate.positions.get(0).menge);
+            assertEquals(source.positions.get(0).einheit, duplicate.positions.get(0).einheit);
+            assertEquals(source.positions.get(0).einzelPreis, duplicate.positions.get(0).einzelPreis);
+            assertEquals(OfferPositionType.OTHER, duplicate.positions.get(0).type);
+            assertNull(duplicate.positions.get(0).katalogProduktId);
+        });
+
+        given()
+                .contentType(ContentType.JSON)
+                .body("""
+                {
+                  "positions": [
+                    {
+                      "bezeichnung": "Neue Fliese",
+                      "menge": 10,
+                      "einheit": "m²",
+                      "einzelPreis": 20.50
+                    }
+                  ]
+                }
+                """)
+                .when()
+                .put("/offers/{businessKey}/draft-positions", duplicateBusinessKey)
+                .then()
+                .statusCode(200)
+                .body("positions[0].bezeichnung", equalTo("Neue Fliese"))
+                .body("positions[0].menge", equalTo(10))
+                .body("positions[0].einzelPreis", equalTo(20.5f));
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer source = Offer.findById(sourceId);
+            Offer duplicate = Offer.find("businessKey", duplicateBusinessKey).firstResult();
+            assertEquals("Fliese", source.positions.get(0).bezeichnung);
+            assertEquals(new BigDecimal("19.90"), source.positions.get(0).einzelPreis);
+            assertEquals("Neue Fliese", duplicate.positions.get(0).bezeichnung);
+            assertEquals(new BigDecimal("20.50"), duplicate.positions.get(0).einzelPreis);
+        });
+
+        String duplicateOfferNumber = "ANG-" + UUID.randomUUID().toString().substring(0, 20);
+        when(offerNumberGenerator.nextNumber()).thenReturn(duplicateOfferNumber);
+        given()
+                .when()
+                .post("/offers/{businessKey}/mail-dispatch-number", duplicateBusinessKey)
+                .then()
+                .statusCode(200)
+                .body("offerNumber", equalTo(duplicateOfferNumber))
+                .body("annahmeToken", notNullValue())
+                .body("annahmeToken", not(equalTo(sourceToken)));
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer source = Offer.findById(sourceId);
+            Offer duplicate = Offer.find("businessKey", duplicateBusinessKey).firstResult();
+            assertEquals(sourceOfferNumber, source.angebotsnummer);
+            assertEquals(sourceToken, source.annahmeToken);
+            assertEquals(duplicateOfferNumber, duplicate.angebotsnummer);
+            assertNotNull(duplicate.annahmeToken);
+            assertNotEquals(source.annahmeToken, duplicate.annahmeToken);
+        });
+    }
+
+    @Test
+    @TestSecurity(user = "test-user", roles = {"OWNER"})
+    @OidcSecurity(claims = {
+            @Claim(key = "sub", value = "99")
+    })
+    void shouldNotDuplicateAnotherCraftsmansOffer() {
+        Offer otherCraftsmansOffer = createTestOfferForHandwerker("another-owner", Offer.STATUS_VERSENDET);
+
+        given()
+                .when()
+                .post("/offers/{businessKey}/duplicate", otherCraftsmansOffer.businessKey)
+                .then()
+                .statusCode(403);
+    }
+
+    @Test
+    @TestSecurity(user = "test-user", roles = {"OWNER"})
+    @OidcSecurity(claims = {
+            @Claim(key = "sub", value = "99")
+    })
     void shouldRejectDraftWithoutTitle() {
         given()
                 .contentType(ContentType.JSON)
@@ -269,8 +443,14 @@ class OfferResourceTest {
     @InjectMock
     OsrmClient osrmClient;
 
+    @InjectMock
+    OfferNumberGenerator offerNumberGenerator;
+
     @org.junit.jupiter.api.BeforeEach
     void setUp() {
+        Mockito.lenient().when(offerNumberGenerator.nextNumber())
+                .thenAnswer(ignored -> "ANG-TEST-" + UUID.randomUUID());
+
         CustomerDTO customer = new CustomerDTO();
         customer.id = 1L;
         customer.email = "customer@example.com";
@@ -786,6 +966,79 @@ class OfferResourceTest {
                 .then()
                 .statusCode(400);
     }
+
+    @Test
+    @TestSecurity(user = "test-user", roles = {"OWNER"})
+    @OidcSecurity(claims = {@Claim(key = "sub", value = "99")})
+    void shouldReplaceOpenSourceOfferAfterDispatchConfirmation() {
+        assertReplacementAfterDispatch(Offer.STATUS_VERSENDET, 204, Offer.STATUS_ERSETZT);
+    }
+
+    @Test
+    @TestSecurity(user = "test-user", roles = {"OWNER"})
+    @OidcSecurity(claims = {@Claim(key = "sub", value = "99")})
+    void shouldKeepAnsweredSourceOfferAndReportReplacementConflict() {
+        assertReplacementAfterDispatch(Offer.STATUS_ANGENOMMEN, 409, Offer.STATUS_ANGENOMMEN);
+        assertReplacementAfterDispatch(Offer.STATUS_ABGELEHNT, 409, Offer.STATUS_ABGELEHNT);
+    }
+
+    private void assertReplacementAfterDispatch(
+            String sourceStatus, int expectedHttpStatus, String expectedSourceStatus) {
+        String sourceKey = "angebot-" + UUID.randomUUID();
+        String replacementKey = "angebot-" + UUID.randomUUID();
+        String snapshotReference = UUID.randomUUID().toString();
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer source = new Offer();
+            source.businessKey = sourceKey;
+            source.handwerkerId = "99";
+            source.customerId = "1";
+            source.title = "Ursprüngliches Angebot";
+            source.angebotsnummer = "ANG-" + UUID.randomUUID().toString().substring(0, 8);
+            source.status = sourceStatus;
+            source.persist();
+
+            Offer replacement = new Offer();
+            replacement.businessKey = replacementKey;
+            replacement.handwerkerId = "99";
+            replacement.customerId = "1";
+            replacement.title = "Ersatzangebot";
+            replacement.angebotsnummer = "ANG-" + UUID.randomUUID().toString().substring(0, 8);
+            replacement.sourceOfferBusinessKey = sourceKey;
+            replacement.status = Offer.STATUS_ENTWURF;
+            replacement.snapshot = new OfferSnapshot(snapshotReference, "1", null, List.of());
+            replacement.persist();
+        });
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(java.util.Map.of(
+                        "snapshotReference", snapshotReference,
+                        "replaceOriginal", true))
+                .when()
+                .post("/offers/{businessKey}/mail-dispatch-confirmation", replacementKey)
+                .then()
+                .statusCode(expectedHttpStatus);
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer source = Offer.find("businessKey", sourceKey).firstResult();
+            Offer replacement = Offer.find("businessKey", replacementKey).firstResult();
+
+            assertEquals(expectedSourceStatus, source.status);
+            assertEquals("Ursprüngliches Angebot", source.title);
+            assertEquals(Offer.STATUS_VERSENDET, replacement.status);
+            assertEquals(sourceKey, replacement.sourceOfferBusinessKey);
+
+            if (expectedHttpStatus == 204) {
+                assertEquals(replacementKey, source.replacedByOfferBusinessKey);
+                assertTrue(source.statusHistory.stream()
+                        .anyMatch(entry -> Offer.STATUS_ERSETZT.equals(entry.status)));
+            } else {
+                assertNull(source.replacedByOfferBusinessKey);
+            }
+        });
+    }
+
 
     // =========================================================================
     // KOST-1: Arbeitszeit-Tests

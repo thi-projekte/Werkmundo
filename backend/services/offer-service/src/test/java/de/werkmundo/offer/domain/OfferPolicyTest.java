@@ -27,9 +27,9 @@ class OfferPolicyTest {
     }
 
     @Test
-    void onlyDraftAndOffersWithRequestedChangesCanBeEdited() {
+    void onlyDraftsCanBeEdited() {
         assertTrue(OfferPolicy.canEdit(OfferStatus.DRAFT));
-        assertTrue(OfferPolicy.canEdit(OfferStatus.CHANGE_REQUESTED));
+        assertFalse(OfferPolicy.canEdit(OfferStatus.CHANGE_REQUESTED));
         assertFalse(OfferPolicy.canEdit(OfferStatus.READY_TO_SEND));
         assertFalse(OfferPolicy.canEdit(OfferStatus.SENT));
         assertFalse(OfferPolicy.canEdit(OfferStatus.ACCEPTED_BY_CUSTOMER));

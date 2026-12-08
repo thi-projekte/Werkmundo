@@ -135,6 +135,20 @@ class OfferResourceTest {
         assertTrue(repository.findByBusinessKey("offer-1").isPresent());
     }
 
+    @Test
+    void cannotDeleteSentOffer() {
+        resource.create(
+                new CreateOfferRequest("offer-1", "customer-1", null, List.of(), List.of()),
+                securityContext("craftsman-1"));
+        Offer offer = repository.findByBusinessKey("offer-1").orElseThrow();
+        offer.markReadyToSend();
+        offer.markSent();
+
+        assertThrows(IllegalStateException.class,
+                () -> resource.delete("offer-1", securityContext("craftsman-1")));
+        assertTrue(repository.findByBusinessKey("offer-1").isPresent());
+    }
+
     private SecurityContext securityContext(String principalName) {
         return new SecurityContext() {
             @Override

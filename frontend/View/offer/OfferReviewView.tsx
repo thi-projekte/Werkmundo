@@ -29,12 +29,13 @@ import {
 } from "../../infrastructure/api/offerApi";
 import {
   createInvoice,
+  fetchDocumentPdf,
   getInvoices,
+  getOfferDocumentMetadata,
   generateOfferDocument,
   previewOfferDocument,
   shareOffer,
   getDocumentSendAttempts,
-  getOfferDocumentMetadata,
   type DocumentSendAttempt,
   type InvoiceIssuer,
   type OfferDocumentSnapshot,
@@ -211,6 +212,24 @@ function createOfferSnapshot(
   };
 }
 
+async function getStoredOfferDocumentId(
+  businessKey: string,
+  sendAttempts: DocumentSendAttempt[],
+): Promise<string> {
+  const firstSuccessfulSend = sendAttempts
+    .filter((attempt) => attempt.result === "SENT")
+    .sort((left, right) => left.attemptedAt.localeCompare(right.attemptedAt))[0];
+  return firstSuccessfulSend?.documentId
+    ?? (await getOfferDocumentMetadata(businessKey)).documentId;
+}
+
+async function loadSentOfferPdf(
+  businessKey: string,
+  sendAttempts: DocumentSendAttempt[],
+): Promise<Blob> {
+  return fetchDocumentPdf(await getStoredOfferDocumentId(businessKey, sendAttempts));
+}
+
 export function OfferReviewView() {
   const { businessKey = "" } = useParams();
   const navigate = useNavigate();
@@ -243,6 +262,14 @@ export function OfferReviewView() {
     message: string;
   } | null>(null);
   const [catalogAdding, setCatalogAdding] = useState(false);
+  const hasSuccessfulSend = sendAttempts.some((attempt) => attempt.result === "SENT");
+  const sentOffer = hasSuccessfulSend || [
+    "VERSENDET",
+    "ERSETZT",
+    "ANGENOMMEN",
+    "ABGELEHNT",
+    "AENDERUNG_GEWUENSCHT",
+  ].includes(offer?.status ?? "");
 
   useEffect(() => {
     let active = true;
@@ -344,50 +371,59 @@ export function OfferReviewView() {
   }, [pdfUrl]);
 
   useEffect(() => {
-    if (loading || !offer || !documentParties) return;
+    const currentOffer = offer;
+    const parties = documentParties;
+    if (loading || !currentOffer || (!sentOffer && !parties)) return;
     let active = true;
     setPreviewLoading(true);
-    const timeout = window.setTimeout(() => {
+    const renderPreview = async () => {
       try {
-        const snapshot = createOfferSnapshot(offer, positions, documentParties);
-        void previewOfferDocument(businessKey, snapshot)
-          .then((pdf) => {
-            if (active) {
-              setPdfUrl(URL.createObjectURL(pdf));
-              setError("");
-            }
-          })
-          .catch((previewError: unknown) => {
-            if (active) {
-              setPdfUrl(null);
-              setError(
-                previewError instanceof Error
-                  ? `Vorschau konnte nicht aktualisiert werden: ${previewError.message}`
-                  : "Vorschau konnte nicht aktualisiert werden.",
-              );
-            }
-          })
-          .finally(() => {
-            if (active) setPreviewLoading(false);
-          });
+        let pdf: Blob;
+        if (sentOffer) {
+          pdf = await loadSentOfferPdf(businessKey, sendAttempts);
+        } else {
+          if (!parties) {
+            throw new Error("Kunden- oder Absenderdaten sind noch nicht geladen.");
+          }
+          pdf = await previewOfferDocument(
+            businessKey,
+            createOfferSnapshot(currentOffer, positions, parties),
+          );
+        }
+        if (active) {
+          setPdfUrl(URL.createObjectURL(pdf));
+          setError("");
+        }
       } catch (previewError: unknown) {
         if (active) {
           setPdfUrl(null);
           setError(
             previewError instanceof Error
-              ? `Vorschau konnte nicht aktualisiert werden: ${previewError.message}`
-              : "Vorschau konnte nicht aktualisiert werden.",
+              ? `Vorschau konnte nicht geladen werden: ${previewError.message}`
+              : "Vorschau konnte nicht geladen werden.",
           );
-          setPreviewLoading(false);
         }
+      } finally {
+        if (active) setPreviewLoading(false);
       }
+    };
+
+    if (sentOffer) {
+      void renderPreview();
+      return () => {
+        active = false;
+      };
+    }
+
+    const timeout = window.setTimeout(() => {
+      void renderPreview();
     }, 350);
 
     return () => {
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [businessKey, documentParties, loading, offer, positions]);
+  }, [businessKey, documentParties, loading, offer, positions, sendAttempts, sentOffer]);
 
   const total = useMemo(
     () => positions.reduce(
@@ -401,10 +437,10 @@ export function OfferReviewView() {
     [positions, originalPositions],
   );
   const busy = saving || sending || generatingPdf;
-  const editable = offer?.status === "ENTWURF" && !busy;
-  const initialSendAllowed = offer?.status === "ENTWURF" || offer?.status === "VERSANDBEREIT";
-  const resendAllowed = ["VERSENDET", "ANGENOMMEN", "ABGELEHNT", "AENDERUNG_GEWUENSCHT"]
-    .includes(offer?.status ?? "");
+  const editable = offer?.status === "ENTWURF" && !sentOffer && !busy;
+  const initialSendAllowed = !sentOffer
+    && (offer?.status === "ENTWURF" || offer?.status === "VERSANDBEREIT");
+  const resendAllowed = sentOffer && offer?.status !== "ERSETZT";
   const sendBlockedReason = initialSendAllowed || resendAllowed
     ? undefined
     : "Dieses Angebot ist nicht mehr zum Versand freigegeben.";
@@ -559,18 +595,18 @@ export function OfferReviewView() {
   const mailBlockedReason =
     sendBlockedReason
     || (sendInProgress ? "Für dieses Angebot läuft bereits ein Versand." : undefined)
-    || (!documentParties?.recipientEmail?.trim()
+    || (!resendAllowed && !documentParties?.recipientEmail?.trim()
       ? "Beim Kunden ist keine E-Mail-Adresse hinterlegt."
-      : !offer?.annahmeToken
+      : resendAllowed && !offer?.annahmeToken
         ? "Für dieses Angebot fehlt der Kundenlink."
         : undefined);
 
-  const send = async () => {
+  const send = async (replaceOriginal: boolean) => {
     if (
-      busy || !offer?.customerId || !offer.annahmeToken
-      || !documentParties || mailBlockedReason
+      busy || !offer || mailBlockedReason
       || !positions.length || hasUnsavedChanges
     ) return;
+    if (!resendAllowed && (!offer.customerId || !documentParties)) return;
 
     // Dieser Ablauf ist für den lokalen Test mit Mailpit vorgesehen.
     if (!["localhost", "127.0.0.1"].includes(window.location.hostname)) {
@@ -591,10 +627,21 @@ export function OfferReviewView() {
     try {
       let numberedOffer = offer;
       let documentId: string;
+
       let snapshotReference: string | undefined;
 
       if (latestSendAttempt?.result === "UNKNOWN") {
         documentId = latestSendAttempt.documentId;
+        if (replaceOriginal) {
+          if (!offer.sourceOfferBusinessKey) {
+            throw new Error("Das Ursprungsangebot fehlt.");
+          }
+
+          const original = await getOffer(offer.sourceOfferBusinessKey);
+          if (!["VERSENDET", "AENDERUNG_GEWUENSCHT"].includes(original.status)) {
+            throw new Error("Das Ursprungsangebot ist nicht mehr offen und kann nicht ersetzt werden.");
+          }
+        }
 
         if (!resendAllowed) {
           if (!offer.snapshotReference) {
@@ -603,15 +650,18 @@ export function OfferReviewView() {
           snapshotReference = offer.snapshotReference;
         }
       } else if (resendAllowed) {
-        const document = await getOfferDocumentMetadata(businessKey);
-        documentId = document.documentId;
+        documentId = await getStoredOfferDocumentId(businessKey, sendAttempts);
       } else {
-        const prepared = await reserveOfferMailDispatchNumber(businessKey);
+        if (!documentParties) {
+          throw new Error("Kunden- oder Absenderdaten sind noch nicht geladen.");
+        }
+        const prepared = await reserveOfferMailDispatchNumber(businessKey, replaceOriginal);
         snapshotReference = prepared.snapshot.reference;
 
         numberedOffer = {
           ...offer,
           offerNumber: prepared.offerNumber,
+          annahmeToken: prepared.annahmeToken,
           customerId: prepared.snapshot.customerId,
         };
 
@@ -643,10 +693,15 @@ export function OfferReviewView() {
         documentId = document.documentId;
       }
 
-            const linkSnapshotReference = snapshotReference ?? offer.snapshotReference;
+      const accessToken = numberedOffer.annahmeToken;
+      if (!accessToken) {
+        throw new Error("Für dieses Angebot konnte kein Kundenlink erstellt werden.");
+      }
+
+      const linkSnapshotReference = snapshotReference ?? offer.snapshotReference;
       const customerToken = linkSnapshotReference
-        ? `${offer.annahmeToken}~${linkSnapshotReference}`
-        : offer.annahmeToken;
+        ? `${accessToken}~${linkSnapshotReference}`
+        : accessToken;
 
       const accessLink = new URL(
         `/angebote/annahme/${encodeURIComponent(customerToken)}`,
@@ -683,21 +738,27 @@ export function OfferReviewView() {
       setSendDialogOpen(false);
 
       if (snapshotReference !== undefined) {
-        try {
+                try {
           await confirmOfferMailDispatch(businessKey, {
             snapshotReference,
-            companyEmail: documentParties.companyEmail,
-            companyPhoneNumber: documentParties.companyPhoneNumber,
+            replaceOriginal,
+            companyEmail: documentParties?.companyEmail,
+            companyPhoneNumber: documentParties?.companyPhoneNumber,
           });
         } catch (failure: unknown) {
+          const refreshedOffer = await getOffer(businessKey).catch(() => null);
+          if (refreshedOffer) {
+            setOffer(refreshedOffer);
+          }
+
+          const message = failure instanceof Error ? failure.message : "Unbekannter Fehler.";
           setError(
-            "Die E-Mail wurde versendet, aber der Angebotsstatus konnte nicht aktualisiert werden: " +
-              (failure instanceof Error ? failure.message : "Unbekannter Fehler.") +
-              " Bitte das Angebot nicht erneut senden.",
+            refreshedOffer?.status === "VERSENDET"
+              ? message
+              : `Die E-Mail wurde versendet. Der aktuelle Angebotsstatus konnte nicht bestätigt werden. ${message} Bitte das Angebot nicht erneut senden.`,
           );
           return;
         }
-
         setOffer({
           ...numberedOffer,
           snapshotReference,
@@ -716,44 +777,52 @@ export function OfferReviewView() {
   };
 
   const prepareOfferPdf = async (): Promise<File | null> => {
-  if (busy || !offer) return null;
+    if (busy || !offer) return null;
 
-  setError("");
-  setNotice("");
+    setError("");
+    setNotice("");
 
-  const customerId = offer.customerId;
-  if (!customerId || !Number.isSafeInteger(Number(customerId)) || Number(customerId) < 1) {
-    setError("Ordne dem Angebot zuerst einen Kunden zu.");
-    return null;
-  }
+    if (!sentOffer) {
+      const customerId = offer.customerId;
+      if (!customerId || !Number.isSafeInteger(Number(customerId)) || Number(customerId) < 1) {
+        setError("Ordne dem Angebot zuerst einen Kunden zu.");
+        return null;
+      }
 
-  if (!documentParties) {
-    setError("Kunden- oder Absenderdaten sind noch nicht geladen.");
-    return null;
-  }
+      if (!documentParties) {
+        setError("Kunden- oder Absenderdaten sind noch nicht geladen.");
+        return null;
+      }
+    }
 
-  setGeneratingPdf(true);
+    setGeneratingPdf(true);
+    try {
+      let pdf: Blob;
+      if (sentOffer) {
+        pdf = await loadSentOfferPdf(businessKey, sendAttempts);
+      } else if (documentParties) {
+        pdf = await previewOfferDocument(
+          businessKey,
+          createOfferSnapshot(offer, positions, documentParties),
+        );
+      } else {
+        throw new Error("Kunden- oder Absenderdaten sind noch nicht geladen.");
+      }
+      setPdfUrl(URL.createObjectURL(pdf));
 
-  try {
-    const snapshot = createOfferSnapshot(offer, positions, documentParties);
-
-    const pdf = await previewOfferDocument(businessKey, snapshot);
-
-    setPdfUrl(URL.createObjectURL(pdf));
-
-    const filename = `angebot-${businessKey.replace(/[^A-Za-z0-9_-]/g, "_")}.pdf`;
-    return new File([pdf], filename, { type: "application/pdf" });
-  } catch (error) {
-    setError(
-      error instanceof Error
-        ? `PDF konnte nicht erstellt werden: ${error.message}`
-        : "PDF konnte nicht erstellt werden.",
-    );
-    return null;
-  } finally {
-    setGeneratingPdf(false);
-  }
-};
+      const filename = `angebot-${businessKey.replace(/[^A-Za-z0-9_-]/g, "_")}.pdf`;
+      return new File([pdf], filename, { type: "application/pdf" });
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? `PDF ${sentOffer ? "konnte nicht geladen" : "konnte nicht erstellt"} werden: ${error.message}`
+          : sentOffer ? "PDF konnte nicht geladen werden." : "PDF konnte nicht erstellt werden.",
+      );
+      return null;
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
 
 const createOfferInvoice = async () => {
   if (creatingInvoice || offer?.status !== "ANGENOMMEN" || !documentParties) {
@@ -820,8 +889,10 @@ const downloadPdf = async () => {
     <div className="dashboard-page wm-dashboard wm-offer-edit-page">
       <header className="wm-dashboard-heading">
         <div>
-          <p className="wm-dashboard-kicker">Dashboard / Angebot bearbeiten</p>
-          <h1>Angebot <span>bearbeiten</span></h1>
+          <p className="wm-dashboard-kicker">
+            Dashboard / Angebot {sentOffer ? "ansehen" : "bearbeiten"}
+          </p>
+          <h1>Angebot <span>{sentOffer ? "ansehen" : "bearbeiten"}</span></h1>
         </div>
         <Link className="wm-back-link" to="/dokumente?tab=angebote">
           <ArrowLeft size={15} aria-hidden="true" />
@@ -845,6 +916,16 @@ const downloadPdf = async () => {
             <span><small>Angebotsnummer</small><strong>{offer.offerNumber || "Noch nicht vergeben"}</strong></span>
             <span><small>Datum</small><strong>{offer.createdAt ? new Date(offer.createdAt).toLocaleDateString("de-DE") : "—"}</strong></span>
             <span><small>Gültig bis</small><strong>{formatOfferValidUntil(offer.createdAt)}</strong></span>
+            {offer.sourceOfferBusinessKey && (
+              <span>
+                <Link
+                  className="wm-button wm-button-primary wm-offer-source-link"
+                  to={`/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey)}/bearbeiten`}
+                >
+                  Ursprungsangebot öffnen
+                </Link>
+              </span>
+            )}
           </section>
 
           <section className="wm-offer-edit-grid">
@@ -958,7 +1039,10 @@ const downloadPdf = async () => {
             </div>
 
             <aside className="wm-offer-preview-panel">
-              <h2><FileText size={17} aria-hidden="true" />Angebotsvorschau</h2>
+              <h2>
+                <FileText size={17} aria-hidden="true" />
+                {sentOffer ? "Versendetes PDF" : "Angebotsvorschau"}
+              </h2>
               <div className={`wm-offer-preview${pdfUrl ? " wm-offer-preview-pdf" : ""}`}>
                 {pdfUrl ? (
                   <iframe
@@ -984,7 +1068,9 @@ const downloadPdf = async () => {
               </div>
               <button className="wm-preview-download" type="button" onClick={() => void downloadPdf()} disabled={busy}>
                 <ArrowDownToLine size={14} aria-hidden="true" />
-                {generatingPdf ? "PDF wird erstellt …" : "PDF herunterladen"}
+                {generatingPdf
+                  ? "PDF wird geladen …"
+                  : sentOffer ? "Versendetes PDF herunterladen" : "PDF herunterladen"}
               </button>
             </aside>
           </section>
@@ -1084,7 +1170,8 @@ const downloadPdf = async () => {
               error={mailError}
               blockedReason={mailBlockedReason}
               onClose={() => setSendDialogOpen(false)}
-              onSend={() => void send()}
+              canReplaceOriginal={Boolean(offer.sourceOfferBusinessKey) && !resendAllowed}
+              onSend={(replaceOriginal) => void send(replaceOriginal)}
             />
           )}
           <p className="wm-profile-hint">Änderungen werden mit „Entwurf speichern“ dauerhaft gespeichert.</p>
