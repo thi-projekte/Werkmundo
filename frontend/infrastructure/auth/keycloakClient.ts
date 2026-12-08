@@ -20,6 +20,20 @@ const BASE_INIT_OPTIONS = {
   scope: "openid email profile",
 } as const;
 
+// Etwas länger als messageReceiveTimeout, damit ein langsamer, aber gültiger 3rd-Party-Check
+// noch durchläuft, bevor die stille Prüfung abgebrochen wird.
+const SILENT_CHECK_TIMEOUT_MS = 12000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(`Keycloak-Initialisierung nach ${ms} ms abgebrochen`)), ms);
+    promise.then(
+      (value) => { window.clearTimeout(timer); resolve(value); },
+      (error: unknown) => { window.clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
 export function isKeycloakConfigured(): boolean {
   return Boolean(
     import.meta.env.VITE_KEYCLOAK_URL &&
@@ -47,8 +61,8 @@ export function initKeycloak(): Promise<boolean> {
     return Promise.resolve(false);
   }
   if (!initPromise) {
-    initPromise = keycloak
-      .init({
+    initPromise = withTimeout(
+      keycloak.init({
         ...BASE_INIT_OPTIONS,
         onLoad: "check-sso",
         // Prüft die Anmeldung in einem unsichtbaren iframe statt die ganze Seite
@@ -58,7 +72,12 @@ export function initKeycloak(): Promise<boolean> {
         // keycloak-js-Standard. Kürzer schlägt fehl, wenn Keycloak z. B. direkt nach einem
         // Redeploy langsam antwortet ("Timeout when waiting for 3rd party check iframe message").
         messageReceiveTimeout: 10000,
-      })
+      }),
+      // keycloak-js hat für die stille SSO-Prüfung selbst kein Timeout: Blockiert Keycloak
+      // das iframe (z. B. "frame-ancestors 'self'" bei nicht erlaubter Redirect-URI), wartet
+      // init() ewig und die App (inkl. Landing Page) wird nie gerendert.
+      SILENT_CHECK_TIMEOUT_MS,
+    )
       .catch((silentError: unknown) => {
         // Die stille Prüfung per iframe ist fehlgeschlagen (Keycloak langsam, Browser oder
         // Erweiterung blockiert Drittanbieter-iframes). Eine Keycloak-Instanz lässt sich nur
