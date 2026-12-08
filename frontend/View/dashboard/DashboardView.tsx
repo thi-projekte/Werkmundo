@@ -130,7 +130,7 @@ export function DashboardView() {
       {notice && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{notice}</p>}
       <header className="wm-dashboard-heading">
         <div>
-          <h1>Willkommen <span>{profileName(profile) ? `${profileName(profile)}.` : "zurück!"}</span></h1>
+          <h1>{profileName(profile) ? <>Willkommen <span>{profileName(profile)}.</span></> : "Willkommen"}</h1>
           {profileError && <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{profileError}</p>}
         </div>
       </header>

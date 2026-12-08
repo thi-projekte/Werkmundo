@@ -95,6 +95,20 @@ type LaborRatesResponse = {
  * Verrechnungssätze je Mitarbeitergruppe aus dem Profil (Datenbank).
  * Die KI-Angebotserstellung bepreist damit z. B. "7 Meisterstunden".
  */
+/**
+ * Speichert den im Onboarding/Profil angegebenen Ansprechpartner ("Vorname Nachname") als
+ * Namen des Nutzers. Das Dashboard begrüßt damit, unabhängig vom Namen in Keycloak.
+ */
+export async function saveContactName(contact: string): Promise<void> {
+  const [firstName = "", ...rest] = contact.trim().split(/\s+/).filter(Boolean);
+  if (!firstName) return;
+  await authorizedJson<UserProfile>(`${userServiceUrl}/profile`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ firstName, lastName: rest.join(" ") }),
+  });
+}
+
 export async function getLaborRates(): Promise<Employee[]> {
   const data = await authorizedJson<LaborRatesResponse>(`${userServiceUrl}/profile/labor-rates`);
   return (data.verrechnungssaetze ?? []).map((satz) => ({

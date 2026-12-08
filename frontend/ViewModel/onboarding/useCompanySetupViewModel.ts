@@ -6,7 +6,7 @@ import {
   type CompanySetupForm,
 } from "../../Model/onboarding/setupForms";
 import { updateOnboardingStatus } from "../../Model/onboarding/onboardingStatus";
-import { saveLaborRates } from "../../infrastructure/api/userApi";
+import { saveContactName, saveLaborRates } from "../../infrastructure/api/userApi";
 
 function readCompanySetup(): CompanySetupForm {
   const saved = sessionStorage.getItem(COMPANY_SETUP_STORAGE_KEY);
@@ -54,6 +54,10 @@ export function useCompanySetupViewModel() {
     try {
       sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify(form));
       updateOnboardingStatus({ company: true });
+      // Nicht blockierend: Scheitert das Speichern, begrüßt das Dashboard nur mit "Willkommen".
+      void saveContactName(form.contact).catch((nameError: unknown) => {
+        console.warn("Ansprechpartner konnte nicht als Name gespeichert werden:", nameError);
+      });
       navigate("/einrichtung/mitarbeiter");
     } catch (storageError) {
       console.error("Die Unternehmensdaten konnten nicht gespeichert werden:", storageError);
