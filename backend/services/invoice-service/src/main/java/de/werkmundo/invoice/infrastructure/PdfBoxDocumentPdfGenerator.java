@@ -359,12 +359,15 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
                     x,
                     COLUMN_WIDTHS[1],
                     cursorY - 16);
-            x += COLUMN_WIDTHS[1];
-            drawRightText(content, offerMoney(item.unitPrice()), regular, 8, BODY_COLOR, x + COLUMN_WIDTHS[2] - 6, cursorY - 16);
-            x += COLUMN_WIDTHS[2];
-            drawRightText(content, offerMoney(item.lineTotal()), regular, 8, BODY_COLOR, x + COLUMN_WIDTHS[3] - 6, cursorY - 16);
-            x += COLUMN_WIDTHS[3];
-            drawRightText(content, itemTaxText(item, taxLines), regular, 7, BODY_COLOR, x + COLUMN_WIDTHS[4] - 6, cursorY - 16);
+                    x += COLUMN_WIDTHS[1];
+                    drawCenteredText(content, offerMoney(item.unitPrice()), regular, 8, BODY_COLOR,
+                            x, COLUMN_WIDTHS[2], cursorY - 16);
+                    x += COLUMN_WIDTHS[2];
+                    drawCenteredText(content, offerMoney(item.lineTotal()), regular, 8, BODY_COLOR,
+                            x, COLUMN_WIDTHS[3], cursorY - 16);
+                    x += COLUMN_WIDTHS[3];
+                    drawCenteredText(content, itemTaxText(item, taxLines), regular, 7, BODY_COLOR,
+                            x, COLUMN_WIDTHS[4], cursorY - 16);
 
             content.setStrokingColor(BORDER_COLOR);
             content.setLineWidth(0.5f);
@@ -375,7 +378,7 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
         }
 
         private float summaryHeight(DocumentSnapshot snapshot) throws IOException {
-            float height = (snapshot.taxLines().size() + 2) * 20 + 20;
+            float height = (snapshot.taxLines().size() + 2) * 20 + 42;
             if (snapshot.notes() != null && !snapshot.notes().isBlank()) {
                 height += Math.max(1, wrapText(snapshot.notes(), regular, 8, OFFER_WIDTH).size()) * 12 + 8;
             }
@@ -385,7 +388,7 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
         private void drawSummary(DocumentSnapshot snapshot) throws IOException {
             float x = OFFER_MARGIN + 250;
             float width = OFFER_WIDTH - 250;
-            float y = cursorY - 10;
+            float y = cursorY - 24;
 
             drawRightText(content, "GESAMT", regular, 9, BODY_COLOR, x + 135, y);
             drawRightText(content, offerMoney(snapshot.netAmount()), regular, 9, BODY_COLOR, OFFER_MARGIN + OFFER_WIDTH, y);
@@ -396,6 +399,9 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
                 drawRightText(content, offerMoney(tax.amount()), regular, 9, BODY_COLOR, OFFER_MARGIN + OFFER_WIDTH, y);
                 y -= 20;
             }
+            y -= 8;
+
+            content.setNonStrokingColor(LIGHT_GREEN);
 
             content.setNonStrokingColor(LIGHT_GREEN);
             content.addRect(x, y - 6, width, 23);

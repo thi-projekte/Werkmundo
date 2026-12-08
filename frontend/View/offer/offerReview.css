@@ -59,12 +59,18 @@
   text-align: left;
 }
 
-.wm-offer-edit-table th:nth-child(2) {
-  width: 4.5rem;
+.wm-offer-edit-table th:first-child {
+  width: 2.75rem;
+  text-align: center;
+}
+
+.wm-offer-edit-table tbody td:first-child:not(.wm-empty-cell) {
+  text-align: center;
+  vertical-align: middle;
 }
 
 .wm-offer-edit-table th:nth-child(3) {
-  width: 5rem;
+  width: 4.5rem;
 }
 
 .wm-offer-edit-table th:nth-child(4),
@@ -73,6 +79,10 @@
 }
 
 .wm-offer-edit-table th:nth-child(6) {
+  width: 8.5rem;
+}
+
+.wm-offer-edit-table th:nth-child(7) {
   width: 2.5rem;
 }
 
@@ -81,7 +91,8 @@
   vertical-align: top;
 }
 
-.wm-offer-edit-table input {
+.wm-offer-edit-table input,
+.wm-offer-edit-table select {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -94,22 +105,23 @@
   font: inherit;
 }
 
-.wm-offer-edit-table input:focus {
+.wm-offer-edit-table input:focus,
+.wm-offer-edit-table select:focus {
   border-color: #8bd344;
   box-shadow: 0 0 0 2px rgba(139, 211, 68, .16);
 }
 
-.wm-offer-edit-table input:focus-visible {
+.wm-offer-edit-table input:focus-visible,
+.wm-offer-edit-table select:focus-visible {
   outline: 2px solid #6b438f;
   outline-offset: -2px;
 }
 
 .wm-offer-edit-table .wm-offer-line-total {
   min-width: 0;
-  padding-top: 0.625rem;
+  vertical-align: middle;
   color: #291741;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .wm-delete-position {
