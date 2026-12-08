@@ -381,6 +381,7 @@ export function InvoiceView() {
                 <table className="wm-offer-edit-table">
                   <thead>
                     <tr>
+                      <th scope="col">Pos.</th>
                       <th>Bezeichnung</th>
                       <th>Menge</th>
                       <th>Einheit</th>
@@ -400,6 +401,7 @@ export function InvoiceView() {
 
                       return (
                         <tr key={position.id ?? `new-${index}`}>
+                          <td>{index + 1}</td>
                           <td>
                             <input aria-label={`Bezeichnung, Position ${index + 1}`}
                               {...inputError(`positions[${index}].bezeichnung`)} value={position.bezeichnung ?? ""} disabled={!editable || busy}
