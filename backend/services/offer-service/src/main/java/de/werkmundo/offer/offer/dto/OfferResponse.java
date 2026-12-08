@@ -20,6 +20,7 @@ public class OfferResponse {
     public de.werkmundo.offer.offer.OfferSnapshot.Customer kundendaten;
     public String title;
     public String sourceOfferBusinessKey;
+    public String replacedByOfferBusinessKey;
     public String handwerkerId;
     public String speechSnippet;
     public List<OfferPosition> positions;
@@ -47,6 +48,7 @@ public class OfferResponse {
         response.customerId = offer.customerId;
         response.title = offer.title;
         response.sourceOfferBusinessKey = offer.sourceOfferBusinessKey;
+        response.replacedByOfferBusinessKey = offer.replacedByOfferBusinessKey;
         response.handwerkerId = offer.handwerkerId;
         response.annahmeToken = offer.annahmeToken;
         response.snapshotReference = offer.snapshot == null ? null : offer.snapshot.reference();

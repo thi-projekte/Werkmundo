@@ -33,6 +33,7 @@ const confirmation: Record<string, string> = {
   ANGENOMMEN: "Sie haben das Angebot angenommen.",
   ABGELEHNT: "Sie haben das Angebot abgelehnt.",
   AENDERUNG_GEWUENSCHT: "Ihr Änderungswunsch wurde vermerkt.",
+  ERSETZT: "Dieses Angebot wurde durch ein neues Angebot ersetzt. Eine Entscheidung ist hier nicht mehr möglich.",
 };
 
 export function CustomerOfferView({ contact = false }: { contact?: boolean }) {

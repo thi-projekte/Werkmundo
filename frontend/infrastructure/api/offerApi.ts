@@ -22,6 +22,7 @@ export type OfferRecord = {
   customerId?: string;
   title?: string;
   sourceOfferBusinessKey?: string | null;
+  replacedByOfferBusinessKey?: string | null;
   status: string;
     statusHistory?: {
     id?: number;
@@ -180,7 +181,12 @@ export async function updateDraftPositions(
 
 export async function confirmOfferMailDispatch(
   businessKey: string,
-  contact: { companyEmail?: string; companyPhoneNumber?: string; snapshotReference: string },
+  contact: {
+    companyEmail?: string;
+    companyPhoneNumber?: string;
+    snapshotReference: string;
+    replaceOriginal?: boolean;
+  },
 ): Promise<void> {
   const response = await authorizedFetch(
     `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/mail-dispatch-confirmation`,
@@ -192,12 +198,18 @@ export async function confirmOfferMailDispatch(
   );
 
   if (!response.ok) {
-    throw new Error(`Versandstatus konnte nicht gespeichert werden (HTTP ${response.status}).`);
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      typeof body?.message === "string"
+        ? body.message
+        : `Versandstatus konnte nicht gespeichert werden (HTTP ${response.status}).`,
+    );
   }
 }
 
 export async function reserveOfferMailDispatchNumber(
   businessKey: string,
+  replaceOriginal = false,
 ): Promise<{
   offerNumber: string;
   annahmeToken: string;
@@ -213,10 +225,15 @@ export async function reserveOfferMailDispatchNumber(
 }> {
 
   const response = await authorizedFetch(
-    `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/mail-dispatch-number`,
+    `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/mail-dispatch-number${replaceOriginal ? "?replaceOriginal=true" : ""}`,
     { method: "POST" },
   );
 
+  if (response.status === 409 && replaceOriginal) {
+    throw new Error(
+      "Die Ersetzung konnte nicht vorbereitet werden. Prüfe den Status des Ursprungsangebots.",
+    );
+  }
   if (!response.ok) {
     throw new Error(`Versandvorbereitung fehlgeschlagen (HTTP ${response.status}).`);
   }

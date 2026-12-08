@@ -310,8 +310,11 @@ public class OfferResource {
     @Consumes(MediaType.WILDCARD)
     @Produces(MediaType.APPLICATION_JSON)
     @RolesAllowed("OWNER")
-    public Response reserveMailDispatchNumber(@PathParam("businessKey") String businessKey) {
-    return Response.ok(offerService.reserveMailDispatchNumber(businessKey, jwt.getSubject())).build();
+    public Response reserveMailDispatchNumber(
+            @PathParam("businessKey") String businessKey,
+            @jakarta.ws.rs.QueryParam("replaceOriginal") boolean replaceOriginal) {
+        return Response.ok(offerService.reserveMailDispatchNumber(
+                businessKey, jwt.getSubject(), replaceOriginal)).build();
     }
 
     @POST
@@ -321,12 +324,20 @@ public class OfferResource {
     public Response confirmMailDispatch(
             @PathParam("businessKey") String businessKey,
             @Valid DispatchContact contact) {
-        offerService.confirmMailDispatch(
+        boolean confirmed = offerService.confirmMailDispatch(
                 businessKey,
                 jwt.getSubject(),
                 contact == null ? null : contact.companyEmail(),
                 contact == null ? null : contact.companyPhoneNumber(),
-                contact == null ? null : contact.snapshotReference());
+                contact == null ? null : contact.snapshotReference(),
+                contact != null && contact.replaceOriginal());
+
+        if (!confirmed) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("message",
+                            "Das neue Angebot wurde versendet. Das Ursprungsangebot konnte nicht als ersetzt markiert werden."))
+                    .build();
+        }
         return Response.noContent().build();
     }
 
@@ -335,7 +346,8 @@ public class OfferResource {
             @jakarta.validation.constraints.Size(max = 254) String companyEmail,
             @jakarta.validation.constraints.Size(max = 40)
             @jakarta.validation.constraints.Pattern(regexp = "[+0-9 ()/\\-.]+") String companyPhoneNumber,
-            String snapshotReference) {
+            String snapshotReference,
+            boolean replaceOriginal) {
     }
 
 

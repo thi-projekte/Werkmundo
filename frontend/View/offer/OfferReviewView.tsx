@@ -265,6 +265,7 @@ export function OfferReviewView() {
   const hasSuccessfulSend = sendAttempts.some((attempt) => attempt.result === "SENT");
   const sentOffer = hasSuccessfulSend || [
     "VERSENDET",
+    "ERSETZT",
     "ANGENOMMEN",
     "ABGELEHNT",
     "AENDERUNG_GEWUENSCHT",
@@ -439,7 +440,7 @@ export function OfferReviewView() {
   const editable = offer?.status === "ENTWURF" && !sentOffer && !busy;
   const initialSendAllowed = !sentOffer
     && (offer?.status === "ENTWURF" || offer?.status === "VERSANDBEREIT");
-  const resendAllowed = sentOffer;
+  const resendAllowed = sentOffer && offer?.status !== "ERSETZT";
   const sendBlockedReason = initialSendAllowed || resendAllowed
     ? undefined
     : "Dieses Angebot ist nicht mehr zum Versand freigegeben.";
@@ -600,7 +601,7 @@ export function OfferReviewView() {
         ? "Für dieses Angebot fehlt der Kundenlink."
         : undefined);
 
-  const send = async () => {
+  const send = async (replaceOriginal: boolean) => {
     if (
       busy || !offer || mailBlockedReason
       || !positions.length || hasUnsavedChanges
@@ -631,6 +632,16 @@ export function OfferReviewView() {
 
       if (latestSendAttempt?.result === "UNKNOWN") {
         documentId = latestSendAttempt.documentId;
+        if (replaceOriginal) {
+          if (!offer.sourceOfferBusinessKey) {
+            throw new Error("Das Ursprungsangebot fehlt.");
+          }
+
+          const original = await getOffer(offer.sourceOfferBusinessKey);
+          if (!["VERSENDET", "AENDERUNG_GEWUENSCHT"].includes(original.status)) {
+            throw new Error("Das Ursprungsangebot ist nicht mehr offen und kann nicht ersetzt werden.");
+          }
+        }
 
         if (!resendAllowed) {
           if (!offer.snapshotReference) {
@@ -644,7 +655,7 @@ export function OfferReviewView() {
         if (!documentParties) {
           throw new Error("Kunden- oder Absenderdaten sind noch nicht geladen.");
         }
-        const prepared = await reserveOfferMailDispatchNumber(businessKey);
+        const prepared = await reserveOfferMailDispatchNumber(businessKey, replaceOriginal);
         snapshotReference = prepared.snapshot.reference;
 
         numberedOffer = {
@@ -727,22 +738,27 @@ export function OfferReviewView() {
       setSendDialogOpen(false);
 
       if (snapshotReference !== undefined) {
-        try {
+                try {
           await confirmOfferMailDispatch(businessKey, {
             snapshotReference,
+            replaceOriginal,
             companyEmail: documentParties?.companyEmail,
             companyPhoneNumber: documentParties?.companyPhoneNumber,
-
           });
         } catch (failure: unknown) {
+          const refreshedOffer = await getOffer(businessKey).catch(() => null);
+          if (refreshedOffer) {
+            setOffer(refreshedOffer);
+          }
+
+          const message = failure instanceof Error ? failure.message : "Unbekannter Fehler.";
           setError(
-            "Die E-Mail wurde versendet, aber der Angebotsstatus konnte nicht aktualisiert werden: " +
-              (failure instanceof Error ? failure.message : "Unbekannter Fehler.") +
-              " Bitte das Angebot nicht erneut senden.",
+            refreshedOffer?.status === "VERSENDET"
+              ? message
+              : `Die E-Mail wurde versendet. Der aktuelle Angebotsstatus konnte nicht bestätigt werden. ${message} Bitte das Angebot nicht erneut senden.`,
           );
           return;
         }
-
         setOffer({
           ...numberedOffer,
           snapshotReference,
@@ -1154,7 +1170,8 @@ const downloadPdf = async () => {
               error={mailError}
               blockedReason={mailBlockedReason}
               onClose={() => setSendDialogOpen(false)}
-              onSend={() => void send()}
+              canReplaceOriginal={Boolean(offer.sourceOfferBusinessKey) && !resendAllowed}
+              onSend={(replaceOriginal) => void send(replaceOriginal)}
             />
           )}
           <p className="wm-profile-hint">Änderungen werden mit „Entwurf speichern“ dauerhaft gespeichert.</p>

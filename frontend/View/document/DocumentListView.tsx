@@ -80,6 +80,7 @@ function getRejectionComment(offer: OfferRecord): string | undefined {
 function statusLabel(status: string) {
   const labels: Record<string, string> = {
     VERSENDET: "Versendet",
+    ERSETZT: "Ersetzt",
     ANGENOMMEN: "Angenommen",
     ABGELEHNT: "Abgelehnt",
     AENDERUNG_GEWUENSCHT: "Änderung gewünscht",
@@ -334,6 +335,7 @@ export function DocumentListView() {
                 <option value="alle">Filter: Alle</option>
                 <option value="ENTWURF">Entwürfe</option>
                 <option value="VERSENDET">Versendet</option>
+                <option value="ERSETZT">Ersetzt</option>
                 <option value="ANGENOMMEN">Angenommen</option>
                 <option value="ABGELEHNT">Abgelehnt</option>
                 <option value="AENDERUNG_GEWUENSCHT">Änderung gewünscht</option>
@@ -422,6 +424,13 @@ export function DocumentListView() {
                     <span className={`wm-document-status wm-status-${offer.status.toLowerCase()}`}>
                       {statusLabel(offer.status)}
                     </span>
+                    {offer.replacedByOfferBusinessKey && (
+                      <Link
+                        to={`/angebote/${encodeURIComponent(offer.replacedByOfferBusinessKey)}/bearbeiten`}
+                      >
+                        Ersatzangebot öffnen
+                      </Link>
+                    )}
                     {getRejectionComment(offer) && (
                       <small className="wm-offer-customer-comment">
                         Kundenkommentar: {getRejectionComment(offer)}

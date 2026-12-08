@@ -32,6 +32,9 @@ public class Offer extends BaseEntity {
     @Column(name = "source_offer_business_key")
     public String sourceOfferBusinessKey;
 
+    @Column(name = "replaced_by_offer_business_key")
+    public String replacedByOfferBusinessKey;
+
     @com.fasterxml.jackson.annotation.JsonIgnore
     @Column(name = "customer_access_token_hash")
     public String customerAccessTokenHash;
@@ -60,6 +63,7 @@ public class Offer extends BaseEntity {
     public static final String STATUS_KI_FERTIG = "KI_FERTIG";
     public static final String STATUS_VERSANDBEREIT = "VERSANDBEREIT";
     public static final String STATUS_VERSENDET = "VERSENDET";
+    public static final String STATUS_ERSETZT = "ERSETZT";
     public static final String STATUS_ANGENOMMEN = "ANGENOMMEN";
     public static final String STATUS_ABGELEHNT = "ABGELEHNT";
     public static final String STATUS_AENDERUNG_GEWUENSCHT = "AENDERUNG_GEWUENSCHT";

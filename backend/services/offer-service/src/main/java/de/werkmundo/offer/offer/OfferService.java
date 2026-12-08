@@ -1082,7 +1082,13 @@ public class OfferService {
     }
 
     @Transactional
-    public void confirmMailDispatch(String businessKey, String userId, String companyEmail, String companyPhoneNumber, String snapshotReference) {
+    public boolean confirmMailDispatch(
+            String businessKey,
+            String userId,
+            String companyEmail,
+            String companyPhoneNumber,
+            String snapshotReference,
+            boolean replaceOriginal) {
         Offer offer = findOwnOfferOrThrow(
                 businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
 
@@ -1091,8 +1097,9 @@ public class OfferService {
             throw new WebApplicationException(
                     "Der vorbereitete Angebotsstand ist nicht mehr aktuell. Bitte das Angebot erneut prüfen.", 409);
         }
+
         if (Offer.STATUS_VERSENDET.equals(offer.status)) {
-            return;
+            return !replaceOriginal || replaceOriginalAfterDispatch(offer);
         }
 
         if (!Offer.STATUS_ENTWURF.equals(offer.status)
@@ -1114,11 +1121,52 @@ public class OfferService {
         offer.statusHistory.add(history);
 
         offer.persist();
+        return !replaceOriginal || replaceOriginalAfterDispatch(offer);
+    }
+
+    private boolean replaceOriginalAfterDispatch(Offer replacement) {
+        if (replacement.sourceOfferBusinessKey == null
+                || replacement.businessKey.equals(replacement.sourceOfferBusinessKey)) {
+            return false;
+        }
+
+        Offer original = Offer.find(
+                        "businessKey = ?1 and handwerkerId = ?2",
+                        replacement.sourceOfferBusinessKey, replacement.handwerkerId)
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
+                .firstResult();
+
+        if (original == null) {
+            return false;
+        }
+
+        if (Offer.STATUS_ERSETZT.equals(original.status)) {
+            return replacement.businessKey.equals(original.replacedByOfferBusinessKey);
+        }
+
+        if (!Offer.STATUS_VERSENDET.equals(original.status)
+                && !Offer.STATUS_AENDERUNG_GEWUENSCHT.equals(original.status)) {
+            return false;
+        }
+
+        original.status = Offer.STATUS_ERSETZT;
+        original.replacedByOfferBusinessKey = replacement.businessKey;
+
+        OfferStatusHistory history = new OfferStatusHistory();
+        history.offer = original;
+        history.status = Offer.STATUS_ERSETZT;
+        history.zeitpunkt = LocalDateTime.now();
+        history.notiz = "Durch Angebot " + replacement.angebotsnummer + " ersetzt";
+        original.statusHistory.add(history);
+
+        original.persist();
+        return true;
     }
 
 
     @Transactional
-    public MailDispatchPreparation reserveMailDispatchNumber(String businessKey, String userId) {
+    public MailDispatchPreparation reserveMailDispatchNumber(
+            String businessKey, String userId, boolean replaceOriginal) {
         Offer offer = findOwnOfferOrThrow(
                 businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
 
@@ -1126,6 +1174,19 @@ public class OfferService {
                 && !Offer.STATUS_VERSANDBEREIT.equals(offer.status)) {
             throw new WebApplicationException(
                     "Dieses Angebot kann nicht für den Versand vorbereitet werden.", 409);
+        }
+        if (replaceOriginal) {
+            Offer original = offer.sourceOfferBusinessKey == null ? null : Offer.find(
+                    "businessKey = ?1 and handwerkerId = ?2",
+                    offer.sourceOfferBusinessKey, userId).firstResult();
+
+            if (original == null
+                    || offer.businessKey.equals(original.businessKey)
+                    || (!Offer.STATUS_VERSENDET.equals(original.status)
+                        && !Offer.STATUS_AENDERUNG_GEWUENSCHT.equals(original.status))) {
+                throw new WebApplicationException(
+                        "Das Ursprungsangebot ist nicht mehr offen und kann nicht ersetzt werden.", 409);
+            }
         }
 
         offer.snapshot = null;

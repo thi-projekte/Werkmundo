@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileText, Mail } from "lucide-react";
 
 type OfferSendDialogProps = {
@@ -7,10 +7,11 @@ type OfferSendDialogProps = {
   offerNumber?: string | null;
   sending: boolean;
   resend?: boolean;
+  canReplaceOriginal?: boolean;
   error: string;
   blockedReason?: string;
   onClose: () => void;
-  onSend: () => void;
+  onSend: (replaceOriginal: boolean) => void;
 };
 
 export default function OfferSendDialog({
@@ -19,12 +20,14 @@ export default function OfferSendDialog({
   offerNumber,
   sending,
   resend = false,
+  canReplaceOriginal = false,
   error,
   blockedReason,
   onClose,
   onSend,
 }: OfferSendDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [replaceOriginal, setReplaceOriginal] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -62,6 +65,18 @@ export default function OfferSendDialog({
         </div>
       </dl>
 
+      {canReplaceOriginal && (
+        <label>
+          <input
+            type="checkbox"
+            checked={replaceOriginal}
+            disabled={sending}
+            onChange={(event) => setReplaceOriginal(event.target.checked)}
+          />
+          {" "}Ursprungsangebot ersetzen
+        </label>
+      )}
+
       {blockedReason && <p role="status">{blockedReason}</p>}
       {error && <p className="wm-dashboard-error" role="alert">{error}</p>}
 
@@ -79,7 +94,7 @@ export default function OfferSendDialog({
           className="wm-button wm-button-primary"
           type="button"
           disabled={sending || Boolean(blockedReason)}
-          onClick={onSend}
+          onClick={() => onSend(canReplaceOriginal && replaceOriginal)}
         >
           {sending ? "Wird gesendet …" : resend ? "Erneut versenden" : "E-Mail senden"}
         </button>
