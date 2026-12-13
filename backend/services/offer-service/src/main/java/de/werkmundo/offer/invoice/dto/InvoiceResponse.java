@@ -19,6 +19,10 @@ public class InvoiceResponse {
 
     public de.werkmundo.offer.common.Discount discount;
     public BigDecimal discountAmount;
+    public de.werkmundo.offer.invoice.CashDiscount cashDiscount;
+    public String cashDiscountDeadline;
+    public BigDecimal cashDiscountAmount;
+    public BigDecimal cashDiscountPayable;
     public Long id;
     public String rechnungsnummer;
     public String offerBusinessKey;
@@ -59,6 +63,19 @@ public class InvoiceResponse {
         response.details = invoice.details;
         response.discount = invoice.discount();
         response.discountAmount = invoice.discountAmount();
+        response.cashDiscount = invoice.cashDiscount();
+        if (response.cashDiscount != null && invoice.gesamtPreis != null) {
+            response.cashDiscountAmount = response.cashDiscount.amount(invoice.grossAmount());
+            response.cashDiscountPayable = invoice.grossAmount().subtract(response.cashDiscountAmount);
+            if (invoice.details != null && invoice.details.invoiceDate != null) {
+                try {
+                    response.cashDiscountDeadline = response.cashDiscount.deadline(
+                            java.time.LocalDate.parse(invoice.details.invoiceDate)).toString();
+                } catch (java.time.DateTimeException ignored) {
+                    // Ein unvollständiger Entwurf bleibt editierbar; finale Prüfung vor Nummerierung.
+                }
+            }
+        }
         response.id = invoice.id;
         response.rechnungsnummer = invoice.rechnungsnummer;
         response.offerBusinessKey = invoice.offerBusinessKey;

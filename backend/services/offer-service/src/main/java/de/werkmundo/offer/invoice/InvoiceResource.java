@@ -80,9 +80,9 @@ public class InvoiceResource {
 
     public record PositionsRequest(List<InvoiceService.PositionInput> positions,
             InvoiceDetails details, InvoiceResponse.KundendatenSnapshot kundendaten,
-            de.werkmundo.offer.common.Discount discount) {
+            de.werkmundo.offer.common.Discount discount, CashDiscount cashDiscount) {
         public PositionsRequest(List<InvoiceService.PositionInput> positions, InvoiceDetails details,
-                InvoiceResponse.KundendatenSnapshot kundendaten) { this(positions, details, kundendaten, null); }
+                InvoiceResponse.KundendatenSnapshot kundendaten) { this(positions, details, kundendaten, null, null); }
     }
 
     @PUT
@@ -92,7 +92,7 @@ public class InvoiceResource {
         return invoiceService.savePositions(
                 id, jwt.getSubject(), request == null ? null : request.positions(),
                 request == null ? null : request.details(),
-                request == null ? null : request.kundendaten(), request == null ? null : request.discount());
+                request == null ? null : request.kundendaten(), request == null ? null : request.discount(), request == null ? null : request.cashDiscount());
     }
 
     @POST
@@ -101,7 +101,7 @@ public class InvoiceResource {
     public InvoiceResponse prepareSending(@PathParam("id") Long id, PositionsRequest request) {
         // Eigene Transaktion: Korrekturen bleiben auch bei fehlgeschlagener Prüfung gespeichert.
         invoiceService.saveForPreparation(id, jwt.getSubject(), request == null ? null : request.positions(),
-                request == null ? null : request.details(), request == null ? null : request.kundendaten(), request == null ? null : request.discount());
+                request == null ? null : request.details(), request == null ? null : request.kundendaten(), request == null ? null : request.discount(), request == null ? null : request.cashDiscount());
         return invoiceService.prepareSending(id, jwt.getSubject());
     }
 

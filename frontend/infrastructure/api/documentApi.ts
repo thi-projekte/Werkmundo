@@ -1,8 +1,13 @@
+import type {CashDiscount} from "../../Model/document/cashDiscount";
 import type { Discount } from "../../Model/document/discount";
 import { authorizedFetch, authorizedJson, ApiError } from "../http/apiClient";
 import type { OfferRecord } from "./offerApi";
 
 export type InvoiceRecord = {
+  cashDiscount?: CashDiscount | null;
+  cashDiscountDeadline?: string | null;
+  cashDiscountAmount?: number | null;
+  cashDiscountPayable?: number | null;
   discount?: Discount | null;
   discountAmount?: number;
   details?: InvoiceDetails | null;
@@ -136,7 +141,7 @@ async function updateInvoice(id: number, action: "positions" | "prepare-send", i
   const response = await authorizedFetch(`${offerServiceUrl}/rechnungen/${id}/${action}`, {
     method: action === "positions" ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ positions: invoice.positions, details: invoice.details, kundendaten: invoice.kundendaten, discount: invoice.discount ?? null }),
+    body: JSON.stringify({ positions: invoice.positions, details: invoice.details, kundendaten: invoice.kundendaten, discount: invoice.discount ?? null, cashDiscount: invoice.cashDiscount ?? null }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);

@@ -100,7 +100,16 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                             ? "" : " · Steuernummer: " + optionalText(details, "taxNumber"))
                         + (optionalText(details, "vatId") == null || optionalText(details, "vatId").isBlank()
                             ? "" : " · USt-IdNr.: " + optionalText(details, "vatId")),
-                null, readDiscount(invoiceDraft.get("discount")));
+                null, readDiscount(invoiceDraft.get("discount")), readCashDiscount(invoiceDraft.get("cashDiscount")));
+    }
+
+    private static de.werkmundo.invoice.document.domain.CashDiscount readCashDiscount(JsonNode node) {
+        if (node == null || node.isNull()) return null;
+        JsonNode days = node.get("days");
+        if (days == null || !days.isIntegralNumber() || !days.canConvertToInt()) {
+            throw new BadRequestException("Skontofrist muss eine ganze Tageszahl sein.");
+        }
+        return new de.werkmundo.invoice.document.domain.CashDiscount(requiredAmount(node, "rate"), days.intValue());
     }
 
     private static de.werkmundo.invoice.domain.Discount readDiscount(JsonNode node) {

@@ -18,6 +18,36 @@ class InvoicePdfGeneratorAdapterTest {
     private static final byte[] PDF = {1, 2, 3};
 
     @Test
+    void rendersCashDiscountConditionUsingSavedDateAndDiscountedTotal() throws Exception {
+        AtomicReference<DocumentSnapshot> received = new AtomicReference<>();
+        var adapter = new InvoicePdfGeneratorAdapter((type, snapshot) -> { received.set(snapshot); return PDF; });
+        String draft = """
+                {"createdAt":"2026-12-01T10:00:00","rechnungsnummer":"R-240","gesamtPreis":999,
+                 "details":{"invoiceDate":"2026-12-28","serviceDate":"2026-12-20","name":"Testbetrieb"},
+                 "discount":{"rate":10,"target":"MATERIAL"},"cashDiscount":{"rate":2,"days":7},
+                 "kundendaten":{"vorname":"Test"},
+                 "positions":[{"bezeichnung":"Material","menge":1,"einheit":"Stk.","einzelPreis":100,"positionsPreis":100,"type":"MATERIAL"},
+                 {"bezeichnung":"Arbeit","menge":1,"einheit":"Std.","einzelPreis":50,"positionsPreis":50,"type":"ARBEITSZEIT"}]}
+                """;
+        adapter.generate(new ObjectMapper().readTree(draft));
+        var snapshot = received.get();
+        assertEquals(new BigDecimal("166.60"),snapshot.totalAmount());
+        assertTrue(snapshot.cashDiscountCondition().contains("04.01.2027"));
+        assertTrue(snapshot.cashDiscountCondition().contains("163,27"));
+        byte[] rendered = new PdfBoxDocumentPdfGenerator().generate(DocumentType.INVOICE,snapshot);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(rendered)) {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+            assertTrue(text.contains("7 Tage ab Rechnungsdatum"));
+            assertTrue(text.contains("2% Skonto"));
+            assertTrue(text.contains("166,60"));assertTrue(text.contains("163,27"));
+        }
+        for (String invalid : new String[]{draft.replace("\"days\":7","\"days\":1.5"),
+                draft.replace("\"days\":7","\"days\":0"),draft.replace("\"days\":7","\"days\":2147483647")}) {
+            assertThrows(BadRequestException.class, () -> adapter.generate(new ObjectMapper().readTree(invalid)));
+        }
+    }
+
+    @Test
     void rendersDiscountAndRecalculatesTotalsForOfferAndInvoice() throws Exception {
         AtomicReference<DocumentSnapshot> received = new AtomicReference<>();
         var adapter = new InvoicePdfGeneratorAdapter((type, snapshot) -> { received.set(snapshot); return PDF; });

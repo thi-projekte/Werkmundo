@@ -380,6 +380,7 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
         private float summaryHeight(DocumentSnapshot snapshot) throws IOException {
             float height = (snapshot.taxLines().size() + 2) * 20 + 42;
             if (snapshot.discount() != null) height += 40;
+            if (snapshot.cashDiscount() != null) height += wrapText(snapshot.cashDiscountCondition(), regular, 9, OFFER_WIDTH).size() * 14 + 12;
             if (snapshot.notes() != null && !snapshot.notes().isBlank()) {
                 height += Math.max(1, wrapText(snapshot.notes(), regular, 8, OFFER_WIDTH).size()) * 12 + 8;
             }
@@ -426,6 +427,10 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
             drawRightText(content, offerMoney(snapshot.totalAmount()), bold, 10, BRAND_PURPLE, OFFER_MARGIN + OFFER_WIDTH, y + 2);
             cursorY = y - 20;
 
+            if (snapshot.cashDiscount() != null) {
+                cursorY = drawParagraph(content, snapshot.cashDiscountCondition(), regular, 9, BODY_COLOR,
+                        OFFER_MARGIN, cursorY, OFFER_WIDTH, 14) - 12;
+            }
             if (snapshot.notes() != null && !snapshot.notes().isBlank()) {
                 drawParagraph(
                         content,

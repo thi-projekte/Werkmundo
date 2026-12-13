@@ -1,3 +1,5 @@
+import { CashDiscountFields } from "./CashDiscountFields";
+import { cashDiscountSummary } from "../../Model/document/cashDiscount";
 import { DiscountFields, PositionTypeSelect } from "./DiscountFields";
 import { discountAmount, discountLabel, roundMoney } from "../../Model/document/discount";
 /// <reference path="../../vite-env.d.ts" />
@@ -148,6 +150,7 @@ export function InvoiceView() {
 
   const netAmount = Number(invoice?.gesamtPreis ?? 0);
   const taxAmount = roundMoney(netAmount * 0.19);
+  const cashSummary = cashDiscountSummary(roundMoney(netAmount + taxAmount), invoice?.cashDiscount, invoice?.details?.invoiceDate);
 
   function changePositions(positions: InvoicePositionRecord[], discount = invoice?.discount) {
     setDirty(true);
@@ -469,6 +472,10 @@ export function InvoiceView() {
 
             <aside className="wm-offer-preview-panel">
               <DiscountFields value={invoice.discount} disabled={!editable || busy} onChange={discount => changePositions(invoice.positions, discount)} />
+              <CashDiscountFields value={invoice.cashDiscount} disabled={!editable || busy} onChange={cashDiscount => {
+                setInvoice({...invoice, cashDiscount}); setDirty(true); setNotice("");
+              }} />
+              {fieldError("cashDiscount.days")}
               <h2><FileText size={17} aria-hidden="true" /> Rechnungsvorschau</h2>
 
               <div className={`wm-offer-preview${pdfUrl ? " wm-offer-preview-pdf" : ""}`}>
@@ -494,6 +501,11 @@ export function InvoiceView() {
                 </p>
               </div>
 
+              {invoice.cashDiscount && <p className="wm-dashboard-feedback" role="note">
+                {cashSummary
+                  ? `Bei Zahlung bis ${cashSummary.deadline} (${invoice.cashDiscount.days} Tage ab Rechnungsdatum) ${invoice.cashDiscount.rate} % Skonto: Zahlbetrag ${euro.format(cashSummary.payable)}.`
+                  : "Bitte prüfe Rechnungsdatum, Skontosatz und Skontofrist."}
+              </p>}
               {pdfUrl && (
                 <a
                   className="wm-preview-download"

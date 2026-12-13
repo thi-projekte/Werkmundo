@@ -68,6 +68,13 @@ final class InvoiceValidation {
         if (invoice.gesamtPreis == null || sum.compareTo(invoice.gesamtPreis) != 0
                 || sum.signum() < 0 || sum.compareTo(MAX_AMOUNT) > 0)
             errors.put("gesamtPreis", "Gespeicherter Nettobetrag ist ungültig.");
+        if (invoice.cashDiscount() != null && invoice.details != null && invoice.details.invoiceDate != null) {
+            try {
+                invoice.cashDiscount().deadline(java.time.LocalDate.parse(invoice.details.invoiceDate));
+            } catch (java.time.DateTimeException ex) {
+                errors.put("cashDiscount.days", "Rechnungsdatum und Skontofrist ergeben kein gültiges Skontodatum.");
+            }
+        }
         // Steuer- und Bruttobetrag werden ausschließlich aus dem geprüften Nettobetrag berechnet.
         if (!errors.isEmpty()) fail(errors, invoice);
     }

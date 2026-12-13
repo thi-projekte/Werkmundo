@@ -16,13 +16,28 @@ public record DocumentSnapshot(
         BigDecimal totalAmount,
         String currency,
         String notes,
-        String referenceNumber, de.werkmundo.invoice.domain.Discount discount) {
+        String referenceNumber, de.werkmundo.invoice.domain.Discount discount, CashDiscount cashDiscount) {
 
     public DocumentSnapshot(LocalDate documentDate, String invoiceNumber, Party issuer, Party customer,
             List<LineItem> items, BigDecimal netAmount, List<TaxLine> taxLines, BigDecimal totalAmount,
             String currency, String notes, String referenceNumber) {
         this(documentDate, invoiceNumber, issuer, customer, items, netAmount, taxLines, totalAmount,
-                currency, notes, referenceNumber, null);
+                currency, notes, referenceNumber, null, null);
+    }
+
+    public DocumentSnapshot(LocalDate documentDate, String invoiceNumber, Party issuer, Party customer,
+            List<LineItem> items, BigDecimal netAmount, List<TaxLine> taxLines, BigDecimal totalAmount,
+            String currency, String notes, String referenceNumber, de.werkmundo.invoice.domain.Discount discount) {
+        this(documentDate, invoiceNumber, issuer, customer, items, netAmount, taxLines, totalAmount,
+                currency, notes, referenceNumber, discount, null);
+    }
+
+    public String cashDiscountCondition() {
+        return "Bei Zahlung bis " + cashDiscount.deadline(documentDate).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                + " (" + cashDiscount.days() + " Tage ab Rechnungsdatum) "
+                + cashDiscount.rate().stripTrailingZeros().toPlainString() + "% Skonto: Zahlbetrag "
+                + java.text.NumberFormat.getCurrencyInstance(java.util.Locale.GERMANY)
+                        .format(totalAmount.subtract(cashDiscount.amount(totalAmount))) + ".";
     }
 
     public BigDecimal discountAmount() {
@@ -44,6 +59,10 @@ public record DocumentSnapshot(
         taxLines = List.copyOf(taxLines);
         Objects.requireNonNull(totalAmount, "totalAmount");
         Objects.requireNonNull(currency, "currency");
+        if (cashDiscount != null) {
+            try { cashDiscount.deadline(documentDate); }
+            catch (java.time.DateTimeException ex) { throw new jakarta.ws.rs.BadRequestException("Ungültiges Skontodatum.", ex); }
+        }
         if (discount != null) {
             if (items.stream().noneMatch(p -> discount.target().name().equals(p.type()))) {
                 throw new jakarta.ws.rs.BadRequestException("Keine Position für die Rabattkategorie vorhanden.");

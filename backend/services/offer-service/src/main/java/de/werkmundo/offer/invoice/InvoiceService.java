@@ -177,19 +177,20 @@ public class InvoiceService {
 @Transactional
 public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput> positions,
         InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
-    return savePositions(id, ownerId, positions, details, customer, null);
+    return savePositions(id, ownerId, positions, details, customer, null, null);
 }
 
 @Transactional
 public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput> positions,
         InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer,
-        de.werkmundo.offer.common.Discount discount) {
+        de.werkmundo.offer.common.Discount discount, CashDiscount cashDiscount) {
     Invoice invoice = lockOwnedInvoice(id, ownerId);
     if (invoice.rechnungsnummer != null) {
         throw new WebApplicationException("Die Rechnung wurde bereits nummeriert.", 409);
     }
 
     invoice.setDiscount(discount);
+    invoice.setCashDiscount(cashDiscount);
     saveDraft(invoice, positions, details, customer);
     return InvoiceResponse.fromEntity(invoice);
 }
@@ -197,17 +198,18 @@ public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput
 @Transactional
 public void saveForPreparation(Long id, String ownerId, List<PositionInput> positions,
         InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
-    saveForPreparation(id, ownerId, positions, details, customer, null);
+    saveForPreparation(id, ownerId, positions, details, customer, null, null);
 }
 
 @Transactional
 public void saveForPreparation(Long id, String ownerId, List<PositionInput> positions,
         InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer,
-        de.werkmundo.offer.common.Discount discount) {
+        de.werkmundo.offer.common.Discount discount, CashDiscount cashDiscount) {
     Invoice invoice = lockOwnedInvoice(id, ownerId);
     if (invoice.sentAt != null) throw new WebApplicationException("Die Rechnung wurde bereits versendet.", 409);
     if (invoice.rechnungsnummer == null && positions != null) {
         invoice.setDiscount(discount);
+        invoice.setCashDiscount(cashDiscount);
         saveDraft(invoice, positions, details, customer);
     }
 }
