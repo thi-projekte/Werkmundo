@@ -218,7 +218,7 @@ export async function reserveOfferMailDispatchNumber(
     customerId: string;
     kundendaten: {
       vorname?: string; nachname?: string; email?: string; strasse?: string;
-      hausnummer?: string; plz?: string; ort?: string;
+      hausnummer?: string; plz?: string; ort?: string; kundennummer?: string;
     };
     positions: OfferPosition[];
   };

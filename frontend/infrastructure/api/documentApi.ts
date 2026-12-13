@@ -18,6 +18,7 @@ export type InvoiceRecord = {
     hausnummer?: string;
     plz?: string;
     ort?: string;
+    kundennummer?: string;
   };
 };
 
@@ -52,6 +53,7 @@ export type InvoiceIssuer = {
   name: string;
   address: string;
   email: string;
+  customerNumber?: string;
 };
 
 export type OfferDocumentSnapshot = {

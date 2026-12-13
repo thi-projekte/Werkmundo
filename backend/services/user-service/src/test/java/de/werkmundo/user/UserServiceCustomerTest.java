@@ -141,5 +141,26 @@ class UserServiceCustomerTest {
         assertEquals(1, customers.size());
         UserEntity listed = customers.get(0);
         assertEquals(own.id, listed.id);
+        assertTrue(listed.customerNumber.matches("KD-\\d{6}-\\d{4}"));
+    }
+
+    @Test
+    @TestTransaction
+    void readingLegacyCustomerAssignsAndRetainsCustomerNumber() {
+        UserEntity customer = new UserEntity();
+        customer.email = "legacy-customer-number-test@example.com";
+        customer.roles.add(UserRole.CUSTOMER);
+        customer.ownerId = 555L;
+        customer.persist();
+
+        UserEntity owner = new UserEntity();
+        owner.id = 555L;
+        when(currentUserService.syncUserWithDatabase()).thenReturn(owner);
+
+        UserEntity loaded = userService.getCustomerById(customer.id);
+        String customerNumber = loaded.customerNumber;
+
+        assertTrue(customerNumber.matches("KD-\\d{6}-\\d{4}"));
+        assertEquals(customerNumber, userService.getCustomerById(customer.id).customerNumber);
     }
 }
