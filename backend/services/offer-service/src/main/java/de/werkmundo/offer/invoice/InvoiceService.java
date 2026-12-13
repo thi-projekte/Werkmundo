@@ -100,6 +100,7 @@ public class InvoiceService {
         // 4. Invoice anlegen
         Invoice invoice = new Invoice();
         invoice.offerBusinessKey = offer.businessKey;
+        invoice.projectName = offer.title;
         Log.info("Invoice erfolgreich angelegt.");
 
         // Kundendaten-Snapshot
@@ -169,29 +170,30 @@ public class InvoiceService {
 
 @Transactional
 public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput> positions,
-        InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
+    InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer, String projectName) {
     Invoice invoice = lockOwnedInvoice(id, ownerId);
     if (invoice.rechnungsnummer != null) {
         throw new WebApplicationException("Die Rechnung wurde bereits nummeriert.", 409);
     }
 
-    saveDraft(invoice, positions, details, customer);
+    saveDraft(invoice, positions, details, customer, projectName);
     return InvoiceResponse.fromEntity(invoice);
 }
 
 @Transactional
 public void saveForPreparation(Long id, String ownerId, List<PositionInput> positions,
-        InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
+        InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer, String projectName) {
     Invoice invoice = lockOwnedInvoice(id, ownerId);
     if (invoice.sentAt != null) throw new WebApplicationException("Die Rechnung wurde bereits versendet.", 409);
     if (invoice.rechnungsnummer == null && positions != null) {
-        saveDraft(invoice, positions, details, customer);
+        saveDraft(invoice, positions, details, customer, projectName);
     }
 }
 
 private void saveDraft(Invoice invoice, List<PositionInput> positions,
-        InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
+        InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer, String projectName) {
     if (details != null) invoice.details = details;
+    if (projectName != null) invoice.projectName = normalizeProjectName(projectName);
     if (customer != null) {
         invoice.kundeVorname = customer.vorname;
         invoice.kundeNachname = customer.nachname;
@@ -202,6 +204,22 @@ private void saveDraft(Invoice invoice, List<PositionInput> positions,
         invoice.kundeOrt = customer.ort;
     }
     replacePositions(invoice, positions);
+}
+
+@Transactional
+public InvoiceResponse updateProjectName(Long id, String ownerId, String projectName) {
+    Invoice invoice = lockOwnedInvoice(id, ownerId);
+    if (invoice.rechnungsnummer != null) {
+        throw new WebApplicationException("Die Rechnung wurde bereits nummeriert.", 409);
+    }
+
+    invoice.projectName = normalizeProjectName(projectName);
+    return InvoiceResponse.fromEntity(invoice);
+}
+
+private static String normalizeProjectName(String projectName) {
+    String normalized = projectName.trim();
+    return normalized.isEmpty() ? null : normalized;
 }
 
 @Transactional

@@ -78,6 +78,7 @@ class InvoiceResourceTest {
         offer.businessKey = "angebot-" + UUID.randomUUID();
         offer.status = status;
         offer.annahmeToken = UUID.randomUUID().toString();
+        offer.title = "Badrenovierung";
 
         if (withPositions) {
             OfferPosition pos1 = new OfferPosition();
@@ -137,6 +138,7 @@ class InvoiceResourceTest {
                 .body("id", notNullValue())
                 .body("rechnungsnummer", org.hamcrest.Matchers.nullValue())
                 .body("offerBusinessKey", equalTo(businessKey))
+                .body("projectName", equalTo("Badrenovierung"))
                 .body("kundendaten", notNullValue())
                 .body("kundendaten.vorname", equalTo("Max"))
                 .body("kundendaten.nachname", equalTo("Mustermann"))
@@ -152,8 +154,38 @@ class InvoiceResourceTest {
             Invoice invoice = Invoice.findById(invoiceId.longValue());
             assertNotNull(invoice);
             assertEquals(businessKey, invoice.offerBusinessKey);
+            assertEquals("Badrenovierung", invoice.projectName);
             assertEquals(positionCount, invoice.positions.size());
             org.junit.jupiter.api.Assertions.assertNull(invoice.rechnungsnummer);
+        });
+    }
+
+    @Test
+    void shouldSaveProjectNameOnInvoiceDraft() {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        Number invoiceId = given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("businessKey", offer.businessKey))
+                .when()
+                .post("/rechnungen")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("projectName", "Neues Projekt"))
+                .when()
+                .put("/rechnungen/" + invoiceId + "/project-name")
+                .then()
+                .statusCode(200)
+                .body("projectName", equalTo("Neues Projekt"));
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Invoice invoice = Invoice.findById(invoiceId.longValue());
+            assertNotNull(invoice);
+            assertEquals("Neues Projekt", invoice.projectName);
         });
     }
 

@@ -19,6 +19,7 @@ import {
   type InvoicePositionRecord,
   type InvoiceRecord,
   type DocumentSendAttempt,
+  updateInvoiceProjectName,
 } from "../../infrastructure/api/documentApi";
 import { getOffer } from "../../infrastructure/api/offerApi";
 import { getCurrentUser } from "../../infrastructure/api/userApi";
@@ -45,6 +46,7 @@ export function InvoiceView() {
   const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
   const [sendHistoryError, setSendHistoryError] = useState("");
   const attemptIdRef = useRef<string | null>(null);
+  const persistedProjectNameRef = useRef<string | null>(null);
   const editable = Boolean(invoice && !invoice.rechnungsnummer);
   const latestSendAttempt = sendAttempts[0];
   const sendInProgress = latestSendAttempt?.result === "IN_PROGRESS";
@@ -53,6 +55,7 @@ export function InvoiceView() {
     let active = true;
     setInvoice(null);
     setTitle("");
+    persistedProjectNameRef.current = null;
     setError("");
     setSendAttempts([]);
     setSendHistoryError("");
@@ -98,7 +101,12 @@ export function InvoiceView() {
         }
 
         const offer = await getOffer(record.offerBusinessKey).catch(() => null);
-        if (active) setTitle(offer?.title || "");
+        if (active) {
+          const projectName = record.projectName ?? offer?.title ?? "";
+          persistedProjectNameRef.current = record.projectName ?? null;
+          setTitle(projectName);
+          setInvoice((current) => current && ({ ...current, projectName }));
+        }
       } catch {
         if (active) setError("Die Rechnung konnte nicht geladen werden.");
       }
@@ -171,6 +179,28 @@ export function InvoiceView() {
     });
   }
 
+  async function persistProjectName() {
+    if (!invoice || !editable) return;
+    const projectName = title.trim();
+    if (projectName === (persistedProjectNameRef.current ?? "")) return;
+
+    try {
+      const updated = await updateInvoiceProjectName(invoice.id, projectName);
+      persistedProjectNameRef.current = updated.projectName ?? null;
+      setInvoice((current) => current && ({
+        ...current,
+        projectName: updated.projectName,
+      }));
+      setTitle(updated.projectName ?? "");
+      setActionError("");
+      setNotice("Projekt/Betreff gespeichert.");
+    } catch (failure: unknown) {
+      setActionError(
+        failure instanceof Error ? failure.message : "Projekt/Betreff konnte nicht gespeichert werden.",
+      );
+    }
+  }
+
   async function submitInvoice(send: boolean) {
     if (!invoice || busy) return;
     if (
@@ -186,17 +216,26 @@ export function InvoiceView() {
     setNotice("");
 
     try {
+      const invoiceWithProjectName = {
+        ...invoice,
+        projectName: title.trim() || null,
+      };
       if (!send) {
-        setInvoice(await saveInvoicePositions(invoice.id, invoice));
+        const saved = await saveInvoicePositions(invoice.id, invoiceWithProjectName);
+        setInvoice(saved);
+        setTitle(saved.projectName ?? "");
+        persistedProjectNameRef.current = saved.projectName ?? null;
         setDirty(false);
         setNotice("Rechnung gespeichert.");
         return;
       }
 
-      let prepared = invoice;
+      let prepared: InvoiceRecord = invoiceWithProjectName;
       if (!prepared.rechnungsnummer) {
-        prepared = await prepareInvoiceSending(invoice.id, invoice);
+        prepared = await prepareInvoiceSending(invoice.id, invoiceWithProjectName);
         setInvoice(prepared);
+        setTitle(prepared.projectName ?? "");
+        persistedProjectNameRef.current = prepared.projectName ?? null;
         setDirty(false);
       }
 
@@ -244,6 +283,8 @@ export function InvoiceView() {
         setFieldErrors(failure.fieldErrors);
         if (failure.invoice) {
           setInvoice(failure.invoice);
+          setTitle(failure.invoice.projectName ?? "");
+          persistedProjectNameRef.current = failure.invoice.projectName ?? null;
           setDirty(false);
         }
       }
@@ -340,7 +381,17 @@ export function InvoiceView() {
             </span>
             <span>
               <small>Projekt/Betreff</small>
-              <strong>{title || `Rechnung ${invoice.rechnungsnummer}`}</strong>
+              <input
+                aria-label="Projekt/Betreff"
+                maxLength={255}
+                value={title}
+                disabled={!editable || busy}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  setNotice("");
+                }}
+                onBlur={() => void persistProjectName()}
+              />
             </span>
             <span>
               <small>Rechnungsnummer</small>

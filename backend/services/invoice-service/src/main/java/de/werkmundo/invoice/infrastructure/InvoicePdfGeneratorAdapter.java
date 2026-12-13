@@ -100,7 +100,8 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                             ? "" : " · Steuernummer: " + optionalText(details, "taxNumber"))
                         + (optionalText(details, "vatId") == null || optionalText(details, "vatId").isBlank()
                             ? "" : " · USt-IdNr.: " + optionalText(details, "vatId")),
-                null);
+                null,
+                optionalText(invoiceDraft, "projectName"));
     }
 
     private static Party optionalParty(JsonNode party) {
