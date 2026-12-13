@@ -1,7 +1,7 @@
 # =============================================================================
 # ai-service - Multi-Stage-Build (kein lokales Java/Maven noetig)
 #   Stufe 1: mit Maven bauen   Stufe 2: schlankes JRE-Image
-# Bauen:   docker build -t werkmundo/ai-service .
+# Bauen:   docker build -f Dockerfile.build -t werkmundo/ai-service .
 # =============================================================================
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /build

@@ -140,7 +140,7 @@ services:
   ai-service:
     build:
       context: ../backend/services/ai-service
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.build
     image: werkmundo/ai-service:integrated-local
     restart: unless-stopped
     ports: ['127.0.0.1:8086:8086']

@@ -47,7 +47,7 @@ jobs:
             dockerfile: backend/services/catalog-service/Dockerfile.build
           - name: ai-service
             context: backend/services/ai-service
-            dockerfile: backend/services/ai-service/Dockerfile
+            dockerfile: backend/services/ai-service/Dockerfile.build
 
     steps:
       - uses: actions/checkout@v4

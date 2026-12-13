@@ -1,8 +1,7 @@
-# target/ bleibt im Kontext: docker/Dockerfile.jvm (CI) kopiert target/quarkus-app.
-# Das Multi-Stage-Dockerfile kopiert nur pom.xml und src/.
+# target/ bleibt im Kontext: src/main/docker/Dockerfile.jvm kopiert target/quarkus-app.
+# Dockerfile.build (Multi-Stage) kopiert nur pom.xml und src/.
 .mvn/
 .env
 docs/
 beispiele/
-contracts/
 *.md

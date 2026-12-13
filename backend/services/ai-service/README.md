@@ -15,7 +15,7 @@ angepasst an die Systemarchitektur und die Zielstruktur aus Issue #29 (Issue #39
 Voraussetzung: nur **Docker** (Java/Maven werden nicht lokal gebraucht).
 
 ```bash
-cd Ai_Service
+cd backend/services/ai-service
 docker compose up --build -d
 ./beispiele/test-lokal.sh
 ```
@@ -62,21 +62,21 @@ Frontend → offer-service → Process Engine ──POST /ai/process──▶ ai
 - **Datenschutz:** Preise gehen nie an die KI. Der offer-service ergänzt sie über die `katalogProduktId`.
 - **Fallbacks:** ohne LLM / bei LLM-Fehler → Stub (Call 1) bzw. Top-Suchtreffer (Call 2); Modell-Fallback `gemini-3-flash-preview` → Liste aus `MEGALLM_MODEL_FALLBACK` (kommagetrennt, auch Nicht-Gemini-Modelle).
 
-Schnittstellen als JSON-Schema: [contracts/ai/AiAnalysisRequest.json](contracts/ai/AiAnalysisRequest.json),
-[contracts/ai/AiAnalysisResult.json](contracts/ai/AiAnalysisResult.json),
-[contracts/workflow/ErgebnisKiMessage.json](contracts/workflow/ErgebnisKiMessage.json).
+Schnittstellen als JSON-Schema: [contracts/ai/AiAnalysisRequest.json](../../../contracts/ai/AiAnalysisRequest.json),
+[contracts/ai/AiAnalysisResult.json](../../../contracts/ai/AiAnalysisResult.json),
+[contracts/workflow/ErgebnisKiMessage.json](../../../contracts/workflow/ErgebnisKiMessage.json)
+(liegen im Repo-Ordner `contracts/`, nicht mehr im Service).
 
 ---
 
 ## Struktur
 
-Gleiche Schichten wie bei den anderen Services der neuen Architektur (`api / application / domain / infrastructure`):
+Gleiche Ordnerstruktur wie die Services von Team 2 (catalog-, invoice-, offer-service), siehe Issue #244:
+`Dockerfile.build` im Service-Root, `src/main/docker/Dockerfile.jvm`, Code in `api / application / domain / infrastructure`:
 
 ```text
-Ai_Service/
-├── pom.xml, mvnw, Dockerfile, docker-compose.yml, .env.example
-├── docker/Dockerfile.jvm   Image-Build der Backend-CI (nach mvn package)
-├── contracts/                 Schnittstellen (JSON-Schema) → gehören nach Beispiel/contracts/
+ai-service/
+├── pom.xml, mvnw, Dockerfile.build, docker-compose.yml, .env.example
 ├── beispiele/                 Beispiel-Payloads + test-lokal.sh
 ├── docs/                      Umsetzung Issue #29, offene Punkte, Referenzdokumente
 └── src/main/java/de/werkmundo/ai/
@@ -94,6 +94,7 @@ Ai_Service/
         ├── catalog/           MockCatalogSearch, RestCatalogSearch, Auswahl per Config
         ├── processengine/     CamundaWorkflowNotifier, CamundaMessageClient
         └── auth/              TechnicalTokenFilter (Keycloak client_credentials, optional)
+src/main/docker/Dockerfile.jvm   Image aus fertigem target/ (nach mvn package)
 src/main/resources/
     ├── application.properties
     ├── prompts/               System-Prompts als Textdateien (ohne Java änderbar)

@@ -3,7 +3,7 @@
 ## Variante A – allein starten (empfohlen zum Entwickeln)
 
 ```bash
-cd Ai_Service
+cd backend/services/ai-service
 docker compose up --build -d
 ./beispiele/test-lokal.sh
 ```

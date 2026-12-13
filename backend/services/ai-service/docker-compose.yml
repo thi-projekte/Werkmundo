@@ -12,7 +12,9 @@
 # =============================================================================
 services:
   ai-service:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile.build
     image: werkmundo/ai-service:local
     container_name: cv-ai-service
     restart: unless-stopped
