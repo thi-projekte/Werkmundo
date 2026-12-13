@@ -1,4 +1,8 @@
-package de.werkmundo.user;
+package de.werkmundo.user.application;
+
+import de.werkmundo.user.domain.UserEntity;
+import de.werkmundo.user.domain.UserRole;
+import de.werkmundo.user.domain.UserStatus;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

@@ -1,6 +1,6 @@
 package de.werkmundo.user.infrastructure;
 
-import de.werkmundo.user.BaseEntity;
+import de.werkmundo.user.domain.BaseEntity;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 

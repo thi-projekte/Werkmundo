@@ -1,7 +1,7 @@
 package de.werkmundo.user.api.dto;
 
-import de.werkmundo.user.UserRole;
-import de.werkmundo.user.UserStatus;
+import de.werkmundo.user.domain.UserRole;
+import de.werkmundo.user.domain.UserStatus;
 
 import java.math.BigDecimal;
 import java.util.Set;

@@ -4,7 +4,7 @@ Der `user-service` verwaltet lokale Profil- und Unternehmensdaten sowie Kundenpr
 
 ## API-Übersicht
 
-Basispfad: `/api/users`. Requestdetails, Validierung und Responses stehen in `UserResource.java` und `UserService.java`.
+Basispfad: `/api/users`. Requestdetails, Validierung und Responses stehen in `api/UserResource.java` und `application/UserService.java`.
 
 | Methode | Pfad | Hinweis |
 |---|---|---|
@@ -73,3 +73,20 @@ Der Testkontext verwendet H2 und deaktiviert OIDC, um externe Keycloak-Verfügba
 ## Zuständigkeit und Grenzen
 
 Der Service synchronisiert den angemeldeten Benutzer, verwaltet Kunden-/Unternehmensfelder und stellt Profilwerte bereit, die der Offer Service zur Berechnung nutzen kann. Angebots- und Prozesszustände gehören nicht in diese Datenbank. Weitere Gesamtarchitektur: [Backend-Service-Index](../README.md) und [Übergabehandbuch](../../../docs/PROJECT-HANDBOOK.md).
+
+## Ordnerstruktur
+
+Gleich aufgebaut wie die Services von Team 2 (catalog-, invoice-, offer-service), siehe Issue #244:
+
+```text
+user-service/
+├── pom.xml, mvnw, Dockerfile.build, docker-compose.yml
+├── src/main/docker/Dockerfile.jvm
+└── src/main/java/de/werkmundo/user/
+    ├── api/              UserResource, UserMapper, dto/
+    ├── application/      UserService, CurrentUserService, CompanyService, ProfileService,
+    │                     RegistrationService, port/ (AuditLogger, IdentityProvider, ProfilePictureStore)
+    ├── domain/           UserEntity, BaseEntity, UserRole, UserStatus, UserRepository
+    └── infrastructure/   KeycloakUserAdapter, UserJpaRepository, JpaAuditLogger, AuditLogEntity,
+                          ProfilePictureStorage
+```

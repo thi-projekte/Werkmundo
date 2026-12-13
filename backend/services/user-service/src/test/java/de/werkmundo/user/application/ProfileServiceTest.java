@@ -1,6 +1,6 @@
 package de.werkmundo.user.application;
 
-import de.werkmundo.user.UserEntity;
+import de.werkmundo.user.domain.UserEntity;
 import de.werkmundo.user.application.port.AuditLogger;
 import de.werkmundo.user.application.port.IdentityProvider;
 import de.werkmundo.user.application.port.ProfilePictureStore;

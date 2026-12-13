@@ -1,6 +1,6 @@
 package de.werkmundo.user.infrastructure;
 
-import de.werkmundo.user.UserEntity;
+import de.werkmundo.user.domain.UserEntity;
 import de.werkmundo.user.domain.UserRepository;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;

@@ -1,6 +1,5 @@
 package de.werkmundo.user.domain;
 
-import de.werkmundo.user.UserEntity;
 
 public interface UserRepository {
 

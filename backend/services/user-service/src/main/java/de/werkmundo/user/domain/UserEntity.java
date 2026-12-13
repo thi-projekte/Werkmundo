@@ -1,4 +1,4 @@
-package de.werkmundo.user;
+package de.werkmundo.user.domain;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
