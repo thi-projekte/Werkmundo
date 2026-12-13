@@ -6,7 +6,8 @@ import {
 import "../dashboard/components/dashboard.css";
 import "./offerReview.css";
 import  OfferSendDialog from "./OfferSendDialog";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import ConfirmationDialog from "../document/ConfirmationDialog";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../infrastructure/http/apiClient";
 import {
@@ -233,6 +234,12 @@ async function loadSentOfferPdf(
 export function OfferReviewView() {
   const { businessKey = "" } = useParams();
   const navigate = useNavigate();
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [offer, setOffer] = useState<OfferRecord | null>(null);
   const [positions, setPositions] = useState<EditablePosition[]>([]);
   const [originalPositions, setOriginalPositions] = useState<EditablePosition[]>([]);
@@ -545,6 +552,39 @@ export function OfferReviewView() {
     setPositions((current) => current.filter((position) => position.key !== key));
     setNotice("");
   };
+
+  function requestRemovePosition(key: string) {
+    if (!editable) return;
+    const position = positions.find((item) => item.key === key);
+    if (!position) return;
+    const isEmptyNewPosition = position.key.startsWith("new-")
+      && !originalPositions.some((item) => item.key === key)
+      && !position.bezeichnung.trim()
+      && position.menge === "1"
+      && position.einheit === "Stk."
+      && position.einzelPreis === "0,00";
+    if (isEmptyNewPosition) {
+      removePosition(key);
+      return;
+    }
+    setConfirmation({
+      title: "Position entfernen?",
+      description: "Die Position wird aus dem Angebotsentwurf entfernt.",
+      confirmLabel: "Entfernen",
+      onConfirm: () => removePosition(key),
+    });
+  }
+
+  function requestNavigation(event: MouseEvent<HTMLAnchorElement>, destination: string) {
+    if (!hasUnsavedChanges || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setConfirmation({
+      title: "Änderungen verwerfen?",
+      description: "Nicht gespeicherte Änderungen gehen verloren, wenn du diese Seite verlässt.",
+      confirmLabel: "Verwerfen",
+      onConfirm: () => navigate(destination),
+    });
+  }
 
   const saveDraft = async () => {
     if (busy) return;
@@ -887,6 +927,18 @@ const downloadPdf = async () => {
 
   return (
     <div className="dashboard-page wm-dashboard wm-offer-edit-page">
+      {confirmation && (
+        <ConfirmationDialog
+          title={confirmation.title}
+          description={confirmation.description}
+          confirmLabel={confirmation.confirmLabel}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => {
+            setConfirmation(null);
+            confirmation.onConfirm();
+          }}
+        />
+      )}
       <header className="wm-dashboard-heading">
         <div>
           <p className="wm-dashboard-kicker">
@@ -894,7 +946,7 @@ const downloadPdf = async () => {
           </p>
           <h1>Angebot <span>{sentOffer ? "ansehen" : "bearbeiten"}</span></h1>
         </div>
-        <Link className="wm-back-link" to="/dokumente?tab=angebote">
+        <Link className="wm-back-link" to="/dokumente?tab=angebote" onClick={(event) => requestNavigation(event, "/dokumente?tab=angebote")}>
           <ArrowLeft size={15} aria-hidden="true" />
           Zurück zu Dokumenten
         </Link>
@@ -921,6 +973,7 @@ const downloadPdf = async () => {
                 <Link
                   className="wm-button wm-button-primary wm-offer-source-link"
                   to={`/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey)}/bearbeiten`}
+                  onClick={(event) => requestNavigation(event, `/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey ?? "")}/bearbeiten`)}
                 >
                   Ursprungsangebot öffnen
                 </Link>
@@ -1026,7 +1079,7 @@ const downloadPdf = async () => {
                           </td>
                           <td><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
                           <td className="wm-offer-line-total">{money(lineTotal)}</td>
-                          <td><button className="wm-icon-button wm-delete-position" type="button" disabled={!editable} onClick={() => removePosition(position.key)} aria-label="Position entfernen"><Trash2 size={15} /></button></td>
+                          <td><button className="wm-icon-button wm-delete-position" type="button" disabled={!editable} onClick={() => requestRemovePosition(position.key)} aria-label="Position entfernen"><Trash2 size={15} /></button></td>
                         </tr>
                       );
                     })}
@@ -1077,7 +1130,7 @@ const downloadPdf = async () => {
           </section>
 
           <div className="wm-offer-edit-actions">
-            <Link className="wm-button wm-button-secondary" to="/dokumente?tab=angebote">Abbrechen</Link>
+            <Link className="wm-button wm-button-secondary" to="/dokumente?tab=angebote" onClick={(event) => requestNavigation(event, "/dokumente?tab=angebote")}>Abbrechen</Link>
             <button className="wm-button wm-button-secondary" type="button" onClick={() => void saveDraft()} disabled={!editable}>
               {saving ? "Wird gespeichert …" : "Entwurf speichern"}
             </button>

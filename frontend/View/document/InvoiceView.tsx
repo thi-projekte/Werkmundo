@@ -4,7 +4,8 @@ import "../offer/offerReview.css";
 import "./invoice.css";
 import { useEffect, useRef, useState } from "react";
 import { FileText, UserRound } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import ConfirmationDialog from "./ConfirmationDialog";
 import {
   getInvoice,
   InvoiceValidationError,
@@ -31,6 +32,13 @@ const euro = new Intl.NumberFormat("de-DE", {
 
 export function InvoiceView() {
   const { invoiceId = "" } = useParams();
+  const navigate = useNavigate();
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [invoice, setInvoice] = useState<InvoiceRecord | null>(null);
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
@@ -255,6 +263,38 @@ export function InvoiceView() {
     }
   }
 
+  function requestInvoiceSend() {
+    if (!invoice || busy || sendInProgress) return;
+    if (latestSendAttempt?.result === "UNKNOWN") {
+      void submitInvoice(true);
+      return;
+    }
+    const resend = Boolean(invoice.sentAt) || sendAttempts.length > 0;
+    setConfirmation({
+      title: resend ? "Rechnung erneut versenden?" : "Rechnung versenden?",
+      description: resend ? "Der E-Mail-Versand der Rechnung wird erneut angestoßen." : editable ? "Die Rechnung wird für den Versand vorbereitet und per E-Mail an den Kunden versendet. Nach Vergabe der Rechnungsnummer ist eine Bearbeitung nicht mehr möglich." : "Die Rechnung wird per E-Mail an den Kunden versendet.",
+      confirmLabel: resend ? "Erneut versenden" : "Versenden",
+      onConfirm: () => void submitInvoice(true),
+    });
+  }
+
+  function requestRemovePosition(index: number) {
+    if (!invoice || !editable || busy) return;
+    const position = invoice.positions[index];
+    if (!position) return;
+    const remove = () => changePositions(invoice.positions.filter((_, i) => i !== index));
+    if (!String(position.bezeichnung ?? "").trim() && !String(position.einheit ?? "").trim() && Number(position.menge) === 1 && Number(position.einzelPreis) === 0) {
+      remove();
+      return;
+    }
+    setConfirmation({
+      title: "Position entfernen?",
+      description: "Die Position wird aus dem Rechnungsentwurf entfernt.",
+      confirmLabel: "Entfernen",
+      onConfirm: remove,
+    });
+  }
+
   function issuerFor(record: InvoiceRecord) {
     const d = record.details;
     if (!d) return legacyIssuer;
@@ -307,13 +347,35 @@ export function InvoiceView() {
 
   return (
     <div className="dashboard-page wm-dashboard wm-offer-edit-page">
+      {confirmation && (
+        <ConfirmationDialog
+          title={confirmation.title}
+          description={confirmation.description}
+          confirmLabel={confirmation.confirmLabel}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => {
+            setConfirmation(null);
+            confirmation.onConfirm();
+          }}
+        />
+      )}
       <header className="wm-dashboard-heading">
         <div>
           <p className="wm-dashboard-kicker">Dashboard / Rechnung bearbeiten</p>
           <h1>Rechnung <span>bearbeiten</span></h1>
         </div>
 
-        <Link className="wm-back-link" to="/dokumente?tab=rechnungen">
+        <Link className="wm-back-link" to="/dokumente?tab=rechnungen"
+          onClick={(event) => {
+            if (!dirty || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            setConfirmation({
+              title: "Änderungen verwerfen?",
+              description: "Nicht gespeicherte Änderungen gehen verloren, wenn du diese Seite verlässt.",
+              confirmLabel: "Verwerfen",
+              onConfirm: () => navigate("/dokumente?tab=rechnungen"),
+            });
+          }}>
           Zurück zu Dokumenten
         </Link>
       </header>
@@ -434,7 +496,7 @@ export function InvoiceView() {
                           <td>
                             <button type="button" className="wm-icon-button wm-delete-position"
                               aria-label={`Position ${index + 1} entfernen`} disabled={!editable || busy}
-                              onClick={() => changePositions(invoice.positions.filter((_, i) => i !== index))}>
+                              onClick={() => requestRemovePosition(index)}>
                               ×
                             </button>
                           </td>
@@ -515,7 +577,7 @@ export function InvoiceView() {
               type="button"
               className="wm-button wm-button-primary"
               disabled={busy || sendInProgress}
-              onClick={() => void submitInvoice(true)}
+              onClick={requestInvoiceSend}
             >
               {busy
                 ? "Versand läuft …"
