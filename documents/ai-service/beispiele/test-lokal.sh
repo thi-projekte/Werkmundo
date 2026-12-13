@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Schneller Rauchtest gegen den lokal laufenden ai-service.
-# Aufruf:  ./beispiele/test-lokal.sh            (Standard: http://localhost:8086)
-#          AI_URL=http://localhost:9000 ./beispiele/test-lokal.sh
+# Aufruf:  ./documents/ai-service/beispiele/test-lokal.sh            (Standard: http://localhost:8086)
+#          AI_URL=http://localhost:9000 ./documents/ai-service/beispiele/test-lokal.sh
 set -euo pipefail
 AI_URL="${AI_URL:-http://localhost:8086}"
 DIR="$(cd "$(dirname "$0")" && pwd)"

@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
  * Java-Aenderung angepasst werden. Fehlt eine Datei, schlaegt der Start fehl (fail-fast).
  *
  * <p>Die Prompts von Call 1 sind wortgleich zur Modellwahl-Evaluation (siehe
- * {@code docs/referenz/ai-service-modellwahl.md}) - Aenderungen bitte neu evaluieren.
+ * {@code documents/ai-service/referenz/ai-service-modellwahl.md}) - Aenderungen bitte neu evaluieren.
  */
 @ApplicationScoped
 public class PromptTemplates {

@@ -3,7 +3,7 @@ package de.werkmundo.ai.domain;
 /**
  * Welche Pipeline-Variante ausgefuehrt wird. Die Process Engine schickt kein explizites
  * {@code typ}-Feld; der Typ wird in {@link AnalyseAuftrag#of} aus den vorhandenen Feldern
- * abgeleitet (offene Abstimmung mit Squad Prozesse: siehe {@code docs/OFFENE-PUNKTE.md}).
+ * abgeleitet (offene Abstimmung mit Squad Prozesse: siehe {@code documents/ai-service/OFFENE-PUNKTE.md}).
  */
 public enum ProcessType {
 

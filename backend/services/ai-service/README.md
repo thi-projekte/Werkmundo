@@ -17,7 +17,7 @@ Voraussetzung: nur **Docker** (Java/Maven werden nicht lokal gebraucht).
 ```bash
 cd backend/services/ai-service
 docker compose up --build -d
-./beispiele/test-lokal.sh
+../../../documents/ai-service/beispiele/test-lokal.sh
 ```
 
 | Was | URL |
@@ -77,8 +77,6 @@ Gleiche Ordnerstruktur wie die Services von Team 2 (catalog-, invoice-, offer-se
 ```text
 ai-service/
 ├── pom.xml, mvnw, Dockerfile.build, docker-compose.yml, .env.example
-├── beispiele/                 Beispiel-Payloads + test-lokal.sh
-├── docs/                      Umsetzung Issue #29, offene Punkte, Referenzdokumente
 └── src/main/java/de/werkmundo/ai/
     ├── api/                   REST: AiAnalysisResource, Exception-Mapper
     │   └── dto/               AiAnalysisRequest, AcceptedResponse, ErrorResponse
@@ -127,7 +125,10 @@ Die Online-Konfiguration (Sicherheit, technisches Token) ist vorbereitet, aber l
 
 ## Weitere Dokumente
 
-- [docs/UMSETZUNG-ISSUE-29.md](docs/UMSETZUNG-ISSUE-29.md) – jeder TODO-Kommentar aus der Zielstruktur und wie er erledigt wurde
-- [docs/OFFENE-PUNKTE.md](docs/OFFENE-PUNKTE.md) – Abstimmungen mit den anderen Squads
-- [docs/LOKALES-SETUP.md](docs/LOKALES-SETUP.md) – Einbindung in `local-setup/docker-compose.local.yml` (Issue #40)
-- [docs/referenz/](docs/referenz/) – Modellwahl, Datenvertrag und KI-Übersicht aus dem Vorsemester (Stand alter Code)
+Dokumentation und Beispiel-Payloads liegen (wie bei den anderen Services) nicht im Service-Ordner, sondern unter `documents/ai-service/`.
+
+
+- [docs/UMSETZUNG-ISSUE-29.md](../../../documents/ai-service/UMSETZUNG-ISSUE-29.md) – jeder TODO-Kommentar aus der Zielstruktur und wie er erledigt wurde
+- [docs/OFFENE-PUNKTE.md](../../../documents/ai-service/OFFENE-PUNKTE.md) – Abstimmungen mit den anderen Squads
+- [docs/LOKALES-SETUP.md](../../../documents/ai-service/LOKALES-SETUP.md) – Einbindung in `local-setup/docker-compose.local.yml` (Issue #40)
+- [docs/referenz/](../../../documents/ai-service/referenz/) – Modellwahl, Datenvertrag und KI-Übersicht aus dem Vorsemester (Stand alter Code)

@@ -5,7 +5,7 @@
 ```bash
 cd backend/services/ai-service
 docker compose up --build -d
-./beispiele/test-lokal.sh
+../../../documents/ai-service/beispiele/test-lokal.sh
 ```
 
 Der Container erreicht Process Engine (`8085`), catalog-service (`8083`) und Keycloak (`8090`) des
