@@ -3,6 +3,7 @@ package de.werkmundo.user;
 import de.werkmundo.user.infrastructure.AuditLogEntity;
 import de.werkmundo.user.api.dto.CustomerCreateRequest;
 import de.werkmundo.user.api.dto.CustomerUpdateRequest;
+import de.werkmundo.user.application.CustomerNumberGenerator;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -16,6 +17,9 @@ public class UserService {
 
     @Inject
     CurrentUserService currentUserService;
+
+    @Inject
+    CustomerNumberGenerator customerNumberGenerator;
 
     @Transactional
     public UserEntity createCustomer(CustomerCreateRequest request) {
@@ -50,6 +54,7 @@ public class UserService {
         customer.roles.add(UserRole.CUSTOMER);
         customer.ownerId = owner.id;
         customer.persist();
+        customer.customerNumber = customerNumberGenerator.nextNumber();
 
         AuditLogEntity.log(
                 customer.id,

@@ -12,7 +12,9 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 @QuarkusTest
@@ -41,6 +43,8 @@ class UserServiceCustomerTest {
         assertEquals(UserRole.CUSTOMER, created.roles.iterator().next());
         assertEquals(8123L, created.ownerId);
         assertNull(created.keycloakId);
+        assertNotNull(created.customerNumber);
+        assertTrue(created.customerNumber.matches("KD-\\d{6}-\\d{4}"));
     }
 
     @Test
@@ -66,10 +70,13 @@ class UserServiceCustomerTest {
         request.vatId = "DE123456789";
         request.tradeRegisterNumber = "HRB 5674";
         UserEntity customer = userService.createCustomer(request);
+        String customerNumber = customer.customerNumber;
+        assertNotNull(customerNumber);
         var response = de.werkmundo.user.api.UserMapper.toCustomerResponse(customer);
         assertEquals("GmbH", response.legalForm);
         assertEquals("DE123456789", response.vatId);
         assertEquals("HRB 5674", response.tradeRegisterNumber);
+        assertEquals(customerNumber, response.customerNumber);
         CustomerUpdateRequest update = new CustomerUpdateRequest();
         update.legalForm = "AG";
         update.vatId = "DE987654321";
@@ -78,6 +85,7 @@ class UserServiceCustomerTest {
         assertEquals("AG", updated.legalForm);
         assertEquals("DE987654321", updated.vatId);
         assertEquals("HRB 1234", updated.tradeRegisterNumber);
+        assertEquals(customerNumber, updated.customerNumber);
         update.companyName = "";
         update.legalForm = "";
         update.vatId = "";
