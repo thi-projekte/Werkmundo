@@ -64,6 +64,7 @@ final class InvoiceValidation {
                 sum = sum.add(expected);
             }
         }
+        sum = sum.subtract(invoice.discountAmount());
         if (invoice.gesamtPreis == null || sum.compareTo(invoice.gesamtPreis) != 0
                 || sum.signum() < 0 || sum.compareTo(MAX_AMOUNT) > 0)
             errors.put("gesamtPreis", "Gespeicherter Nettobetrag ist ungültig.");

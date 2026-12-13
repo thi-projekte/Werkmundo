@@ -148,14 +148,37 @@ class UpdateDraftPositionsTest {
     }
 
     @Test
-    void doesNotOverwriteCatalogPositions() {
-        createOffer(OWNER, Offer.STATUS_ENTWURF,
-                OfferPositionType.MATERIAL);
-
+    void editsClassifiedCatalogPositionWithoutLosingItsReference() {
+        createOffer(OWNER, Offer.STATUS_ENTWURF, OfferPositionType.MATERIAL);
+        var before = given().get("/offers/" + businessKey).then().statusCode(200).extract().jsonPath();
+        long id = before.getLong("positions[0].id");
+        String catalog = before.getString("positions[0].katalogProduktId");
         update("""
-                {"positions": []}
-                """, 409);
+                {"positions":[{"id":%d,"bezeichnung":"Geändert","menge":2,"einheit":"Stk.","einzelPreis":10,"type":"MATERIAL"}],
+                 "discount":{"rate":12.5,"target":"MATERIAL"}}
+                """.formatted(id), 200);
+        var after = given().get("/offers/" + businessKey).then().statusCode(200).extract().jsonPath();
+        assertEquals(id, after.getLong("positions[0].id"));
+        assertEquals(catalog, after.getString("positions[0].katalogProduktId"));
+        assertEquals("MATERIAL", after.getString("positions[0].type"));
+        assertEquals(17.50, after.getDouble("gesamtPreis"));
+        assertEquals(2.50, after.getDouble("discountAmount"));
+        update("""
+                {"positions":[{"id":%d,"bezeichnung":"Geändert","menge":2,"einheit":"Stk.","einzelPreis":10,"type":"MATERIAL"}],"discount":null}
+                """.formatted(id), 200);
+        assertEquals(20, given().get("/offers/" + businessKey).jsonPath().getDouble("gesamtPreis"));
+    }
 
+    @Test
+    void rejectsInvalidDiscountAndUnknownPositionWithoutChangingSavedData() {
+        createOffer(OWNER, Offer.STATUS_ENTWURF, OfferPositionType.OTHER);
+        for (String discount : new String[]{"{\"rate\":-1,\"target\":\"MATERIAL\"}",
+                "{\"rate\":101,\"target\":\"MATERIAL\"}", "{\"rate\":1,\"target\":\"OTHER\"}",
+                "{\"rate\":1.001,\"target\":\"MATERIAL\"}", "{\"rate\":1,\"target\":\"ARBEITSZEIT\"}"}) {
+            update("{\"positions\":[{\"bezeichnung\":\"Test\",\"menge\":1,\"einheit\":\"Stk.\",\"einzelPreis\":20,\"type\":\"MATERIAL\"}],\"discount\":" + discount + "}", 400);
+            assertOriginalPositionRemains();
+        }
+        update("{\"positions\":[{\"id\":9223372036854775807,\"bezeichnung\":\"Test\",\"menge\":1,\"einheit\":\"Stk.\",\"einzelPreis\":20}]}",400);
         assertOriginalPositionRemains();
     }
 

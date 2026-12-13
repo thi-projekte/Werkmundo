@@ -18,6 +18,54 @@ class InvoicePdfGeneratorAdapterTest {
     private static final byte[] PDF = {1, 2, 3};
 
     @Test
+    void rendersDiscountAndRecalculatesTotalsForOfferAndInvoice() throws Exception {
+        AtomicReference<DocumentSnapshot> received = new AtomicReference<>();
+        var adapter = new InvoicePdfGeneratorAdapter((type, snapshot) -> { received.set(snapshot); return PDF; });
+        adapter.generate(new ObjectMapper().readTree("""
+                {"createdAt":"2026-12-13T10:00:00","rechnungsnummer":"R-241","gesamtPreis":999,
+                 "discount":{"rate":12.5,"target":"MATERIAL"},"kundendaten":{"vorname":"Test"},
+                 "positions":[{"bezeichnung":"Material","menge":2,"einheit":"Stk.","einzelPreis":12.50,"positionsPreis":25,"type":"MATERIAL"},
+                 {"bezeichnung":"Arbeit","menge":1,"einheit":"Std.","einzelPreis":50,"positionsPreis":50,"type":"ARBEITSZEIT"}]}
+                """));
+        var snapshot = received.get();
+        assertEquals(new BigDecimal("3.13"), snapshot.discountAmount());
+        assertEquals(new BigDecimal("71.87"), snapshot.netAmount());
+        assertEquals(new BigDecimal("85.53"), snapshot.totalAmount());
+        for (var type : DocumentType.values()) {
+            byte[] rendered = new PdfBoxDocumentPdfGenerator().generate(type, snapshot);
+            try (var pdf = org.apache.pdfbox.Loader.loadPDF(rendered)) {
+                String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+                assertTrue(text.contains("Rabatt 12.5% auf Material"));
+                assertTrue(text.contains("3,13"));
+                assertTrue(text.contains("85,53"));
+            }
+
+        }
+    }
+
+    @Test
+    void keepsDiscountSummaryTogetherAfterManyLongPositions() throws Exception {
+        var items = java.util.stream.IntStream.range(0, 40).mapToObj(i ->
+                new DocumentSnapshot.LineItem("Position " + (i + 1) + " mit ausführlicher Beschreibung für die geplanten Montagearbeiten und das benötigte Material",
+                        BigDecimal.ONE, "Stk.", new BigDecimal("10.00"), new BigDecimal("10.00"), "MATERIAL")).toList();
+        var snapshot = new DocumentSnapshot(LocalDate.of(2026,12,13),"R-241",null,
+                new DocumentSnapshot.Party("Testkunde","Testweg 1","test@example.com"), items,
+                new BigDecimal("400"), java.util.List.of(new DocumentSnapshot.TaxLine("MwSt.",new BigDecimal("19"),new BigDecimal("76"))),
+                new BigDecimal("476"),"EUR",null,null,
+                new de.werkmundo.invoice.domain.Discount(new BigDecimal("10"),de.werkmundo.invoice.domain.InvoicePositionType.MATERIAL));
+        for (var type : DocumentType.values()) {
+            try (var pdf = org.apache.pdfbox.Loader.loadPDF(new PdfBoxDocumentPdfGenerator().generate(type,snapshot))) {
+                assertTrue(pdf.getNumberOfPages() > 1);
+                var stripper = new org.apache.pdfbox.text.PDFTextStripper();
+                stripper.setStartPage(pdf.getNumberOfPages());
+                String lastPage = stripper.getText(pdf);
+                assertTrue(lastPage.contains("Rabatt 10% auf Material"));
+                assertTrue(lastPage.contains("428,40"));
+            }
+        }
+    }
+
+    @Test
     void mapsInvoiceDraftAndDelegatesPdfGeneration() throws Exception {
         AtomicReference<DocumentSnapshot> receivedSnapshot = new AtomicReference<>();
         var adapter = new InvoicePdfGeneratorAdapter((type, snapshot) -> {

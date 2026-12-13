@@ -79,7 +79,11 @@ public class InvoiceResource {
     }
 
     public record PositionsRequest(List<InvoiceService.PositionInput> positions,
-            InvoiceDetails details, InvoiceResponse.KundendatenSnapshot kundendaten) {}
+            InvoiceDetails details, InvoiceResponse.KundendatenSnapshot kundendaten,
+            de.werkmundo.offer.common.Discount discount) {
+        public PositionsRequest(List<InvoiceService.PositionInput> positions, InvoiceDetails details,
+                InvoiceResponse.KundendatenSnapshot kundendaten) { this(positions, details, kundendaten, null); }
+    }
 
     @PUT
     @Path("/{id}/positions")
@@ -88,7 +92,7 @@ public class InvoiceResource {
         return invoiceService.savePositions(
                 id, jwt.getSubject(), request == null ? null : request.positions(),
                 request == null ? null : request.details(),
-                request == null ? null : request.kundendaten());
+                request == null ? null : request.kundendaten(), request == null ? null : request.discount());
     }
 
     @POST
@@ -97,7 +101,7 @@ public class InvoiceResource {
     public InvoiceResponse prepareSending(@PathParam("id") Long id, PositionsRequest request) {
         // Eigene Transaktion: Korrekturen bleiben auch bei fehlgeschlagener Prüfung gespeichert.
         invoiceService.saveForPreparation(id, jwt.getSubject(), request == null ? null : request.positions(),
-                request == null ? null : request.details(), request == null ? null : request.kundendaten());
+                request == null ? null : request.details(), request == null ? null : request.kundendaten(), request == null ? null : request.discount());
         return invoiceService.prepareSending(id, jwt.getSubject());
     }
 

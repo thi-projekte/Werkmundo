@@ -1,3 +1,5 @@
+import { DiscountFields, PositionTypeSelect } from "../document/DiscountFields";
+import { discountAmount, discountLabel, roundMoney, type Discount } from "../../Model/document/discount";
 import {
   getCatalogItem,
   searchCatalogItems,
@@ -52,6 +54,8 @@ import {
 } from "../../Model/onboarding/setupForms";
 
 type EditablePosition = {
+  id?: number;
+  type: string;
   key: string;
   bezeichnung: string;
   menge: string;
@@ -69,6 +73,8 @@ type OfferDocumentParties = {
 
 function toEditablePosition(position: OfferPosition, index: number): EditablePosition {
   return {
+    id: position.id,
+    type: position.type || "OTHER",
     key: String(position.id ?? index),
     bezeichnung: position.bezeichnung ?? "",
     menge: String(position.menge ?? 1),
@@ -164,6 +170,7 @@ function createOfferSnapshot(
   if (!offer.createdAt) throw new Error("Das Angebotsdatum fehlt.");
 
   const items = positions.map((position) => ({
+    type: position.type,
     description: position.bezeichnung.trim(),
     quantity: Number(position.menge.trim().replace(",", ".")),
     unit: position.einheit.trim(),
@@ -184,14 +191,14 @@ function createOfferSnapshot(
 
   const documentItems = items.map((item) => ({
     ...item,
-    lineTotal: Number((item.quantity * item.unitPrice).toFixed(2)),
+    lineTotal: roundMoney(item.quantity * item.unitPrice),
   }));
-  const netAmount = Number(
-    documentItems.reduce((sum, item) => sum + item.lineTotal, 0).toFixed(2),
-  );
-  const taxAmount = Number((netAmount * 0.19).toFixed(2));
+  const deduction = discountAmount(offer.discount, positions.map((p, index) => ({type: p.type, positionsPreis: documentItems[index].lineTotal})));
+  const netAmount = roundMoney(documentItems.reduce((sum, item) => sum + item.lineTotal, 0) - deduction);
+  const taxAmount = roundMoney(netAmount * 0.19);
 
   return {
+    discount: offer.discount,
     documentDate: offer.createdAt.slice(0, 10),
     referenceNumber: offer.offerNumber || "ENTWURF",
     issuer: parties.issuer,
@@ -199,7 +206,7 @@ function createOfferSnapshot(
     items: documentItems,
     netAmount,
     taxLines: [{ label: "MwSt.", rate: 19, amount: taxAmount }],
-    totalAmount: Number((netAmount + taxAmount).toFixed(2)),
+    totalAmount: roundMoney(netAmount + taxAmount),
     currency: "EUR",
     notes: [
       !offer.offerNumber
@@ -234,6 +241,7 @@ export function OfferReviewView() {
   const { businessKey = "" } = useParams();
   const navigate = useNavigate();
   const [offer, setOffer] = useState<OfferRecord | null>(null);
+  const [discount, setDiscount] = useState<Discount | null>(null);
   const [positions, setPositions] = useState<EditablePosition[]>([]);
   const [originalPositions, setOriginalPositions] = useState<EditablePosition[]>([]);
   const [documentParties, setDocumentParties] = useState<OfferDocumentParties | null>(null);
@@ -291,6 +299,7 @@ export function OfferReviewView() {
         if (!active) return;
         const loadedPositions = (loadedOffer.positions ?? []).map(toEditablePosition);
         setOffer(loadedOffer);
+        setDiscount(loadedOffer.discount ?? null);
         setPositions(loadedPositions);
         setOriginalPositions(loadedPositions);
         try {
@@ -387,7 +396,7 @@ export function OfferReviewView() {
           }
           pdf = await previewOfferDocument(
             businessKey,
-            createOfferSnapshot(currentOffer, positions, parties),
+            createOfferSnapshot({...currentOffer, discount}, positions, parties),
           );
         }
         if (active) {
@@ -423,18 +432,20 @@ export function OfferReviewView() {
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [businessKey, documentParties, loading, offer, positions, sendAttempts, sentOffer]);
+  }, [businessKey, documentParties, loading, offer, positions, discount, sendAttempts, sentOffer]);
 
-  const total = useMemo(
+  const subtotal = useMemo(
     () => positions.reduce(
-      (sum, position) => sum + parseAmount(position.menge) * parseAmount(position.einzelPreis),
+      (sum, position) => sum + roundMoney(parseAmount(position.menge) * parseAmount(position.einzelPreis)),
       0,
     ),
     [positions],
   );
+  const deduction = discountAmount(discount, positions.map(p => ({type: p.type, positionsPreis: roundMoney(parseAmount(p.menge) * parseAmount(p.einzelPreis))})));
+  const total = roundMoney(subtotal - deduction);
   const hasUnsavedChanges = useMemo(
-    () => JSON.stringify(positions) !== JSON.stringify(originalPositions),
-    [positions, originalPositions],
+    () => JSON.stringify(positions) !== JSON.stringify(originalPositions) || JSON.stringify(discount) !== JSON.stringify(offer?.discount ?? null),
+    [positions, originalPositions, discount, offer?.discount],
   );
   const busy = saving || sending || generatingPdf;
   const editable = offer?.status === "ENTWURF" && !sentOffer && !busy;
@@ -502,6 +513,7 @@ export function OfferReviewView() {
           position.key === positionKey
             ? {
                 ...position,
+                type: "MATERIAL",
                 bezeichnung: item.name,
                 einheit: item.unit,
                 einzelPreis: netPrice,
@@ -531,6 +543,7 @@ export function OfferReviewView() {
     setPositions((current) => [
       ...current,
       {
+        type: "OTHER",
         key: `new-${crypto.randomUUID()}`,
         bezeichnung: "",
         menge: "1",
@@ -556,6 +569,8 @@ export function OfferReviewView() {
     }
 
     const inputs: DraftPositionInput[] = positions.map((position) => ({
+      id: position.id,
+      type: position.type,
       bezeichnung: position.bezeichnung.trim(),
       menge: Number(position.menge.trim().replace(",", ".")),
       einheit: position.einheit.trim(),
@@ -579,7 +594,7 @@ export function OfferReviewView() {
 
     setSaving(true);
     try {
-      const updatedOffer = await updateDraftPositions(businessKey, inputs);
+      const updatedOffer = await updateDraftPositions(businessKey, inputs, discount);
       const savedPositions = (updatedOffer.positions ?? []).map(toEditablePosition);
       setOffer(updatedOffer);
       setPositions(savedPositions);
@@ -663,6 +678,7 @@ export function OfferReviewView() {
           offerNumber: prepared.offerNumber,
           annahmeToken: prepared.annahmeToken,
           customerId: prepared.snapshot.customerId,
+          discount: prepared.snapshot.discount,
         };
 
         const preparedPositions = prepared.snapshot.positions.map(toEditablePosition);
@@ -680,6 +696,7 @@ export function OfferReviewView() {
         };
 
         setOffer(numberedOffer);
+        setDiscount(prepared.snapshot.discount ?? null);
         setPositions(preparedPositions);
         setOriginalPositions(preparedPositions);
         setDocumentParties(preparedParties);
@@ -803,7 +820,7 @@ export function OfferReviewView() {
       } else if (documentParties) {
         pdf = await previewOfferDocument(
           businessKey,
-          createOfferSnapshot(offer, positions, documentParties),
+          createOfferSnapshot({...offer, discount}, positions, documentParties),
         );
       } else {
         throw new Error("Kunden- oder Absenderdaten sind noch nicht geladen.");
@@ -1016,6 +1033,7 @@ const downloadPdf = async () => {
                                   ) : <small role="status">Katalog wird durchsucht ÔÇª</small>
                                 )}
                             </div>
+                            <PositionTypeSelect value={position.type} disabled={!editable} onChange={value => updatePosition(position.key, "type", value)} />
                           </td>
                           <td><input aria-label="Menge" inputMode="decimal" value={position.menge} disabled={!editable} onChange={(event) => updatePosition(position.key, "menge", event.target.value)} /></td>
                           <td>
@@ -1040,6 +1058,7 @@ const downloadPdf = async () => {
             </div>
 
             <aside className="wm-offer-preview-panel">
+              <DiscountFields value={discount} disabled={!editable} onChange={setDiscount} />
               <h2>
                 <FileText size={17} aria-hidden="true" />
                 {sentOffer ? "Versendetes PDF" : "Angebotsvorschau"}
@@ -1061,11 +1080,11 @@ const downloadPdf = async () => {
               <p className="wm-preview-pagination">‹ Seite 1 von 1 ›</p>
               <div className="wm-offer-summary">
                 <h3>Zusammenfassung</h3>
-                <p><span>Zwischensumme</span><strong>{money(total)}</strong></p>
-                <p><span>Material</span><strong>{money(total)}</strong></p>
-                <p><span>Arbeitsleistung</span><strong>{money(0)}</strong></p>
-                <p><span>MwSt. (19 %)</span><strong>{money(total * 0.19)}</strong></p>
-                <p className="wm-offer-grand-total"><span>Gesamtbetrag</span><strong>{money(total * 1.19)}</strong></p>
+                <p><span>Zwischensumme</span><strong>{money(subtotal)}</strong></p>
+                {discount && <p><span>{discountLabel(discount)}</span><strong>−{money(deduction)}</strong></p>}
+
+                <p><span>MwSt. (19 %)</span><strong>{money(roundMoney(total * 0.19))}</strong></p>
+                <p className="wm-offer-grand-total"><span>Gesamtbetrag</span><strong>{money(roundMoney(total + roundMoney(total * 0.19)))}</strong></p>
               </div>
               <button className="wm-preview-download" type="button" onClick={() => void downloadPdf()} disabled={busy}>
                 <ArrowDownToLine size={14} aria-hidden="true" />

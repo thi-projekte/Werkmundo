@@ -56,6 +56,23 @@ class CreateInvoiceFromOfferUseCaseTest {
     }
 
     @Test
+    void storesDiscountFromAcceptedOfferAndReusesItOnRetry() {
+        var source = offer(owner);
+        var discount = new de.werkmundo.invoice.domain.Discount(new BigDecimal("12.50"),
+                de.werkmundo.invoice.domain.InvoicePositionType.MATERIAL);
+        var discounted = new OfferResponse(source.businessKey(), source.status(), source.customerId(),
+                source.handwerkerId(), source.positions(), source.kundendaten(), discount);
+        var created = useCase((key, auth) -> discounted).create(businessKey, owner, AUTHORIZATION);
+        var loaded = repositories.get().findById(created.id(), owner).orElseThrow();
+        assertEquals(discount, loaded.discount());
+        assertEquals(new BigDecimal("21.87"), loaded.gesamtPreis());
+        var retry = useCase((key, auth) -> { throw new AssertionError("Must reuse saved invoice"); })
+                .create(businessKey, owner, AUTHORIZATION);
+        assertEquals(loaded.id(), retry.id());
+        assertEquals(discount, retry.discount());
+    }
+
+    @Test
     void createsInvoiceFromOwnAcceptedOfferAndCustomer() {
         OfferServiceClient offerClient = (key, authorization) -> {
             assertEquals(businessKey, key);

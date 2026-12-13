@@ -11,6 +11,11 @@ public record OfferResponse(
         String customerId,
         String handwerkerId,
         List<OfferPositionResponse> positions,
-        InvoiceCustomerSnapshot kundendaten
+        InvoiceCustomerSnapshot kundendaten,
+        de.werkmundo.invoice.domain.Discount discount
 ) {
+    public OfferResponse(String businessKey, String status, String customerId, String handwerkerId,
+            List<OfferPositionResponse> positions, InvoiceCustomerSnapshot kundendaten) {
+        this(businessKey, status, customerId, handwerkerId, positions, kundendaten, null);
+    }
 }

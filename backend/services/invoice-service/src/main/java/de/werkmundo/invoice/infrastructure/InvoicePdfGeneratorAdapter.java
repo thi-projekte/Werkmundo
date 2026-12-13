@@ -63,7 +63,7 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                     requiredAmount(position, "menge"),
                     optionalText(position, "einheit"),
                     requiredAmount(position, "einzelPreis"),
-                    requiredAmount(position, "positionsPreis")));
+                    requiredAmount(position, "positionsPreis"), optionalText(position, "type")));
         }
 
         JsonNode details = invoiceDraft.get("details");
@@ -100,7 +100,15 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                             ? "" : " · Steuernummer: " + optionalText(details, "taxNumber"))
                         + (optionalText(details, "vatId") == null || optionalText(details, "vatId").isBlank()
                             ? "" : " · USt-IdNr.: " + optionalText(details, "vatId")),
-                null);
+                null, readDiscount(invoiceDraft.get("discount")));
+    }
+
+    private static de.werkmundo.invoice.domain.Discount readDiscount(JsonNode node) {
+        if (node == null || node.isNull()) return null;
+        try {
+            return new de.werkmundo.invoice.domain.Discount(requiredAmount(node, "rate"),
+                    de.werkmundo.invoice.domain.InvoicePositionType.valueOf(requiredText(node, "target")));
+        } catch (IllegalArgumentException ex) { throw new BadRequestException("Ungültiger Rabatt.", ex); }
     }
 
     private static Party optionalParty(JsonNode party) {

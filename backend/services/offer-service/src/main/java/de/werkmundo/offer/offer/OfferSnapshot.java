@@ -6,9 +6,19 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /** Der beim Versand festgehaltene Datenstand dieses businessKey. */
-public record OfferSnapshot(String reference, String customerId, Customer kundendaten, List<Position> positions) {
+public record OfferSnapshot(String reference, String customerId, Customer kundendaten, List<Position> positions, de.werkmundo.offer.common.Discount discount) {
     public OfferSnapshot {
         positions = List.copyOf(positions);
+    }
+
+    public OfferSnapshot(String reference, String customerId, Customer kundendaten, List<Position> positions) {
+        this(reference, customerId, kundendaten, positions, null);
+    }
+
+    public BigDecimal discountAmount() {
+        return discount == null ? BigDecimal.ZERO.setScale(2) : discount.amount(positions.stream()
+                .filter(p -> p.type() == discount.target()).map(Position::positionsPreis)
+                .filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     public record Customer(String vorname, String nachname, String email, String strasse,
@@ -28,7 +38,7 @@ public record OfferSnapshot(String reference, String customerId, Customer kunden
                         java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
                         .map(p -> new Position(p.id, p.hersteller, p.bezeichnung,
                         p.beschreibung, p.menge, p.einheit, p.katalogProduktId, p.einzelPreis,
-                        p.positionsPreis, p.reihenfolge, p.type)).toList());
+                        p.positionsPreis, p.reihenfolge, p.type)).toList(), offer.discount());
     }
 
     public List<OfferPosition> toPositions() {

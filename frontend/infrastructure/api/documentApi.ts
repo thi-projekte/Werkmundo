@@ -1,7 +1,10 @@
+import type { Discount } from "../../Model/document/discount";
 import { authorizedFetch, authorizedJson, ApiError } from "../http/apiClient";
 import type { OfferRecord } from "./offerApi";
 
 export type InvoiceRecord = {
+  discount?: Discount | null;
+  discountAmount?: number;
   details?: InvoiceDetails | null;
   id: number;
   rechnungsnummer: string | null;
@@ -34,6 +37,7 @@ export class InvoiceValidationError extends Error {
 }
 
 export type InvoicePositionRecord = {
+  type?: string;
   bezeichnung: string | null;
   menge: number | string | null;
   einheit?: string;
@@ -55,11 +59,13 @@ export type InvoiceIssuer = {
 };
 
 export type OfferDocumentSnapshot = {
+  discount?: Discount | null;
   documentDate: string;
   referenceNumber: string;
   issuer: InvoiceIssuer;
   customer: InvoiceIssuer;
   items: {
+    type?: string;
     description: string;
     quantity: number;
     unit: string;
@@ -123,14 +129,14 @@ export function getInvoice(invoiceId: string): Promise<InvoiceRecord> {
 
 export type InvoicePositionInput = Pick<
   InvoicePositionRecord,
-  "id" | "bezeichnung" | "menge" | "einheit" | "einzelPreis"
+  "id" | "bezeichnung" | "menge" | "einheit" | "einzelPreis" | "type"
 >;
 
 async function updateInvoice(id: number, action: "positions" | "prepare-send", invoice: InvoiceRecord) {
   const response = await authorizedFetch(`${offerServiceUrl}/rechnungen/${id}/${action}`, {
     method: action === "positions" ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ positions: invoice.positions, details: invoice.details, kundendaten: invoice.kundendaten }),
+    body: JSON.stringify({ positions: invoice.positions, details: invoice.details, kundendaten: invoice.kundendaten, discount: invoice.discount ?? null }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);

@@ -16,7 +16,25 @@ public record DocumentSnapshot(
         BigDecimal totalAmount,
         String currency,
         String notes,
-        String referenceNumber) {
+        String referenceNumber, de.werkmundo.invoice.domain.Discount discount) {
+
+    public DocumentSnapshot(LocalDate documentDate, String invoiceNumber, Party issuer, Party customer,
+            List<LineItem> items, BigDecimal netAmount, List<TaxLine> taxLines, BigDecimal totalAmount,
+            String currency, String notes, String referenceNumber) {
+        this(documentDate, invoiceNumber, issuer, customer, items, netAmount, taxLines, totalAmount,
+                currency, notes, referenceNumber, null);
+    }
+
+    public BigDecimal discountAmount() {
+        return discount == null ? BigDecimal.ZERO.setScale(2) : discount.amount(items.stream()
+                .filter(p -> discount.target().name().equals(p.type())).map(LineItem::lineTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    public String discountLabel() {
+        return "Rabatt " + discount.rate().stripTrailingZeros().toPlainString() + "% auf "
+                + (discount.target() == de.werkmundo.invoice.domain.InvoicePositionType.MATERIAL ? "Material" : "Arbeitszeit");
+    }
 
     public DocumentSnapshot {
         Objects.requireNonNull(documentDate, "documentDate");
@@ -26,6 +44,23 @@ public record DocumentSnapshot(
         taxLines = List.copyOf(taxLines);
         Objects.requireNonNull(totalAmount, "totalAmount");
         Objects.requireNonNull(currency, "currency");
+        if (discount != null) {
+            if (items.stream().noneMatch(p -> discount.target().name().equals(p.type()))) {
+                throw new jakarta.ws.rs.BadRequestException("Keine Position für die Rabattkategorie vorhanden.");
+            }
+            BigDecimal base = items.stream().filter(p -> discount.target().name().equals(p.type()))
+                    .map(LineItem::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+            netAmount = items.stream().map(LineItem::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .subtract(discount.amount(base));
+            if (taxLines.size() != 1 || taxLines.get(0).rate() == null) {
+                throw new jakarta.ws.rs.BadRequestException("Rabatt benötigt einen einheitlichen Steuersatz.");
+            }
+            var tax = taxLines.get(0);
+            BigDecimal taxAmount = netAmount.multiply(tax.rate()).movePointLeft(2)
+                    .setScale(2, java.math.RoundingMode.HALF_UP);
+            taxLines = List.of(new TaxLine(tax.label(), tax.rate(), taxAmount));
+            totalAmount = netAmount.add(taxAmount);
+        }
     }
 
     public record Party(String name, String address, String email) {
@@ -36,7 +71,10 @@ public record DocumentSnapshot(
             BigDecimal quantity,
             String unit,
             BigDecimal unitPrice,
-            BigDecimal lineTotal) {
+            BigDecimal lineTotal, String type) {
+        public LineItem(String description, BigDecimal quantity, String unit, BigDecimal unitPrice, BigDecimal lineTotal) {
+            this(description, quantity, unit, unitPrice, lineTotal, null);
+        }
     }
 
     public record TaxLine(String label, BigDecimal rate, BigDecimal amount) {

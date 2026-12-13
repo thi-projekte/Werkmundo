@@ -72,6 +72,30 @@ public class Invoice extends BaseEntity {
     @Column(name = "gesamt_preis", precision = 15, scale = 2)
     public BigDecimal gesamtPreis;
 
+    @Column(name = "discount_rate", precision = 5, scale = 2)
+    public BigDecimal discountRate;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "discount_target")
+    public de.werkmundo.offer.common.OfferPositionType discountTarget;
+
+    public de.werkmundo.offer.common.Discount discount() {
+        return discountRate == null ? null : new de.werkmundo.offer.common.Discount(discountRate, discountTarget);
+    }
+
+    public void setDiscount(de.werkmundo.offer.common.Discount discount) {
+        discountRate = discount == null ? null : discount.rate();
+        discountTarget = discount == null ? null : discount.target();
+    }
+
+    public BigDecimal discountAmount() {
+        if (discountRate == null) return BigDecimal.ZERO.setScale(2);
+        BigDecimal base = positions.stream().filter(p -> p.type == discountTarget)
+                .map(p -> p.positionsPreis).filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return discount().amount(base);
+    }
+
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("reihenfolge ASC, id ASC")
     public List<InvoicePosition> positions = new ArrayList<>();

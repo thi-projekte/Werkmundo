@@ -318,8 +318,8 @@ class OfferResourceTest {
             assertEquals(source.positions.get(0).menge, duplicate.positions.get(0).menge);
             assertEquals(source.positions.get(0).einheit, duplicate.positions.get(0).einheit);
             assertEquals(source.positions.get(0).einzelPreis, duplicate.positions.get(0).einzelPreis);
-            assertEquals(OfferPositionType.OTHER, duplicate.positions.get(0).type);
-            assertNull(duplicate.positions.get(0).katalogProduktId);
+            assertEquals(source.positions.get(0).type, duplicate.positions.get(0).type);
+            assertEquals(source.positions.get(0).katalogProduktId, duplicate.positions.get(0).katalogProduktId);
         });
 
         given()

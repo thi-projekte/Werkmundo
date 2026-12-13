@@ -17,6 +17,8 @@ public class InvoiceResponse {
 
     public de.werkmundo.offer.invoice.InvoiceDetails details;
 
+    public de.werkmundo.offer.common.Discount discount;
+    public BigDecimal discountAmount;
     public Long id;
     public String rechnungsnummer;
     public String offerBusinessKey;
@@ -55,6 +57,8 @@ public class InvoiceResponse {
 
         InvoiceResponse response = new InvoiceResponse();
         response.details = invoice.details;
+        response.discount = invoice.discount();
+        response.discountAmount = invoice.discountAmount();
         response.id = invoice.id;
         response.rechnungsnummer = invoice.rechnungsnummer;
         response.offerBusinessKey = invoice.offerBusinessKey;
