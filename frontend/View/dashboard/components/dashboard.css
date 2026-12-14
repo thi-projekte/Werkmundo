@@ -1682,6 +1682,31 @@
   white-space: nowrap;
 }
 
+.wm-offer-meta-card input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1px solid #d5d4d8;
+  border-radius: 0;
+  color: #291741;
+  background: transparent;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.wm-offer-meta-card input:focus {
+  border-bottom-color: #8bd344;
+  outline: none;
+}
+
+.wm-offer-meta-card input:disabled {
+  border-bottom-color: transparent;
+  opacity: 1;
+}
+
 .wm-offer-source-link {
   justify-self: start;
   width: max-content;

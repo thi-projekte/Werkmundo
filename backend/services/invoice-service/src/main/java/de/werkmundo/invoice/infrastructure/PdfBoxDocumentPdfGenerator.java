@@ -202,18 +202,28 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
                     type == DocumentType.OFFER ? snapshot.referenceNumber() : snapshot.invoiceNumber());
             String documentHeading = documentName + " # " + documentNumber
                     + (type == DocumentType.INVOICE ? " (Platzhalter)" : "");
+            String customerNumber = snapshot.customer().customerNumber();
             if (firstPage) {
                 float logoWidth = 180;
                 float logoHeight = logoWidth * logo.getHeight() / logo.getWidth();
                 content.drawImage(logo, OFFER_MARGIN, 750, logoWidth, logoHeight);
-                drawRightText(
-                        content,
-                        documentHeading,
-                        bold,
-                        9,
-                        BRAND_PURPLE,
-                        pageWidth - OFFER_MARGIN,
-                        770);
+                if (customerNumber != null && !customerNumber.isBlank()) {
+                    String documentValue = documentNumber
+                            + (type == DocumentType.INVOICE ? " (Platzhalter)" : "");
+                    drawText(content, documentName + ":", bold, 9, BRAND_PURPLE, 320, 770);
+                    drawText(content, "# " + documentValue, bold, 9, BRAND_PURPLE, 390, 770);
+                    drawText(content, "Kunde:", bold, 9, BRAND_PURPLE, 320, 756);
+                    drawText(content, "# " + customerNumber, bold, 9, BRAND_PURPLE, 390, 756);
+                } else {
+                    drawRightText(
+                            content,
+                            documentHeading,
+                            bold,
+                            9,
+                            BRAND_PURPLE,
+                            pageWidth - OFFER_MARGIN,
+                            770);
+                }
                 drawText(content, "ABSENDER", bold, 9, BRAND_PURPLE, OFFER_MARGIN, 726);
                 drawText(content, "EMPFÄNGER", bold, 9, BRAND_PURPLE, 320, 726);
 
@@ -262,6 +272,18 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
                         320,
                         635);
                 cursorY = 623;
+                if (snapshot.projectName() != null && !snapshot.projectName().isBlank()) {
+                    cursorY = drawParagraph(
+                            content,
+                            "Projekt/Betreff: " + snapshot.projectName(),
+                            regular,
+                            9,
+                            BODY_COLOR,
+                            OFFER_MARGIN,
+                            cursorY,
+                            OFFER_WIDTH,
+                            12) - 2;
+                }
             } else {
                 float logoWidth = 145;
                 float logoHeight = logoWidth * logo.getHeight() / logo.getWidth();
@@ -379,6 +401,8 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
 
         private float summaryHeight(DocumentSnapshot snapshot) throws IOException {
             float height = (snapshot.taxLines().size() + 2) * 20 + 42;
+            if (snapshot.discount() != null) height += 40;
+            if (snapshot.cashDiscount() != null) height += wrapText(snapshot.cashDiscountCondition(), regular, 9, OFFER_WIDTH).size() * 14 + 12;
             if (snapshot.notes() != null && !snapshot.notes().isBlank()) {
                 height += Math.max(1, wrapText(snapshot.notes(), regular, 8, OFFER_WIDTH).size()) * 12 + 8;
             }
@@ -390,6 +414,16 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
             float width = OFFER_WIDTH - 250;
             float y = cursorY - 24;
 
+            if (snapshot.discount() != null) {
+                drawRightText(content, "Zwischensumme", regular, 9, BODY_COLOR, x + 135, y);
+                drawRightText(content, offerMoney(snapshot.netAmount().add(snapshot.discountAmount())), regular, 9,
+                        BODY_COLOR, OFFER_MARGIN + OFFER_WIDTH, y);
+                y -= 20;
+                drawRightText(content, snapshot.discountLabel(), regular, 8, BODY_COLOR, x + 135, y);
+                drawRightText(content, "-" + offerMoney(snapshot.discountAmount()), regular, 9,
+                        BODY_COLOR, OFFER_MARGIN + OFFER_WIDTH, y);
+                y -= 20;
+            }
             drawRightText(content, "GESAMT", regular, 9, BODY_COLOR, x + 135, y);
             drawRightText(content, offerMoney(snapshot.netAmount()), regular, 9, BODY_COLOR, OFFER_MARGIN + OFFER_WIDTH, y);
             y -= 20;
@@ -415,6 +449,10 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
             drawRightText(content, offerMoney(snapshot.totalAmount()), bold, 10, BRAND_PURPLE, OFFER_MARGIN + OFFER_WIDTH, y + 2);
             cursorY = y - 20;
 
+            if (snapshot.cashDiscount() != null) {
+                cursorY = drawParagraph(content, snapshot.cashDiscountCondition(), regular, 9, BODY_COLOR,
+                        OFFER_MARGIN, cursorY, OFFER_WIDTH, 14) - 12;
+            }
             if (snapshot.notes() != null && !snapshot.notes().isBlank()) {
                 drawParagraph(
                         content,

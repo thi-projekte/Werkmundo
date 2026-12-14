@@ -3,6 +3,7 @@ package de.werkmundo.user.api.dto;
 public class CustomerResponse {
 
     public Long id;
+    public String customerNumber;
     public String email;
     public String firstName;
     public String lastName;

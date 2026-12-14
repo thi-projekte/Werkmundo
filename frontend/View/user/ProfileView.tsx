@@ -16,7 +16,7 @@ import {
 
 import { useCatalogUploadViewModel } from "../../ViewModel/catalog/useCatalogUploadViewModel";
 
-type ProfileTab = "unternehmen" | "rechnungen" | "abo";
+type ProfileTab = "unternehmen" | "rechnungen" | "abo" | "katalogupload";
 
 function readStoredForm<T>(key: string, initialValue: T): { value: T; error: string } {
   try {
@@ -64,7 +64,7 @@ export function ProfileView() {
   const [initialPlan] = useState(readStoredPlan);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabValue = searchParams.get("tab");
-  const tab: ProfileTab = tabValue === "rechnungen" || tabValue === "abo" ? tabValue : "unternehmen";
+  const tab: ProfileTab = tabValue === "rechnungen" || tabValue === "abo" || tabValue === "katalogupload" ? tabValue : "unternehmen";
   const [company, setCompany] = useState<CompanySetupForm>(initialCompany.value);
   const [invoice, setInvoice] = useState<InvoiceSetupForm>(initialInvoice.value);
   const [editingCompany, setEditingCompany] = useState(false);
@@ -277,6 +277,7 @@ export function ProfileView() {
           <button type="button" role="tab" aria-selected={tab === "unternehmen"} className={tab === "unternehmen" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "unternehmen" })}>Unternehmen</button>
           <button type="button" role="tab" aria-selected={tab === "rechnungen"} className={tab === "rechnungen" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "rechnungen" })}>Rechnungen</button>
           <button type="button" role="tab" aria-selected={tab === "abo"} className={tab === "abo" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "abo" })}>Abo-Modell</button>
+          <button type="button" role="tab" aria-selected={tab === "katalogupload"} className={tab === "katalogupload" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "katalogupload" })}>Katalogupload</button>
         </div>
 
         {notice && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{notice}</p>}
@@ -432,6 +433,16 @@ export function ProfileView() {
                 <label>IBAN<input value={invoice.iban} onChange={(event) => updateInvoice("iban", event.target.value)} autoComplete="off" /></label>
               </div>
             </section>
+
+            <div className="wm-profile-actions">
+              <button className="wm-button wm-button-secondary" type="button" onClick={cancelInvoiceEdit}>Abbrechen</button>
+              <button className="wm-button wm-button-primary" type="submit">Speichern</button>
+            </div>
+          </form>
+        )}
+
+        {tab === "katalogupload" && (
+          <div className="wm-profile-content">
             <section className="wm-profile-section wm-catalog-upload" aria-labelledby="catalog-upload-heading" aria-busy={catalogUpload.busy}>
               <div className="wm-section-heading"><h2 id="catalog-upload-heading">Produktkatalog (CSV)</h2></div>
               <p className="wm-profile-hint">{catalogUpload.articleCount === null ? "Katalogstatus noch nicht verfügbar."
@@ -480,11 +491,7 @@ export function ProfileView() {
               {catalogUpload.notice && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{catalogUpload.notice}</p>}
               {catalogUpload.error && <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{catalogUpload.error}</p>}
             </section>
-            <div className="wm-profile-actions">
-              <button className="wm-button wm-button-secondary" type="button" onClick={cancelInvoiceEdit}>Abbrechen</button>
-              <button className="wm-button wm-button-primary" type="submit">Speichern</button>
-            </div>
-          </form>
+          </div>
         )}
 
         {tab === "abo" && (

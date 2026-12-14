@@ -572,3 +572,14 @@
   font-weight: 700;
   letter-spacing: 0.04em;
 }
+
+/* Konditionen im vorhandenen Entwurfseditor. */
+.wm-discount-fields { display: grid; gap: 12px; margin-bottom: 14px; }
+.wm-discount-fields label { display: grid; gap: 5px; font-size: 13px; }
+.wm-discount-fields input, .wm-discount-fields select {
+  width: 100%; min-width: 0; box-sizing: border-box; min-height: 36px;
+  padding: 7px 10px; border: 1px solid #d5d1dc; border-radius: 5px;
+  color: #2b1944; background: white; font: inherit;
+}
+.wm-position-type { display: grid; gap: 3px; margin-top: 6px; font-size: 11px; }
+.wm-position-type select { min-width: 0; font-size: 12px; }

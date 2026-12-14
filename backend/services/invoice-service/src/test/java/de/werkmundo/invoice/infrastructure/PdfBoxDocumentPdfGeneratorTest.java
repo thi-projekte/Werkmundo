@@ -63,13 +63,16 @@ class PdfBoxDocumentPdfGeneratorTest {
                 BigDecimal.ZERO,
                 "EUR",
                 "ENTWURF: Keine Angebotspositionen vorhanden. Dieses Dokument ist nicht versandfertig.",
-                "WM-2026-001");
+                "WM-2026-001",
+                "Badrenovierung");
 
         byte[] pdf = new PdfBoxDocumentPdfGenerator().generate(DocumentType.OFFER, snapshot);
 
         try (var document = Loader.loadPDF(pdf)) {
             String text = new PDFTextStripper().getText(document);
             assertTrue(text.contains("Angebot # WM-2026-001"));
+            assertTrue(text.contains("Projekt/Betreff: Badrenovierung"));
+            assertFalse(text.contains("Kunde #"));
             assertTrue(text.contains("Werkmundo GmbH"));
             assertTrue(text.contains("Werkstraße 1, 12345 Berlin"));
             assertTrue(text.contains("firma@example.com"));
@@ -90,7 +93,7 @@ class PdfBoxDocumentPdfGeneratorTest {
                 LocalDate.of(2026, 11, 23),
                 null,
                 null,
-                new Party("Ada Lovelace", "Berlin", "ada@example.com"),
+                new Party("Ada Lovelace", "Berlin", "ada@example.com", "KD-202612-0002"),
                 List.of(new LineItem(
                         "Montagearbeiten",
                         new BigDecimal("2"),
@@ -108,7 +111,10 @@ class PdfBoxDocumentPdfGeneratorTest {
 
         try (var document = Loader.loadPDF(pdf)) {
             String text = new PDFTextStripper().getText(document);
-            assertTrue(text.contains("Angebot # WM-2026-002"));
+            assertTrue(text.contains("Angebot:"));
+            assertTrue(text.contains("# WM-2026-002"));
+            assertTrue(text.contains("Kunde:"));
+            assertTrue(text.contains("# KD-202612-0002"));
             assertTrue(text.contains("Montagearbeiten"));
             assertTrue(text.contains("70,00 €"));
             assertTrue(text.contains("13,30 €"));

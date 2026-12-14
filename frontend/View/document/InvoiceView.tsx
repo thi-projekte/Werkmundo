@@ -1,3 +1,7 @@
+import { CashDiscountFields } from "./CashDiscountFields";
+import { cashDiscountSummary } from "../../Model/document/cashDiscount";
+import { DiscountFields, PositionTypeSelect } from "./DiscountFields";
+import { discountAmount, discountLabel, roundMoney } from "../../Model/document/discount";
 /// <reference path="../../vite-env.d.ts" />
 import "../dashboard/components/dashboard.css";
 import "../offer/offerReview.css";
@@ -20,6 +24,7 @@ import {
   type InvoicePositionRecord,
   type InvoiceRecord,
   type DocumentSendAttempt,
+  updateInvoiceProjectName,
 } from "../../infrastructure/api/documentApi";
 import { getOffer } from "../../infrastructure/api/offerApi";
 import { getCurrentUser } from "../../infrastructure/api/userApi";
@@ -53,6 +58,7 @@ export function InvoiceView() {
   const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
   const [sendHistoryError, setSendHistoryError] = useState("");
   const attemptIdRef = useRef<string | null>(null);
+  const persistedProjectNameRef = useRef<string | null>(null);
   const editable = Boolean(invoice && !invoice.rechnungsnummer);
   const latestSendAttempt = sendAttempts[0];
   const sendInProgress = latestSendAttempt?.result === "IN_PROGRESS";
@@ -61,6 +67,7 @@ export function InvoiceView() {
     let active = true;
     setInvoice(null);
     setTitle("");
+    persistedProjectNameRef.current = null;
     setError("");
     setSendAttempts([]);
     setSendHistoryError("");
@@ -106,7 +113,12 @@ export function InvoiceView() {
         }
 
         const offer = await getOffer(record.offerBusinessKey).catch(() => null);
-        if (active) setTitle(offer?.title || "");
+        if (active) {
+          const projectName = record.projectName ?? offer?.title ?? "";
+          persistedProjectNameRef.current = record.projectName ?? null;
+          setTitle(projectName);
+          setInvoice((current) => current && ({ ...current, projectName }));
+        }
       } catch {
         if (active) setError("Die Rechnung konnte nicht geladen werden.");
       }
@@ -153,9 +165,10 @@ export function InvoiceView() {
   }, [invoice, legacyIssuer]);
 
   const netAmount = Number(invoice?.gesamtPreis ?? 0);
-  const taxAmount = Number((netAmount * 0.19).toFixed(2));
+  const taxAmount = roundMoney(netAmount * 0.19);
+  const cashSummary = cashDiscountSummary(roundMoney(netAmount + taxAmount), invoice?.cashDiscount, invoice?.details?.invoiceDate);
 
-  function changePositions(positions: InvoicePositionRecord[]) {
+  function changePositions(positions: InvoicePositionRecord[], discount = invoice?.discount) {
     setDirty(true);
     setNotice("");
     setInvoice((current) => {
@@ -163,20 +176,41 @@ export function InvoiceView() {
 
       const recalculated = positions.map((position) => ({
         ...position,
-        positionsPreis: Number(
-          (Number(position.menge) * Number(position.einzelPreis)).toFixed(2),
-        ),
+        positionsPreis: roundMoney(Number(position.menge) * Number(position.einzelPreis)),
       }));
 
       return {
         ...current,
         positions: recalculated,
-        gesamtPreis: recalculated.reduce(
+        discount,
+        gesamtPreis: roundMoney(recalculated.reduce(
           (sum, position) => sum + Number(position.positionsPreis),
           0,
-        ),
+        ) - discountAmount(discount, recalculated)),
       };
     });
+  }
+
+  async function persistProjectName() {
+    if (!invoice || !editable) return;
+    const projectName = title.trim();
+    if (projectName === (persistedProjectNameRef.current ?? "")) return;
+
+    try {
+      const updated = await updateInvoiceProjectName(invoice.id, projectName);
+      persistedProjectNameRef.current = updated.projectName ?? null;
+      setInvoice((current) => current && ({
+        ...current,
+        projectName: updated.projectName,
+      }));
+      setTitle(updated.projectName ?? "");
+      setActionError("");
+      setNotice("Projekt/Betreff gespeichert.");
+    } catch (failure: unknown) {
+      setActionError(
+        failure instanceof Error ? failure.message : "Projekt/Betreff konnte nicht gespeichert werden.",
+      );
+    }
   }
 
   async function submitInvoice(send: boolean) {
@@ -194,17 +228,26 @@ export function InvoiceView() {
     setNotice("");
 
     try {
+      const invoiceWithProjectName = {
+        ...invoice,
+        projectName: title.trim() || null,
+      };
       if (!send) {
-        setInvoice(await saveInvoicePositions(invoice.id, invoice));
+        const saved = await saveInvoicePositions(invoice.id, invoiceWithProjectName);
+        setInvoice(saved);
+        setTitle(saved.projectName ?? "");
+        persistedProjectNameRef.current = saved.projectName ?? null;
         setDirty(false);
         setNotice("Rechnung gespeichert.");
         return;
       }
 
-      let prepared = invoice;
+      let prepared: InvoiceRecord = invoiceWithProjectName;
       if (!prepared.rechnungsnummer) {
-        prepared = await prepareInvoiceSending(invoice.id, invoice);
+        prepared = await prepareInvoiceSending(invoice.id, invoiceWithProjectName);
         setInvoice(prepared);
+        setTitle(prepared.projectName ?? "");
+        persistedProjectNameRef.current = prepared.projectName ?? null;
         setDirty(false);
       }
 
@@ -252,6 +295,8 @@ export function InvoiceView() {
         setFieldErrors(failure.fieldErrors);
         if (failure.invoice) {
           setInvoice(failure.invoice);
+          setTitle(failure.invoice.projectName ?? "");
+          persistedProjectNameRef.current = failure.invoice.projectName ?? null;
           setDirty(false);
         }
       }
@@ -402,11 +447,25 @@ export function InvoiceView() {
             </span>
             <span>
               <small>Projekt/Betreff</small>
-              <strong>{title || `Rechnung ${invoice.rechnungsnummer}`}</strong>
+              <input
+                aria-label="Projekt/Betreff"
+                maxLength={255}
+                value={title}
+                disabled={!editable || busy}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  setNotice("");
+                }}
+                onBlur={() => void persistProjectName()}
+              />
             </span>
             <span>
               <small>Rechnungsnummer</small>
               <strong>{invoice.rechnungsnummer || "–"}</strong>
+            </span>
+            <span>
+              <small>Kundennummer</small>
+              <strong>{invoice.kundendaten?.kundennummer || "–"}</strong>
             </span>
             <span>
               <small>Datum</small>
@@ -469,6 +528,7 @@ export function InvoiceView() {
                               {...inputError(`positions[${index}].bezeichnung`)} value={position.bezeichnung ?? ""} disabled={!editable || busy}
                               onChange={(event) => update({ bezeichnung: event.target.value })} />
                             {fieldError(`positions[${index}].bezeichnung`)}
+                            <PositionTypeSelect value={position.type} disabled={!editable || busy} onChange={type => update({type})} />
                           </td>
                           <td>
                             <input aria-label={`Menge, Position ${index + 1}`}
@@ -528,6 +588,11 @@ export function InvoiceView() {
             </div>
 
             <aside className="wm-offer-preview-panel">
+              <DiscountFields value={invoice.discount} disabled={!editable || busy} onChange={discount => changePositions(invoice.positions, discount)} />
+              <CashDiscountFields value={invoice.cashDiscount} disabled={!editable || busy} onChange={cashDiscount => {
+                setInvoice({...invoice, cashDiscount}); setDirty(true); setNotice("");
+              }} />
+              {fieldError("cashDiscount.days")}
               <h2><FileText size={17} aria-hidden="true" /> Rechnungsvorschau</h2>
 
               <div className={`wm-offer-preview${pdfUrl ? " wm-offer-preview-pdf" : ""}`}>
@@ -544,6 +609,7 @@ export function InvoiceView() {
 
               {fieldError("gesamtPreis")}
               <div className="wm-offer-summary">
+                {invoice.discount && <><p><span>Zwischensumme</span><strong>{euro.format(netAmount + discountAmount(invoice.discount, invoice.positions))}</strong></p><p><span>{discountLabel(invoice.discount)}</span><strong>−{euro.format(discountAmount(invoice.discount, invoice.positions))}</strong></p></>}
                 <p><span>Netto</span><strong>{euro.format(netAmount)}</strong></p>
                 <p><span>Umsatzsteuer (19 %)</span><strong>{euro.format(taxAmount)}</strong></p>
                 <p className="wm-offer-grand-total">
@@ -552,6 +618,11 @@ export function InvoiceView() {
                 </p>
               </div>
 
+              {invoice.cashDiscount && <p className="wm-dashboard-feedback" role="note">
+                {cashSummary
+                  ? `Bei Zahlung bis ${cashSummary.deadline} (${invoice.cashDiscount.days} Tage ab Rechnungsdatum) ${invoice.cashDiscount.rate} % Skonto: Zahlbetrag ${euro.format(cashSummary.payable)}.`
+                  : "Bitte prüfe Rechnungsdatum, Skontosatz und Skontofrist."}
+              </p>}
               {pdfUrl && (
                 <a
                   className="wm-preview-download"
