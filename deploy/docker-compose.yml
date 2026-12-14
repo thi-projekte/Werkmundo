@@ -339,6 +339,9 @@ services:
       CAMUNDA_BPM_ADMINUSER_PASSWORD: ${PE_ADMIN_PASSWORD:?PE_ADMIN_PASSWORD in Portainer setzen}
       # DEBUG zeigt Request/Response jedes http-connector-Aufrufs im Log
       LOGGING_LEVEL_ORG_CIBSEVEN_CONNECT: ${PE_CONNECTOR_LOG_LEVEL:-INFO}
+    # Nur zum Testen: Cockpit direkt unter http://<server-ip>:8085/camunda/app/cockpit/
+    # (ohne HTTPS, nur Admin-Passwort). Dauerhaft besser per Proxy Host im Nginx Proxy Manager.
+    ports: ['8085:8080']
     volumes:
       - process_engine_data:/camunda/camunda-h2-default
     networks:
