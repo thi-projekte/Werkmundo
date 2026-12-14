@@ -44,6 +44,7 @@ public class InvoiceResponse {
         public String hausnummer;
         public String plz;
         public String ort;
+        public String kundennummer;
     }
 
     // -------------------------------------------------------------------------
@@ -74,6 +75,7 @@ public class InvoiceResponse {
         snap.hausnummer = invoice.kundeHausnummer;
         snap.plz = invoice.kundePlz;
         snap.ort = invoice.kundeOrt;
+        snap.kundennummer = invoice.kundeKundennummer;
         response.kundendaten = snap;
 
         return response;

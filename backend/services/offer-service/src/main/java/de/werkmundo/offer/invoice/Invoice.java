@@ -64,6 +64,9 @@ public class Invoice extends BaseEntity {
     @Column(name = "kunde_ort")
     public String kundeOrt;
 
+    @Column(name = "kunde_kundennummer")
+    public String kundeKundennummer;
+
     @jakarta.persistence.Embedded
     public InvoiceDetails details;
 

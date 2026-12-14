@@ -28,6 +28,9 @@ public class UserEntity extends BaseEntity {
     @Column(unique = true)
     public String keycloakId;
 
+    @Column(unique = true)
+    public String customerNumber;
+
     public String firstName;
     public String lastName;
     public String phoneNumber;
