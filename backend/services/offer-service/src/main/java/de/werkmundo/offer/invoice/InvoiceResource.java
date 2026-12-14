@@ -3,6 +3,7 @@ package de.werkmundo.offer.invoice;
 import de.werkmundo.offer.invoice.dto.CreateInvoiceRequest;
 import de.werkmundo.offer.invoice.dto.InvoiceResponse;
 import de.werkmundo.offer.offer.OfferService;
+import de.werkmundo.offer.processengine.ProcessEngineClient;
 import io.quarkus.security.Authenticated;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -15,7 +16,6 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.eclipse.microprofile.context.ManagedExecutor;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.jboss.logging.Logger;
 import jakarta.ws.rs.PUT;
@@ -43,7 +43,7 @@ public class InvoiceResource {
     JsonWebToken jwt;
 
     @Inject
-    ManagedExecutor managedExecutor;
+    ProcessEngineClient processEngineClient;
 
     private static final Logger LOG = Logger.getLogger(InvoiceService.class);
 
@@ -60,6 +60,14 @@ public class InvoiceResource {
         offerService.findOwnOfferOrThrow(request.businessKey, userId);
 
         InvoiceResponse response = invoiceService.createInvoice(request);
+        // BPMN 06 "Auftragsabschluss empfangen": Der Handwerker erstellt die Rechnung, der Auftrag
+        // ist also ausgeführt. Gesendet wird nur, wenn eine Instanz darauf wartet.
+        try {
+            processEngineClient.sendAuftragsabschluss(request.businessKey);
+        } catch (Exception e) {
+            LOG.errorf(e, "Rechnung für %s ist erstellt, aber auftragsabschlussEingegangen konnte nicht an die "
+                    + "Process Engine gesendet werden.", request.businessKey);
+        }
         return Response.status(Response.Status.CREATED)
                 .entity(response)
                 .build();
@@ -105,7 +113,17 @@ public class InvoiceResource {
     @Path("/{id}/mark-sent")
     @RolesAllowed("OWNER")
     public InvoiceResponse markSent(@PathParam("id") Long id) {
-        return invoiceService.markSent(id, jwt.getSubject());
+        InvoiceResponse invoice = invoiceService.markSent(id, jwt.getSubject());
+        // BPMN 06 "Rechnungsentwurf prüfen": Rechnung ist geprüft und versendet. Gesendet wird nur,
+        // wenn eine Instanz darauf wartet. Ein PE-Fehler darf die Rechnung nicht zurückrollen.
+        try {
+            processEngineClient.sendRechnungspruefergebnis(invoice.offerBusinessKey, "BESTAETIGT",
+                    invoice.rechnungsnummer);
+        } catch (Exception e) {
+            LOG.errorf(e, "Rechnung %s ist versendet, aber rechnungspruefergebnisEingegangen konnte nicht an "
+                    + "die Process Engine gesendet werden.", id);
+        }
+        return invoice;
     }
 
     /**
@@ -147,16 +165,15 @@ public class InvoiceResource {
     }
 
     /**
-     * Erstellt den Rechnungsentwurf für ein angenommenes Angebot und sendet ihn
-     * direkt an die Process Engine zurück.
+     * Erstellt den Rechnungsentwurf für ein angenommenes Angebot (BPMN 06
+     * "Rechnungsentwurf aus Angebot erstellen", Aufruf über die process-api).
      *
-     * <p>Dieser Endpunkt wird ausschließlich von der Process Engine aufgerufen,
-     * nachdem sie die Nachricht "angebotAngenommen" empfangen hat.
-     * Nach der Erstellung korreliert der Service die Nachricht "rechnungsentwurf"
-     * zurück an die PE, die dann den Document Service zur PDF-Generierung aufruft.
+     * <p>Gibt es schon einen Entwurf (der Handwerker hat die Rechnung im Frontend angelegt),
+     * kommt dieser zurück. Die Rechnungsnummer wird erst bei der Prüfung ({@code prepare-send})
+     * vergeben und kommt mit der Nachricht {@code rechnungspruefergebnisEingegangen} zur Engine.
      *
      * @param businessKey businessKey des Angebots
-     * @return HTTP 204 No Content bei Erfolg
+     * @return HTTP 200 mit dem Rechnungsentwurf
      */
     @POST
     @Path("/{businessKey}/erstellen")
@@ -164,28 +181,8 @@ public class InvoiceResource {
     @Authenticated
     public Response createInvoiceForPe(@PathParam("businessKey") String businessKey) {
         LOG.info("Endpunkt /rechnungen/" + businessKey + "/erstellen wurde aufgerufen");
-
-        // 1. Rechnung synchron erstellen (so dass der Request-Scope und das OIDC-Token für den user-service aktiv sind)
         CreateInvoiceRequest request = new CreateInvoiceRequest();
         request.businessKey = businessKey;
-        InvoiceResponse draft = invoiceService.createInvoice(request);
-        // Separater Aufruf: Auch bei Prüfungsfehlern bleibt der Entwurf gespeichert und editierbar.
-        InvoiceResponse invoice = invoiceService.prepareSendingForPe(draft.id);
-        LOG.info("Rechnung wurde synchron in der Datenbank erstellt");
-
-        // 2. Auth-Header für die asynchrone PE-Benachrichtigung vorbereiten
-        String authHeader = jwt.getRawToken() != null ? "Bearer " + jwt.getRawToken() : null;
-
-        // 3. PE asynchron benachrichtigen (um Verklemmungen in der PE zu vermeiden)
-        managedExecutor.runAsync(() -> {
-            try {
-                invoiceService.notifyPe(businessKey, invoice, authHeader);
-            } catch (Exception e) {
-                LOG.error("Fehler bei der asynchronen PE-Benachrichtigung für businessKey " + businessKey, e);
-            }
-        });
-
-        LOG.info("Asynchrone PE-Benachrichtigung wurde gestartet");
-        return Response.noContent().build();
+        return Response.ok(invoiceService.createInvoice(request)).build();
     }
 }

@@ -199,49 +199,26 @@ class InvoiceResourceTest {
         }
 
         @Test
-        void processEndpointValidatesStoredDraftBeforeNumberingAndAllowsRetry() {
+        void processEndpointReturnsDraftWithoutNumberAndIsIdempotent() {
+                // BPMN 06 "Rechnungsentwurf aus Angebot erstellen": liefert den Entwurf, die Nummer
+                // wird erst bei prepare-send vergeben und kommt per Nachricht zur Engine.
                 Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
                 String endpoint = "/rechnungen/" + offer.businessKey + "/erstellen";
-                Number id = given().post(endpoint).then().statusCode(422)
-                        .body("fieldErrors['details.name']", notNullValue())
-                        .body("invoice.rechnungsnummer", nullValue())
-                        .extract().path("invoice.id");
-                // Der erste Prozessaufruf hat den editierbaren Entwurf trotz Prüfungsfehler gespeichert.
-                given().get("/rechnungen/" + id).then().statusCode(200)
-                        .body("rechnungsnummer", nullValue()).body("positions", hasSize(2));
-                Mockito.verify(processEngineClient, Mockito.never()).sendRechnungsentwurf(
-                        Mockito.eq(offer.businessKey), Mockito.anyString(), Mockito.any());
+                Number id = given().post(endpoint).then().statusCode(200)
+                        .body("rechnungsnummer", nullValue())
+                        .body("positions", hasSize(2))
+                        .extract().path("id");
+                given().post(endpoint).then().statusCode(200).body("id", equalTo(id.intValue()));
+                Mockito.verifyNoInteractions(processEngineClient);
+        }
 
-                given().contentType(ContentType.JSON).body(Map.of("details", validInvoiceDetails(),
-                        "positions", List.of(Map.of("bezeichnung", "Gespeicherte Änderung", "menge", 0,
-                                "einheit", "Stück", "einzelPreis", 15))))
-                        .put("/rechnungen/" + id + "/positions").then().statusCode(200);
-                given().post(endpoint).then().statusCode(422)
-                        .body("fieldErrors['positions[0].menge']", notNullValue())
-                        .body("invoice.id", equalTo(id.intValue()))
-                        .body("invoice.rechnungsnummer", nullValue());
-                Mockito.verify(processEngineClient, Mockito.never()).sendRechnungsentwurf(
-                        Mockito.eq(offer.businessKey), Mockito.anyString(), Mockito.any());
-
-                given().contentType(ContentType.JSON).body(Map.of("positions", List.of(Map.of(
-                        "bezeichnung", "Korrigierte Position", "menge", 2, "einheit", "Stück", "einzelPreis", 15))))
-                        .put("/rechnungen/" + id + "/positions").then().statusCode(200);
-                given().post(endpoint).then().statusCode(204);
-                Mockito.verify(processEngineClient, Mockito.timeout(2000)).sendRechnungsentwurf(
-                        Mockito.eq(offer.businessKey), Mockito.argThat(json -> json.contains("Korrigierte Position")
-                                && json.contains("Testbetrieb") && json.contains("RE-")), Mockito.any());
-                String number = given().get("/rechnungen/" + id).then().statusCode(200)
-                        .body("gesamtPreis", equalTo(30.0f)).extract().path("rechnungsnummer");
-                assertNotNull(number);
-                // Wiederholungen verwenden den vorhandenen Eintrag auch nach dem Versand.
-                given().post(endpoint).then().statusCode(204);
-                given().contentType(ContentType.JSON).post("/rechnungen/" + id + "/mark-sent").then().statusCode(200);
-                given().post(endpoint).then().statusCode(204);
-                given().get("/rechnungen/angebot/" + offer.businessKey).then().statusCode(200)
-                        .body("id", equalTo(id.intValue())).body("rechnungsnummer", equalTo(number))
-                        .body("sentAt", notNullValue());
-                given().contentType(ContentType.JSON).body(Map.of("positions", List.of()))
-                        .put("/rechnungen/" + id + "/positions").then().statusCode(409);
+        @Test
+        void createInvoiceMeldetAuftragsabschlussAnDieEngine() {
+                // BPMN 06 "Auftragsabschluss empfangen": Rechnung anlegen = Auftrag ausgeführt.
+                Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+                given().contentType(ContentType.JSON).body(Map.of("businessKey", offer.businessKey))
+                        .post("/rechnungen").then().statusCode(201);
+                Mockito.verify(processEngineClient).sendAuftragsabschluss(offer.businessKey);
         }
 
         @Test

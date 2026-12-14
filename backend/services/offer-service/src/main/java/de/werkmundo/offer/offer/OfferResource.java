@@ -1,6 +1,8 @@
 package de.werkmundo.offer.offer;
 
 import de.werkmundo.offer.offer.dto.*;
+import de.werkmundo.offer.processengine.ProcessEngineClient;
+import de.werkmundo.offer.processengine.ProcessEngineException;
 import io.quarkus.security.Authenticated;
 import io.quarkus.security.ForbiddenException;
 import jakarta.annotation.security.PermitAll;
@@ -25,6 +27,7 @@ import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonValue;
 import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.jboss.logging.Logger;
 
 import java.util.Map;
 
@@ -39,8 +42,19 @@ import java.util.Map;
 @Authenticated
 public class OfferResource {
 
+    private static final Logger LOG = Logger.getLogger(OfferResource.class);
+
     @Inject
     OfferService offerService;
+
+    @Inject
+    ProcessEngineClient processEngineClient;
+
+    @Inject
+    de.werkmundo.offer.processengine.EntwurfUebergabe entwurfUebergabe;
+
+    @Inject
+    io.quarkus.security.identity.SecurityIdentity securityIdentity;
 
     @Inject
     JsonWebToken jwt;
@@ -115,6 +129,37 @@ public class OfferResource {
         return Response.status(200).build();
     }
 
+    /** Body von {@code POST /angebote/{businessKey}/entwurf}: KI-Ergebnis oder {@code null}. */
+    public record AngebotsentwurfRequest(de.werkmundo.offer.ai.AiAnalyzeResult angebotspositionen) {
+    }
+
+    /**
+     * BPMN 02 "Angebotsentwurf erstellen" bzw. "Leeren Angebotsentwurf erstellen" (Aufruf der
+     * Process Engine über die process-api, Rolle {@code process-engine} + {@code X-Handwerker-Id}).
+     *
+     * <p>Legt den Entwurf wie im Direktmodus an (Status ENTWURF, KI-Positionen mit Katalogpreisen
+     * und Arbeitszeit). Wartet der Request "Angebot erstellen" des Handwerkers noch, übernimmt er
+     * das Anlegen mit seinem Token (Stundensatz und Katalog des Handwerkers); sonst legt dieser
+     * Aufruf den Entwurf selbst an.
+     *
+     * @return 204
+     */
+    @POST
+    @Path("/angebote/{businessKey}/entwurf")
+    @Authenticated
+    public Response angebotsentwurfAnlegen(@PathParam("businessKey") String businessKey,
+                                           AngebotsentwurfRequest request) {
+        if (!hasTechnicalRole()) {
+            throw new ForbiddenException("Nur für die Process Engine (Rolle " + TECHNICAL_ROLE + ").");
+        }
+        offerService.findOwnOfferOrThrow(businessKey, resolveHandwerkerId());
+        var kiErgebnis = request == null ? null : request.angebotspositionen();
+        if (!entwurfUebergabe.uebergeben(businessKey, kiErgebnis)) {
+            offerService.entwurfAnlegen(businessKey, kiErgebnis);
+        }
+        return Response.noContent().build();
+    }
+
     /**
      * Verarbeitet die Änderungen des Handwerkers im Frontend für ein bestimmtes
      * Angebot.
@@ -175,9 +220,9 @@ public class OfferResource {
      */
     @GET
     @Path("/offers/{businessKey}")
-    @RolesAllowed({"OWNER"})
+    @RolesAllowed({"OWNER", TECHNICAL_ROLE})
     public Response getOfferById(@PathParam("businessKey") String businessKey) {
-        String userId = jwt.getSubject();
+        String userId = resolveHandwerkerId();
         // OS-2: Laden + DTO-Mapping laufen in der @Transactional-Service-Methode,
         // damit die Lazy-Collections innerhalb einer aktiven Session initialisiert werden.
         OfferResponse response = offerService.getOfferByBusinessKey(businessKey, userId);
@@ -275,6 +320,7 @@ public class OfferResource {
         return Response.noContent().build();
     }
 
+
     /**
      * Setzt den Status eines Angebots auf VERSANDBEREIT.
      * Wird vom invoice-service aufgerufen, nachdem das PDF-Angebot erfolgreich erstellt wurde.
@@ -331,6 +377,15 @@ public class OfferResource {
                 contact == null ? null : contact.companyPhoneNumber(),
                 contact == null ? null : contact.snapshotReference(),
                 contact != null && contact.replaceOriginal());
+
+        // BPMN 02 "Angebotsentwurf prüfen": Angebot ist versendet. Gesendet wird nur, wenn eine
+        // Instanz darauf wartet (nicht bei Kopien oder erneutem Versand).
+        try {
+            processEngineClient.sendAngebotspruefergebnis(businessKey, "BESTAETIGT");
+        } catch (Exception e) {
+            LOG.errorf(e, "Angebot %s ist versendet, aber angebotspruefergebnisEingegangen konnte nicht an "
+                    + "die Process Engine gesendet werden.", businessKey);
+        }
 
         if (!confirmed) {
             return Response.status(Response.Status.CONFLICT)
@@ -460,6 +515,10 @@ public class OfferResource {
      * offer-service-Role-Claim-Path), darum wird sie hier direkt aus dem Claim gelesen.
      */
     private boolean hasTechnicalRole() {
+        // Realm-Rolle process-engine (Service-Account des Keycloak-Clients process-api)
+        if (securityIdentity != null && securityIdentity.hasRole(TECHNICAL_ROLE)) {
+            return true;
+        }
         Object resourceAccess = jwt.getClaim("resource_access");
         if (!(resourceAccess instanceof JsonObject ra)) {
             return false;

@@ -5,12 +5,8 @@ import de.werkmundo.offer.invoice.dto.InvoiceResponse;
 import de.werkmundo.offer.infrastructure.InvoiceNumberGenerator;
 import de.werkmundo.offer.offer.Offer;
 import de.werkmundo.offer.offer.OfferPosition;
-import de.werkmundo.offer.processengine.ProcessEngineClient;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.context.control.ActivateRequestContext;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.WebApplicationException;
 import org.jboss.logging.Logger;
@@ -37,13 +33,7 @@ public class InvoiceService {
     private static final Logger LOG = Logger.getLogger(InvoiceService.class);
 
     @Inject
-    ProcessEngineClient processEngineClient;
-
-    @Inject
     InvoiceNumberGenerator invoiceNumberGenerator;
-
-    @Inject
-    ObjectMapper objectMapper;
 
     /**
      * Erstellt eine neue Rechnung aus einem Angebot mit Status ANGENOMMEN.
@@ -355,26 +345,5 @@ private void replacePositions(Invoice invoice, List<PositionInput> inputs) {
                 "createdAt >= ?1 and createdAt < ?2", startOfYear, startOfNextYear);
         long naechsteNummer = count + 1;
         return String.format("RE-%d-%03d", jahr, naechsteNummer);
-    }
-
-    /**
-     * Sendet den erstellten Rechnungsentwurf asynchron an die Process Engine.
-     *
-     * @param businessKey businessKey des Angebots
-     * @param invoice     das erstellte InvoiceResponse-DTO
-     * @param authHeader  Authorization-Header des Original-Requests
-     */
-    @ActivateRequestContext
-    public void notifyPe(String businessKey, InvoiceResponse invoice, String authHeader) {
-        String rechnungsentwurfJson;
-        try {
-            rechnungsentwurfJson = objectMapper.writeValueAsString(invoice);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Serialisierung des Rechnungsentwurfs fehlgeschlagen", e);
-        }
-
-        processEngineClient.sendRechnungsentwurf(businessKey, rechnungsentwurfJson, authHeader);
-
-        LOG.infof("Rechnungsentwurf für businessKey %s an PE übermittelt.", businessKey);
     }
 }

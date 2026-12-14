@@ -21,7 +21,8 @@
     "realm": [
       { "name": "OWNER", "description": "Inhaber eines Handwerksbetriebs" },
       { "name": "EMPLOYEE", "description": "Mitarbeiter eines Handwerksbetriebs" },
-      { "name": "ACCOUNTANT", "description": "Buchhaltung" }
+      { "name": "ACCOUNTANT", "description": "Buchhaltung" },
+      { "name": "process-engine", "description": "Technischer Aufrufer: process-api im Auftrag der Process Engine (BPMN)" }
     ]
   },
   "clients": [
@@ -49,6 +50,26 @@
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "https://werkmundo.winfprojekt.de/*##https://werkmundo.de/*##https://www.werkmundo.de/*##http://localhost:5173/*##http://127.0.0.1:5173/*"
       }
+    },
+    {
+      "clientId": "process-api",
+      "name": "Werkmundo process-api (Process Engine)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-process-api",
+      "enabled": true,
+      "serviceAccountClientId": "process-api",
+      "realmRoles": ["process-engine"]
     }
   ]
 }
