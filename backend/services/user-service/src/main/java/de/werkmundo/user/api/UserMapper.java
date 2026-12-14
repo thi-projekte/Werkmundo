@@ -75,6 +75,7 @@ public final class UserMapper {
     public static CustomerResponse toCustomerResponse(UserEntity customer) {
         CustomerResponse response = new CustomerResponse();
         response.id = customer.id;
+        response.customerNumber = customer.customerNumber;
         response.email = customer.email;
         response.firstName = customer.firstName;
         response.lastName = customer.lastName;

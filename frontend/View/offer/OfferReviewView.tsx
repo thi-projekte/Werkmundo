@@ -110,6 +110,7 @@ function partyDetails(profile: CustomerProfile | UserProfile): InvoiceIssuer {
       profile.country,
     ].filter(Boolean).join(", "),
     email: companyEmail || profile.email,
+    customerNumber: "customerNumber" in profile ? profile.customerNumber : undefined,
   };
 }
 
@@ -701,6 +702,7 @@ export function OfferReviewView() {
               .filter(Boolean)
               .join(", "),
             email: customer.email || "",
+            customerNumber: customer.kundennummer,
           },
           recipientEmail: customer.email || "",
         };
@@ -953,6 +955,7 @@ const downloadPdf = async () => {
               />
             </span>
             <span><small>Angebotsnummer</small><strong>{offer.offerNumber || "Noch nicht vergeben"}</strong></span>
+            <span><small>Kundennummer</small><strong>{documentParties?.customer.customerNumber || "—"}</strong></span>
             <span><small>Datum</small><strong>{offer.createdAt ? new Date(offer.createdAt).toLocaleDateString("de-DE") : "—"}</strong></span>
             <span><small>Gültig bis</small><strong>{formatOfferValidUntil(offer.createdAt)}</strong></span>
             {offer.sourceOfferBusinessKey && (

@@ -302,6 +302,6 @@ class CreateInvoiceFromOfferUseCaseTest {
     private InvoiceCustomerSnapshot customer() {
         return new InvoiceCustomerSnapshot(
                 "Max", "Mustermann", "max@example.com",
-                "Musterstrasse", "12", "85049", "Ingolstadt");
+                "Musterstrasse", "12", "85049", "Ingolstadt", "KD-202612-0001");
     }
 }

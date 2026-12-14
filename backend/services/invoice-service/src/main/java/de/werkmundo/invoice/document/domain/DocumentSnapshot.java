@@ -45,7 +45,10 @@ public record DocumentSnapshot(
         Objects.requireNonNull(currency, "currency");
     }
 
-    public record Party(String name, String address, String email) {
+    public record Party(String name, String address, String email, String customerNumber) {
+        public Party(String name, String address, String email) {
+            this(name, address, email, null);
+        }
     }
 
     public record LineItem(

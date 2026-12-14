@@ -398,6 +398,10 @@ export function InvoiceView() {
               <strong>{invoice.rechnungsnummer || "–"}</strong>
             </span>
             <span>
+              <small>Kundennummer</small>
+              <strong>{invoice.kundendaten?.kundennummer || "–"}</strong>
+            </span>
+            <span>
               <small>Datum</small>
               <strong>{new Date(invoice.createdAt).toLocaleDateString("de-DE")}</strong>
             </span>

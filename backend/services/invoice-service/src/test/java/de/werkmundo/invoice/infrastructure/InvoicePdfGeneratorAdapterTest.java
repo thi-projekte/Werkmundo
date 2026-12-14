@@ -35,6 +35,7 @@ class InvoicePdfGeneratorAdapterTest {
                   "kundendaten": {
                     "vorname": "Ada",
                     "nachname": "Lovelace",
+                    "kundennummer": "KD-202612-0001",
                     "strasse": "Hauptstrasse",
                     "hausnummer": "1",
                     "plz": "12345",
@@ -59,6 +60,7 @@ class InvoicePdfGeneratorAdapterTest {
         assertEquals("Ada Lovelace", snapshot.customer().name());
         assertEquals("Hauptstrasse 1 12345 Berlin", snapshot.customer().address());
         assertEquals("ada@example.com", snapshot.customer().email());
+        assertEquals("KD-202612-0001", snapshot.customer().customerNumber());
         assertEquals(new BigDecimal("2"), snapshot.items().get(0).quantity());
         assertEquals(0, new BigDecimal("35.70").compareTo(snapshot.totalAmount()));
         assertEquals("EUR", snapshot.currency());

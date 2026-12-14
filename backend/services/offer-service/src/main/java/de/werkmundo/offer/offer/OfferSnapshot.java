@@ -12,7 +12,12 @@ public record OfferSnapshot(String reference, String customerId, Customer kunden
     }
 
     public record Customer(String vorname, String nachname, String email, String strasse,
-                           String hausnummer, String plz, String ort) {}
+                           String hausnummer, String plz, String ort, String kundennummer) {
+        public Customer(String vorname, String nachname, String email, String strasse,
+                        String hausnummer, String plz, String ort) {
+            this(vorname, nachname, email, strasse, hausnummer, plz, ort, null);
+        }
+    }
 
     public record Position(Long id, String hersteller, String bezeichnung, String beschreibung,
                            BigDecimal menge, String einheit, String katalogProduktId,
@@ -22,7 +27,7 @@ public record OfferSnapshot(String reference, String customerId, Customer kunden
     public static OfferSnapshot from(Offer offer, CustomerDTO customer) {
         return new OfferSnapshot(java.util.UUID.randomUUID().toString(), offer.customerId,
                 new Customer(customer.firstName, customer.lastName, customer.email, customer.street,
-                        customer.houseNumber, customer.zipCode, customer.city),
+                        customer.houseNumber, customer.zipCode, customer.city, customer.customerNumber),
                 offer.positions.stream().sorted(java.util.Comparator.comparing(
                         (OfferPosition p) -> p.reihenfolge,
                         java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))

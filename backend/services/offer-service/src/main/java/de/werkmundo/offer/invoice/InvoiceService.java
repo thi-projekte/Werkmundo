@@ -111,6 +111,7 @@ public class InvoiceService {
         invoice.kundeHausnummer = customer.hausnummer();
         invoice.kundePlz = customer.plz();
         invoice.kundeOrt = customer.ort();
+        invoice.kundeKundennummer = customer.kundennummer();
         Log.info("Kundendaten-Snapshot erfolgreich initialisiert.");
 
         // 5. InvoicePosition-Einträge aus OfferPosition kopieren
@@ -202,6 +203,7 @@ private void saveDraft(Invoice invoice, List<PositionInput> positions,
         invoice.kundeHausnummer = customer.hausnummer;
         invoice.kundePlz = customer.plz;
         invoice.kundeOrt = customer.ort;
+        invoice.kundeKundennummer = customer.kundennummer;
     }
     replacePositions(invoice, positions);
 }

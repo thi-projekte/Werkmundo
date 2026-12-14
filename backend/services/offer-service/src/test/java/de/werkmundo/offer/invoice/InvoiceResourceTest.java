@@ -52,6 +52,7 @@ class InvoiceResourceTest {
         // Kundendaten-Mock für alle Tests
         CustomerDTO customer = new CustomerDTO();
         customer.id = 1L;
+        customer.customerNumber = "KD-202612-0001";
         customer.email = "max.mustermann@example.com";
         customer.firstName = "Max";
         customer.lastName = "Mustermann";
@@ -143,6 +144,7 @@ class InvoiceResourceTest {
                 .body("kundendaten.vorname", equalTo("Max"))
                 .body("kundendaten.nachname", equalTo("Mustermann"))
                 .body("kundendaten.ort", equalTo("München"))
+                .body("kundendaten.kundennummer", equalTo("KD-202612-0001"))
                 .body("positions", hasSize(positionCount))
                 .extract()
                 .path("id");

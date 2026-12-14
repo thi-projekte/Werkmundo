@@ -88,7 +88,8 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                 new Party(
                         join(customer, "vorname", "nachname"),
                         join(customer, "strasse", "hausnummer", "plz", "ort"),
-                        optionalText(customer, "email")),
+                        optionalText(customer, "email"),
+                        optionalText(customer, "kundennummer")),
                 items,
                 netAmount,
                 List.of(new TaxLine("MwSt. (19 %)", taxRate, taxAmount)),
