@@ -2,7 +2,14 @@ package de.werkmundo.offer.offer;
 
 import de.werkmundo.offer.ai.AiAnalyzeResult;
 import de.werkmundo.offer.ai.AiDirectClient;
+import de.werkmundo.offer.processengine.EntwurfUebergabe;
 import de.werkmundo.offer.processengine.ProcessEngineClient;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import io.quarkus.panache.common.Sort;
 import io.quarkus.security.ForbiddenException;
 import jakarta.inject.Inject;
@@ -24,7 +31,6 @@ import de.werkmundo.offer.user.CustomerDTO;
 import de.werkmundo.offer.routing.OsrmClient;
 import de.werkmundo.offer.routing.RoutingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.WebApplicationException;
 import de.werkmundo.offer.offer.dto.OfferResponse;
@@ -52,6 +58,16 @@ import jakarta.persistence.LockModeType;
 public class OfferService {
 
     private static final Logger LOG = Logger.getLogger(OfferService.class);
+
+    @Inject
+    EntwurfUebergabe entwurfUebergabe;
+
+    /**
+     * So lange wartet "Angebot erstellen" im Prozessmodus, bis die Process Engine den Entwurf
+     * anlegen lässt (KI über BPMN 03 → 02). 0 = nicht warten.
+     */
+    @ConfigProperty(name = "process-engine.entwurf-wartezeit-sekunden", defaultValue = "50")
+    int entwurfWartezeitSekunden;
 
     @Inject
     OfferNumberGenerator offerNumberGenerator;
@@ -101,7 +117,7 @@ public class OfferService {
      */
     public OfferResponse createOffer(CreateOfferRequest request, String userId) {
         if (!aiDirectClient.isEnabled()) {
-            return createOfferViaProcessEngine(request, userId);
+            return createOfferUeberProcessEngine(request, userId);
         }
         String businessKey = "angebot-" + UUID.randomUUID();
         AiAnalyzeResult kiErgebnis = aiDirectClient
@@ -312,6 +328,79 @@ public class OfferService {
     }
 
     /**
+     * Prozessmodus: Angebot speichern (Transaktion ist danach committed), Angebotsabwicklung über
+     * die Nachricht {@code angebotPayload} starten und warten, bis die Engine über BPMN 02
+     * "Angebotsentwurf erstellen" das KI-Ergebnis liefert. Dann wird der Entwurf wie im Direktmodus
+     * angelegt (Status ENTWURF) und zurückgegeben. Läuft die Wartezeit ab, kommt das Angebot im
+     * Status IN_BEARBEITUNG zurück; den Entwurf legt dann der spätere Aufruf der Engine an.
+     */
+    public OfferResponse createOfferUeberProcessEngine(CreateOfferRequest request, String userId) {
+        OfferResponse angelegt = createOfferViaProcessEngine(request, userId);
+        String businessKey = angelegt.businessKey;
+        CompletableFuture<Optional<AiAnalyzeResult>> kiErgebnis = entwurfUebergabe.anmelden(businessKey);
+
+        // OS-5: PE-Benachrichtigung darf das bereits persistierte Angebot nicht zurückrollen.
+        try {
+            processEngineClient.sendAngebotPayload(businessKey, angelegt.customerId, userId,
+                    request.speechSnippet, null);
+        } catch (Exception e) {
+            entwurfUebergabe.abmelden(businessKey);
+            LOG.errorf(e, "Angebot %s wurde gespeichert, aber die PE-Nachricht 'angebotPayload' konnte nicht zugestellt werden.",
+                    businessKey);
+            return angelegt;
+        }
+        if (entwurfWartezeitSekunden <= 0) {
+            entwurfUebergabe.abmelden(businessKey);
+            return angelegt;
+        }
+        try {
+            Optional<AiAnalyzeResult> ergebnis = kiErgebnis.get(entwurfWartezeitSekunden, TimeUnit.SECONDS);
+            return entwurfAnlegen(businessKey, ergebnis.orElse(null));
+        } catch (TimeoutException e) {
+            LOG.warnf("Angebot %s: Process Engine hat nach %d s noch keinen Entwurf angelegt.",
+                    businessKey, entwurfWartezeitSekunden);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException e) {
+            LOG.errorf(e, "Angebot %s: Entwurf konnte nicht übernommen werden.", businessKey);
+        }
+        entwurfUebergabe.abmelden(businessKey);
+        return angelegt;
+    }
+
+    /**
+     * Legt den Angebotsentwurf aus dem KI-Ergebnis an (wie im Direktmodus): Status ENTWURF,
+     * KI-Positionen mit Katalogartikel und Arbeitszeit. Ohne KI-Ergebnis entsteht ein leerer Entwurf.
+     * Ist der Entwurf schon angelegt, bleibt er unverändert (idempotent).
+     */
+    @Transactional
+    public OfferResponse entwurfAnlegen(String businessKey, AiAnalyzeResult kiErgebnis) {
+        Offer offer = Offer.find("businessKey", businessKey)
+                .withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
+        if (offer == null) {
+            throw new WebApplicationException("Angebot mit BusinessKey " + businessKey + " nicht gefunden", 404);
+        }
+        if (!Offer.STATUS_IN_BEARBEITUNG.equals(offer.status)) {
+            return OfferResponse.fromEntity(offer);
+        }
+        offer.status = Offer.STATUS_ENTWURF;
+        OfferStatusHistory history = new OfferStatusHistory();
+        history.status = Offer.STATUS_ENTWURF;
+        history.offer = offer;
+        history.zeitpunkt = LocalDateTime.now();
+        history.notiz = kiErgebnis != null
+                ? "Positionen per KI vorgeschlagen (Process Engine)"
+                : "Keine Positionen erkannt, Positionen manuell erfassen";
+        offer.statusHistory.add(history);
+        if (kiErgebnis != null) {
+            uebernehmeKiPositionen(offer, kiErgebnis);
+        }
+        berechneGesamtpreis(offer);
+        offer.persist();
+        return OfferResponse.fromEntity(offer);
+    }
+
+    /**
      * Bisheriger Weg: Angebot speichern und den PE-/KI-Flow ├╝ber die Process Engine starten.
      */
     @Transactional
@@ -333,16 +422,6 @@ public class OfferService {
         offer.statusHistory.add(history);
 
         offer.persist();
-
-        // OS-5: PE-Benachrichtigung darf das bereits persistierte Angebot nicht
-        // zur├╝ckrollen. Ein PE-Fehler wird geloggt, aber nicht weitergeworfen.
-        try {
-            processEngineClient.sendAngebotPayload(offer.businessKey, offer.customerId, offer.handwerkerId,
-                    request.speechSnippet, null);
-        } catch (Exception e) {
-            LOG.errorf(e, "Angebot %s wurde gespeichert, aber die PE-Nachricht 'angebotPayload' konnte nicht zugestellt werden.",
-                    offer.businessKey);
-        }
 
         return OfferResponse.fromEntity(offer);
     }
@@ -843,26 +922,6 @@ public class OfferService {
         offer.persist();
         OfferResponse response = OfferResponse.fromEntity(offer);
 
-        // Die PE erwartet "angebotsentwurf" in jedem Fall - unabh├ñngig davon, ob
-        // der Handwerker anschlie├ƒend genehmigt, ├ñndert oder korrigiert. Erst nach
-        // dieser Korrelation l├ñuft der Prozess weiter zum Event-Gateway, an dem das
-        // Frontend den n├ñchsten Schritt (genehmigungAngebot / korrekturschnipsel)
-        // ausw├ñhlt.
-        String angebotsentwurfJson;
-        try {
-            angebotsentwurfJson = objectMapper.writeValueAsString(response);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Serialisierung des Angebotsentwurfs fehlgeschlagen", e);
-        }
-
-        // OS-5: PE-Fehler darf das persistierte Angebot nicht zur├╝ckrollen.
-        try {
-            processEngineClient.sendAngebotsentwurf(offer.businessKey, angebotsentwurfJson);
-        } catch (Exception e) {
-            LOG.errorf(e, "Angebot %s wurde gespeichert, aber die PE-Nachricht 'angebotsentwurf' konnte nicht zugestellt werden.",
-                    offer.businessKey);
-        }
-
         return response;
     }
 
@@ -1309,7 +1368,9 @@ public class OfferService {
 
             offer.persist();
 
-            if (!sent) {
+            // Versendet (BPMN 05) oder noch Entwurf (BPMN 02): die Engine erfährt die Entscheidung.
+            // Ohne wartende Instanz (z. B. Kopie) sendet der ProcessEngineClient nichts.
+            if (!sent && !draft) {
                 return;
             }
 

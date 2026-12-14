@@ -94,7 +94,8 @@ services:
       QUARKUS_HTTP_CORS_ENABLED: 'true'
       QUARKUS_HTTP_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
       QUARKUS_HTTP_CORS_HEADERS: Authorization,Content-Type,Accept,X-Offer-Access-Token
-      AI_DIRECT_ENABLED: 'true'
+      # true = KI direkt ohne Process Engine; start-local.sh --with-pe setzt false (Weg über BPMN)
+      AI_DIRECT_ENABLED: ${LOCAL_AI_DIRECT_ENABLED:-true}
       AI_SERVICE_URL: http://ai-service:8086
       # Spracheingabe (Transkription) über MegaLLM, gleicher Key wie der ai-service
       MEGALLM_API_KEY: ${MEGALLM_API_KEY:-}
@@ -236,8 +237,54 @@ services:
       catalog-service:
         condition: service_started
 
+  # --- Process Engine (BPMN) und process-api: nur mit Profil pe (start-local.sh --with-pe) ---
+  process-engine:
+    profiles: [pe]
+    build:
+      context: ../processengine
+      dockerfile: docker/Dockerfile
+    image: werkmundo/process-engine:integrated-local
+    container_name: wm-local-process-engine
+    restart: unless-stopped
+    environment:
+      CAMUNDA_BPM_RUN_EXAMPLE_ENABLED: 'false'
+      # zeigt Request/Response jedes http-connector-Aufrufs im Log
+      LOGGING_LEVEL_ORG_CIBSEVEN_CONNECT: DEBUG
+    ports: ['127.0.0.1:8085:8080']
+    volumes:
+      # CIB seven Run deployt beim Start alles aus configuration/resources
+      - ../processengine/bpmn/01_AngebotsabwicklungFINAL.bpmn:/camunda/configuration/resources/01_AngebotsabwicklungFINAL.bpmn:ro
+      - ../processengine/bpmn/02_AngebotsentwurfserstellungFINAL.bpmn:/camunda/configuration/resources/02_AngebotsentwurfserstellungFINAL.bpmn:ro
+      - ../processengine/bpmn/03_PositionsermittlungFINAL.bpmn:/camunda/configuration/resources/03_PositionsermittlungFINAL.bpmn:ro
+      - ../processengine/bpmn/04_DokumentenversandFINAL.bpmn:/camunda/configuration/resources/04_DokumentenversandFINAL.bpmn:ro
+      - ../processengine/bpmn/05_KundenentscheidungseinholungFINAL.bpmn:/camunda/configuration/resources/05_KundenentscheidungseinholungFINAL.bpmn:ro
+      - ../processengine/bpmn/06_RechnungsstellungFINAL.bpmn:/camunda/configuration/resources/06_RechnungsstellungFINAL.bpmn:ro
+      - local_process_engine_data:/camunda/camunda-h2-default
+
+  process-api:
+    profiles: [pe]
+    build:
+      context: ../contracts/process-api
+    image: werkmundo/process-api:integrated-local
+    container_name: wm-local-process-api
+    restart: unless-stopped
+    environment:
+      AI_SERVICE_URL: http://ai-service:8086
+      OFFER_SERVICE_URL: http://offer-service:8080
+      INVOICE_SERVICE_URL: http://invoice-service:8080
+      # Stub = Aufruf wird nur protokolliert und mit dem gleichen Status beantwortet.
+      # offer-/invoice-service brauchen ein technisches Token (PROCESS_API_TECHNICAL_TOKEN_ENABLED).
+      AI_SERVICE_STUB: ${LOCAL_PROCESS_API_AI_STUB:-false}
+      OFFER_SERVICE_STUB: ${LOCAL_PROCESS_API_OFFER_STUB:-true}
+      INVOICE_SERVICE_STUB: ${LOCAL_PROCESS_API_INVOICE_STUB:-true}
+      PROCESS_API_TECHNICAL_TOKEN_ENABLED: ${LOCAL_PROCESS_API_TOKEN_ENABLED:-false}
+      PROCESS_API_OIDC_CLIENT_ID: ${PROCESS_API_OIDC_CLIENT_ID:-process-api}
+      PROCESS_API_OIDC_CLIENT_SECRET: ${PROCESS_API_OIDC_CLIENT_SECRET:-}
+      FRONTEND_URL: http://localhost:5173
+    ports: ['127.0.0.1:8088:8080']
 
 volumes:
+  local_process_engine_data:
   local_user_db:
   local_offer_db:
   local_document_db:

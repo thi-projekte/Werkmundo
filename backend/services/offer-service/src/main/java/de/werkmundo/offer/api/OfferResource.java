@@ -39,6 +39,9 @@ import java.util.List;
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class OfferResource {
+    @Context
+    jakarta.ws.rs.core.HttpHeaders httpHeaders;
+
     private final CreateOfferUseCase createOfferUseCase;
     private final DeleteOfferUseCase deleteOfferUseCase;
     private final GetOfferUseCase getOfferUseCase;
@@ -153,6 +156,15 @@ public class OfferResource {
     }
 
     private String requireCraftsmanId(SecurityContext securityContext) {
+        // Technischer Aufruf der Process Engine (process-api, Realm-Rolle process-engine):
+        // der Handwerker kommt aus dem Header X-Handwerker-Id.
+        if (securityContext.isUserInRole("process-engine")) {
+            String handwerkerId = httpHeaders == null ? null : httpHeaders.getHeaderString("X-Handwerker-Id");
+            if (handwerkerId == null || handwerkerId.isBlank()) {
+                throw new BadRequestException("Header X-Handwerker-Id fehlt für den technischen Aufruf.");
+            }
+            return handwerkerId;
+        }
         Principal principal = securityContext.getUserPrincipal();
         if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
             throw new NotAuthorizedException("Authentication is required");

@@ -25,9 +25,13 @@
 #   SPEECH_PROVIDERS          optional, Standard deepgram,megallm: Reihenfolge der Spracheingabe
 #   CATALOG_MOCK_ENABLED      optional, Standard false: ai-service sucht im echten Katalog
 #   IMAGE_TAG                 optional, Standard main, z. B. sha-abc1234
-#   AI_DIRECT_ENABLED         optional, Standard true: "Angebot erstellen" ruft den ai-service direkt auf
-#                             (ohne Process Engine). false = alter Weg über die Process Engine (PE_URL)
-#   PE_URL                    optional, Process Engine (Camunda REST), nur mit AI_DIRECT_ENABLED=false nötig
+#   AI_DIRECT_ENABLED         optional, Standard false: die Process Engine orchestriert den Ablauf (BPMN 01–06).
+#                             true = Rückfall ohne Engine: "Angebot erstellen" ruft den ai-service direkt auf
+#   PE_URL                    optional, Process Engine (CIB seven REST), Standard werkmundo-process-engine
+#   PE_ADMIN_USER             optional, Standard admin: Admin von Cockpit/Webclient (nur beim ersten Start)
+#   PE_ADMIN_PASSWORD         Pflicht, Passwort dazu
+#   PROCESS_API_OIDC_CLIENT_SECRET  Pflicht, Secret des Keycloak-Clients process-api (Service-Account,
+#                             Realm-Rolle process-engine), siehe processengine/TESTANLEITUNG.md
 #   CATALOG_SERVICE_URL       optional, Katalog-Service
 
 # Öffentliche Adresse, weil sie als Aussteller (iss) in den Tokens steht
@@ -224,7 +228,7 @@ services:
       PE_URL: ${PE_URL:-http://werkmundo-process-engine:8080/engine-rest}
       CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://werkmundo-catalog:8080}
       # KI ohne Process Engine: POST /offers ruft den ai-service direkt auf
-      AI_DIRECT_ENABLED: ${AI_DIRECT_ENABLED:-true}
+      AI_DIRECT_ENABLED: ${AI_DIRECT_ENABLED:-false}
       AI_SERVICE_URL: http://werkmundo-ai:8086
       # Spracheingabe (Transkription), MegaLLM mit gleichem Key wie der ai-service.
       # Reihenfolge: erst Deepgram (nur mit DEEPGRAM_API_KEY), dann MegaLLM mit SPEECH_MODEL,
@@ -264,6 +268,8 @@ services:
       CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://werkmundo-catalog:8080}
       AI_SECURITY_ENABLED: "false"
       AI_TECHNICAL_TOKEN_ENABLED: "false"
+      # Ergebnis der Positionsermittlung als Nachricht angebotspositionenEingegangen an die Engine (BPMN 03)
+      CAMUNDA_ENGINE_URL: ${PE_URL:-http://werkmundo-process-engine:8080/engine-rest}
     networks:
       - intern
 
@@ -320,6 +326,45 @@ services:
     networks:
       - intern
 
+  # --- Process Engine (BPMN 01–06) und process-api ---
+  # Cockpit/REST von außen nur über den Proxy Host werkmundo-engine.winfprojekt.de mit Access List.
+  werkmundo-process-engine:
+    image: ghcr.io/thi-projekte/werkmundo-process-engine:${IMAGE_TAG:-main}
+    pull_policy: always
+    container_name: werkmundo-process-engine
+    restart: unless-stopped
+    environment:
+      CAMUNDA_BPM_RUN_EXAMPLE_ENABLED: "false"
+      CAMUNDA_BPM_ADMINUSER_ID: ${PE_ADMIN_USER:-admin}
+      CAMUNDA_BPM_ADMINUSER_PASSWORD: ${PE_ADMIN_PASSWORD:?PE_ADMIN_PASSWORD in Portainer setzen}
+      # DEBUG zeigt Request/Response jedes http-connector-Aufrufs im Log
+      LOGGING_LEVEL_ORG_CIBSEVEN_CONNECT: ${PE_CONNECTOR_LOG_LEVEL:-INFO}
+    volumes:
+      - process_engine_data:/camunda/camunda-h2-default
+    networks:
+      - nginx-proxy-manager   # Proxy Host mit Access List (Benutzer/Passwort)
+      - intern                # offer-, ai-service korrelieren Nachrichten, Engine ruft process-api
+
+  werkmundo-process-api:
+    image: ghcr.io/thi-projekte/werkmundo-process-api:${IMAGE_TAG:-main}
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      AI_SERVICE_URL: http://werkmundo-ai:8086
+      OFFER_SERVICE_URL: http://werkmundo-offer:8080
+      INVOICE_SERVICE_URL: http://werkmundo-invoice:8080
+      AI_SERVICE_STUB: ${PROCESS_API_AI_STUB:-false}
+      OFFER_SERVICE_STUB: ${PROCESS_API_OFFER_STUB:-false}
+      INVOICE_SERVICE_STUB: ${PROCESS_API_INVOICE_STUB:-false}
+      PROCESS_API_TECHNICAL_TOKEN_ENABLED: "true"
+      PROCESS_API_TOKEN_URL: http://werkmundo-keycloak:8080/realms/werkmundo/protocol/openid-connect/token
+      PROCESS_API_OIDC_CLIENT_ID: process-api
+      PROCESS_API_OIDC_CLIENT_SECRET: ${PROCESS_API_OIDC_CLIENT_SECRET:?PROCESS_API_OIDC_CLIENT_SECRET in Portainer setzen}
+      FRONTEND_URL: ${FRONTEND_URL:-https://werkmundo.winfprojekt.de}
+    networks:
+      intern:
+        aliases: [process-api]   # Adresse in den BPMN-Modellen: http://process-api:8080
+
 networks:
   nginx-proxy-manager:
     external: true            # existiert bereits auf dem Host
@@ -340,3 +385,5 @@ volumes:
     name: werkmundo-keycloak-db
   catalog_db:
     name: werkmundo-catalog-db
+  process_engine_data:
+    name: werkmundo-process-engine-data

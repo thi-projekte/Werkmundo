@@ -60,7 +60,8 @@ noch die alten Images. Für einen festen Stand `IMAGE_TAG=sha-<commit>` setzen.
 
 ## KI (ai-service)
 
-"Angebot erstellen" läuft online **ohne Process Engine** (`AI_DIRECT_ENABLED=true`, Standard im Stack):
+Mit `AI_DIRECT_ENABLED=true` läuft "Angebot erstellen" **ohne Process Engine** (Rückfall; Standard ist jetzt
+die Process Engine, siehe unten):
 
 1. Frontend → `POST /svc/offer/offers` mit Sprachschnipsel (über `werkmundo-gateway` an den offer-service)
 2. offer-service → `POST http://werkmundo-ai:8086/ai/analyze` (synchron, max. 50 s)
@@ -80,8 +81,12 @@ Die Katalogsuche nutzt den eingebauten Mock-Katalog, die Katalog-IDs werden im D
 2. MegaLLM mit dem Gemini-Modell `SPEECH_MODEL`, danach die Modelle aus `SPEECH_MODEL_FALLBACK`
    (gleicher `MEGALLM_API_KEY` wie der ai-service).
 
-## Noch nicht im Stack
+## Process Engine (BPMN)
 
-- **Process Engine** (Camunda): wird für "Angebot erstellen" nicht mehr gebraucht (Direktmodus), aber für
-  den restlichen Prozess (Korrektur per Sprache, Versand). Sobald es ein Image gibt, als Service
-  `werkmundo-process-engine` ergänzen und `AI_DIRECT_ENABLED=false` setzen.
+Der Stack enthält `werkmundo-process-engine` (CIB seven mit den Modellen 01–06) und `werkmundo-process-api`
+(REST-Schicht aus `contracts/process-api`). Mit `AI_DIRECT_ENABLED=false` (Standard) orchestriert die Engine
+den Ablauf; das Frontend bleibt unverändert, der offer-service meldet jede Aktion per Nachricht.
+Einrichtung (Keycloak-Client `process-api`, Portainer-Variablen `PE_ADMIN_PASSWORD` und
+`PROCESS_API_OIDC_CLIENT_SECRET`, Proxy Host `werkmundo-engine.winfprojekt.de` mit Access List) und
+Testdurchlauf: [processengine/TESTANLEITUNG.md](../processengine/TESTANLEITUNG.md).
+Rückfall ohne Engine: `AI_DIRECT_ENABLED=true`.
