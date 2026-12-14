@@ -15,6 +15,7 @@ export type InvoiceRecord = {
   rechnungsnummer: string | null;
   sentAt?: string | null;
   offerBusinessKey: string;
+  projectName?: string | null;
   gesamtPreis: number | string;
   createdAt: string;
   positions: InvoicePositionRecord[];
@@ -26,6 +27,7 @@ export type InvoiceRecord = {
     hausnummer?: string;
     plz?: string;
     ort?: string;
+    kundennummer?: string;
   };
 };
 
@@ -61,12 +63,14 @@ export type InvoiceIssuer = {
   name: string;
   address: string;
   email: string;
+  customerNumber?: string;
 };
 
 export type OfferDocumentSnapshot = {
   discount?: Discount | null;
   documentDate: string;
   referenceNumber: string;
+  projectName?: string;
   issuer: InvoiceIssuer;
   customer: InvoiceIssuer;
   items: {
@@ -141,7 +145,14 @@ async function updateInvoice(id: number, action: "positions" | "prepare-send", i
   const response = await authorizedFetch(`${offerServiceUrl}/rechnungen/${id}/${action}`, {
     method: action === "positions" ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ positions: invoice.positions, details: invoice.details, kundendaten: invoice.kundendaten, discount: invoice.discount ?? null, cashDiscount: invoice.cashDiscount ?? null }),
+    body: JSON.stringify({
+      positions: invoice.positions,
+      details: invoice.details,
+      kundendaten: invoice.kundendaten,
+      projectName: invoice.projectName,
+      discount: invoice.discount ?? null,
+      cashDiscount: invoice.cashDiscount ?? null,
+    }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -155,6 +166,14 @@ async function updateInvoice(id: number, action: "positions" | "prepare-send", i
 
 export function saveInvoicePositions(id: number, invoice: InvoiceRecord) {
   return updateInvoice(id, "positions", invoice);
+}
+
+export function updateInvoiceProjectName(id: number, projectName: string): Promise<InvoiceRecord> {
+  return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen/${id}/project-name`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ projectName }),
+  });
 }
 
 export function prepareInvoiceSending(id: number, invoice: InvoiceRecord) {

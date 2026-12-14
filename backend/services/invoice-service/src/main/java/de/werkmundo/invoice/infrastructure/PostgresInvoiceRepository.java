@@ -224,9 +224,10 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
                     id, owner_id, offer_business_key, rechnungsnummer,
                     kunde_vorname, kunde_nachname, kunde_email,
                     kunde_strasse, kunde_hausnummer, kunde_plz, kunde_ort,
+                    kunde_kundennummer,
                     gesamt_preis, created_at, updated_at, idempotency_key, status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT DO NOTHING
                 """;
 
@@ -244,13 +245,14 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
             statement.setString(9, customer.hausnummer());
             statement.setString(10, customer.plz());
             statement.setString(11, customer.ort());
-            statement.setBigDecimal(12, invoice.gesamtPreis());
+            statement.setString(12, customer.kundennummer());
+            statement.setBigDecimal(13, invoice.gesamtPreis());
             statement.setObject(
-                    13, invoice.createdAt().atOffset(ZoneOffset.UTC));
+                    14, invoice.createdAt().atOffset(ZoneOffset.UTC));
             statement.setObject(
-                    14, invoice.updatedAt().atOffset(ZoneOffset.UTC));
-            statement.setObject(15, idempotencyKey);
-            statement.setString(16, invoice.status() == null ? null : invoice.status().name());
+                    15, invoice.updatedAt().atOffset(ZoneOffset.UTC));
+            statement.setObject(16, idempotencyKey);
+            statement.setString(17, invoice.status() == null ? null : invoice.status().name());
 
             return statement.executeUpdate() == 1;
         }
@@ -319,7 +321,8 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
                 row.getString("kunde_strasse"),
                 row.getString("kunde_hausnummer"),
                 row.getString("kunde_plz"),
-                row.getString("kunde_ort")
+                row.getString("kunde_ort"),
+                row.getString("kunde_kundennummer")
         );
 
         return new Invoice(

@@ -5,6 +5,7 @@ package de.werkmundo.offer.user;
  */
 public class CustomerDTO {
     public Long id;
+    public String customerNumber;
     public String email;
     public String firstName;
     public String lastName;

@@ -202,18 +202,28 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
                     type == DocumentType.OFFER ? snapshot.referenceNumber() : snapshot.invoiceNumber());
             String documentHeading = documentName + " # " + documentNumber
                     + (type == DocumentType.INVOICE ? " (Platzhalter)" : "");
+            String customerNumber = snapshot.customer().customerNumber();
             if (firstPage) {
                 float logoWidth = 180;
                 float logoHeight = logoWidth * logo.getHeight() / logo.getWidth();
                 content.drawImage(logo, OFFER_MARGIN, 750, logoWidth, logoHeight);
-                drawRightText(
-                        content,
-                        documentHeading,
-                        bold,
-                        9,
-                        BRAND_PURPLE,
-                        pageWidth - OFFER_MARGIN,
-                        770);
+                if (customerNumber != null && !customerNumber.isBlank()) {
+                    String documentValue = documentNumber
+                            + (type == DocumentType.INVOICE ? " (Platzhalter)" : "");
+                    drawText(content, documentName + ":", bold, 9, BRAND_PURPLE, 320, 770);
+                    drawText(content, "# " + documentValue, bold, 9, BRAND_PURPLE, 390, 770);
+                    drawText(content, "Kunde:", bold, 9, BRAND_PURPLE, 320, 756);
+                    drawText(content, "# " + customerNumber, bold, 9, BRAND_PURPLE, 390, 756);
+                } else {
+                    drawRightText(
+                            content,
+                            documentHeading,
+                            bold,
+                            9,
+                            BRAND_PURPLE,
+                            pageWidth - OFFER_MARGIN,
+                            770);
+                }
                 drawText(content, "ABSENDER", bold, 9, BRAND_PURPLE, OFFER_MARGIN, 726);
                 drawText(content, "EMPFÄNGER", bold, 9, BRAND_PURPLE, 320, 726);
 
@@ -262,6 +272,18 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
                         320,
                         635);
                 cursorY = 623;
+                if (snapshot.projectName() != null && !snapshot.projectName().isBlank()) {
+                    cursorY = drawParagraph(
+                            content,
+                            "Projekt/Betreff: " + snapshot.projectName(),
+                            regular,
+                            9,
+                            BODY_COLOR,
+                            OFFER_MARGIN,
+                            cursorY,
+                            OFFER_WIDTH,
+                            12) - 2;
+                }
             } else {
                 float logoWidth = 145;
                 float logoHeight = logoWidth * logo.getHeight() / logo.getWidth();

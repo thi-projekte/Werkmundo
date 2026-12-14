@@ -39,6 +39,9 @@ public class Invoice extends BaseEntity {
     @Column(name = "offer_business_key", nullable = false, unique = true)
     public String offerBusinessKey;
 
+    @Column(name = "project_name", length = 255)
+    public String projectName;
+
     // -----------------------------------------------------------------------
     // Kundendaten-Snapshot (Kopie zum Zeitpunkt der Rechnungserstellung)
     // -----------------------------------------------------------------------
@@ -63,6 +66,9 @@ public class Invoice extends BaseEntity {
 
     @Column(name = "kunde_ort")
     public String kundeOrt;
+
+    @Column(name = "kunde_kundennummer")
+    public String kundeKundennummer;
 
     @jakarta.persistence.Embedded
     public InvoiceDetails details;

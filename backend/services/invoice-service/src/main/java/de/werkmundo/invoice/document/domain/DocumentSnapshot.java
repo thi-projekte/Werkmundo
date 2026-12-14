@@ -16,20 +16,30 @@ public record DocumentSnapshot(
         BigDecimal totalAmount,
         String currency,
         String notes,
-        String referenceNumber, de.werkmundo.invoice.domain.Discount discount, CashDiscount cashDiscount) {
+        String referenceNumber,
+        String projectName,
+        de.werkmundo.invoice.domain.Discount discount,
+        CashDiscount cashDiscount) {
 
     public DocumentSnapshot(LocalDate documentDate, String invoiceNumber, Party issuer, Party customer,
             List<LineItem> items, BigDecimal netAmount, List<TaxLine> taxLines, BigDecimal totalAmount,
             String currency, String notes, String referenceNumber) {
         this(documentDate, invoiceNumber, issuer, customer, items, netAmount, taxLines, totalAmount,
-                currency, notes, referenceNumber, null, null);
+                currency, notes, referenceNumber, null, null, null);
+    }
+
+    public DocumentSnapshot(LocalDate documentDate, String invoiceNumber, Party issuer, Party customer,
+            List<LineItem> items, BigDecimal netAmount, List<TaxLine> taxLines, BigDecimal totalAmount,
+            String currency, String notes, String referenceNumber, String projectName) {
+        this(documentDate, invoiceNumber, issuer, customer, items, netAmount, taxLines, totalAmount,
+                currency, notes, referenceNumber, projectName, null, null);
     }
 
     public DocumentSnapshot(LocalDate documentDate, String invoiceNumber, Party issuer, Party customer,
             List<LineItem> items, BigDecimal netAmount, List<TaxLine> taxLines, BigDecimal totalAmount,
             String currency, String notes, String referenceNumber, de.werkmundo.invoice.domain.Discount discount) {
         this(documentDate, invoiceNumber, issuer, customer, items, netAmount, taxLines, totalAmount,
-                currency, notes, referenceNumber, discount, null);
+                currency, notes, referenceNumber, null, discount, null);
     }
 
     public String cashDiscountCondition() {
@@ -82,7 +92,10 @@ public record DocumentSnapshot(
         }
     }
 
-    public record Party(String name, String address, String email) {
+    public record Party(String name, String address, String email, String customerNumber) {
+        public Party(String name, String address, String email) {
+            this(name, address, email, null);
+        }
     }
 
     public record LineItem(

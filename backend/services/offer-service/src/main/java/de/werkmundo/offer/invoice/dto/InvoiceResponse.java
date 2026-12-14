@@ -26,6 +26,7 @@ public class InvoiceResponse {
     public Long id;
     public String rechnungsnummer;
     public String offerBusinessKey;
+    public String projectName;
     public BigDecimal gesamtPreis;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
@@ -50,6 +51,7 @@ public class InvoiceResponse {
         public String hausnummer;
         public String plz;
         public String ort;
+        public String kundennummer;
     }
 
     // -------------------------------------------------------------------------
@@ -79,6 +81,7 @@ public class InvoiceResponse {
         response.id = invoice.id;
         response.rechnungsnummer = invoice.rechnungsnummer;
         response.offerBusinessKey = invoice.offerBusinessKey;
+        response.projectName = invoice.projectName;
         response.gesamtPreis = invoice.gesamtPreis;
         response.createdAt = invoice.createdAt;
         response.updatedAt = invoice.updatedAt;
@@ -95,6 +98,7 @@ public class InvoiceResponse {
         snap.hausnummer = invoice.kundeHausnummer;
         snap.plz = invoice.kundePlz;
         snap.ort = invoice.kundeOrt;
+        snap.kundennummer = invoice.kundeKundennummer;
         response.kundendaten = snap;
 
         return response;

@@ -9,6 +9,7 @@ import jakarta.inject.Inject;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import de.werkmundo.offer.offer.dto.CreateOfferRequest;
 import de.werkmundo.offer.offer.dto.SaveOfferDraftRequest;
+import de.werkmundo.offer.offer.dto.UpdateOfferTitleRequest;
 import de.werkmundo.offer.offer.dto.OfferChangesRequest;
 import de.werkmundo.offer.offer.dto.StructuredOfferPositionDTO;
 import de.werkmundo.offer.offer.dto.OfferAcceptanceRequest;
@@ -507,6 +508,24 @@ public class OfferService {
         berechneGesamtpreis(offer);
 
         offer.snapshot = null;
+        return OfferResponse.fromEntity(offer);
+    }
+
+    @Transactional
+    public OfferResponse updateDraftTitle(
+            String businessKey,
+            String handwerkerId,
+            UpdateOfferTitleRequest request) {
+
+        Offer offer = findOwnOfferOrThrow(businessKey, handwerkerId, LockModeType.PESSIMISTIC_WRITE);
+        if (!Offer.STATUS_ENTWURF.equals(offer.status)) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    "Der Projektname kann nur im Entwurfsstatus geändert werden",
+                    409);
+        }
+
+        String title = request.title().trim();
+        offer.title = title.isEmpty() ? null : title;
         return OfferResponse.fromEntity(offer);
     }
 

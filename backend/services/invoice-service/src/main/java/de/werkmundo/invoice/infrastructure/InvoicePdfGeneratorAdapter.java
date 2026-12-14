@@ -88,7 +88,8 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                 new Party(
                         join(customer, "vorname", "nachname"),
                         join(customer, "strasse", "hausnummer", "plz", "ort"),
-                        optionalText(customer, "email")),
+                        optionalText(customer, "email"),
+                        optionalText(customer, "kundennummer")),
                 items,
                 netAmount,
                 List.of(new TaxLine("MwSt. (19 %)", taxRate, taxAmount)),
@@ -100,7 +101,10 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                             ? "" : " · Steuernummer: " + optionalText(details, "taxNumber"))
                         + (optionalText(details, "vatId") == null || optionalText(details, "vatId").isBlank()
                             ? "" : " · USt-IdNr.: " + optionalText(details, "vatId")),
-                null, readDiscount(invoiceDraft.get("discount")), readCashDiscount(invoiceDraft.get("cashDiscount")));
+                null,
+                optionalText(invoiceDraft, "projectName"),
+                readDiscount(invoiceDraft.get("discount")),
+                readCashDiscount(invoiceDraft.get("cashDiscount")));
     }
 
     private static de.werkmundo.invoice.document.domain.CashDiscount readCashDiscount(JsonNode node) {
