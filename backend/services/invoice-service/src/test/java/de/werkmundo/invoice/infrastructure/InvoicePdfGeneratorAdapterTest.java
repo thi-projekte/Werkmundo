@@ -30,6 +30,7 @@ class InvoicePdfGeneratorAdapterTest {
                 {
                   "createdAt": "2026-11-23T12:30:00",
                   "rechnungsnummer": "R-123",
+                  "projectName": "Badrenovierung",
                   "gesamtPreis": 30.00,
                   "kundendaten": {
                     "vorname": "Ada",
@@ -55,6 +56,7 @@ class InvoicePdfGeneratorAdapterTest {
         DocumentSnapshot snapshot = receivedSnapshot.get();
         assertEquals(LocalDate.of(2026, 11, 23), snapshot.documentDate());
         assertEquals("R-123", snapshot.invoiceNumber());
+        assertEquals("Badrenovierung", snapshot.projectName());
         assertEquals("Ada Lovelace", snapshot.customer().name());
         assertEquals("Hauptstrasse 1 12345 Berlin", snapshot.customer().address());
         assertEquals("ada@example.com", snapshot.customer().email());
@@ -69,7 +71,8 @@ class InvoicePdfGeneratorAdapterTest {
         AtomicReference<DocumentSnapshot> received = new AtomicReference<>();
         var adapter = new InvoicePdfGeneratorAdapter((type, snapshot) -> { received.set(snapshot); return PDF; });
         adapter.generate(new ObjectMapper().readTree("""
-                {"createdAt":"2026-01-01T10:00:00", "rechnungsnummer":"RE-123", "gesamtPreis":30.00,
+                {"createdAt":"2026-01-01T10:00:00", "rechnungsnummer":"RE-123", "projectName":"Badrenovierung",
+                 "gesamtPreis":30.00,
                  "issuer":{"name":"Aktuelles Profil"},
                  "details":{"invoiceDate":"2026-12-06", "serviceDate":"2026-12-01",
                     "name":"Gespeicherter Betrieb", "street":"Testweg", "houseNumber":"1",
@@ -79,6 +82,7 @@ class InvoicePdfGeneratorAdapterTest {
                 """));
         var snapshot = received.get();
         assertEquals(LocalDate.of(2026, 12, 6), snapshot.documentDate());
+        assertEquals("Badrenovierung", snapshot.projectName());
         assertEquals("Gespeicherter Betrieb", snapshot.issuer().name());
         assertEquals("Testweg 1 12345 Berlin", snapshot.issuer().address());
         assertEquals("Leistungsdatum: 2026-12-01 · Steuernummer: 123/456/78901", snapshot.notes());
@@ -88,6 +92,7 @@ class InvoicePdfGeneratorAdapterTest {
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(rendered)) {
             String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
             assertTrue(text.contains("Gespeicherter Betrieb"));
+            assertTrue(text.contains("Projekt/Betreff: Badrenovierung"));
             assertTrue(text.contains("Leistungsdatum: 2026-12-01"));
             assertTrue(text.contains("Steuernummer: 123/456/78901"));
             assertTrue(text.contains("06.12.2026"));

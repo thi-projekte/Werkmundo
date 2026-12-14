@@ -128,6 +128,43 @@ class UpdateDraftPositionsTest {
     }
 
     @Test
+    void persistsProjectNameForDraft() {
+        createOffer(OWNER, Offer.STATUS_ENTWURF, OfferPositionType.OTHER);
+
+        given()
+                .contentType("application/json")
+                .body("""
+                        {"title": "Badrenovierung"}
+                        """)
+                .when()
+                .put("/offers/" + businessKey + "/title")
+                .then()
+                .statusCode(200)
+                .body("title", org.hamcrest.Matchers.equalTo("Badrenovierung"));
+
+        QuarkusTransaction.requiringNew().run(() ->
+                assertEquals("Badrenovierung", loadOffer().title));
+    }
+
+    @Test
+    void rejectsProjectNameChangesOutsideDraftStatus() {
+        createOffer(OWNER, Offer.STATUS_VERSENDET, OfferPositionType.OTHER);
+
+        given()
+                .contentType("application/json")
+                .body("""
+                        {"title": "Nicht ändern"}
+                        """)
+                .when()
+                .put("/offers/" + businessKey + "/title")
+                .then()
+                .statusCode(409);
+
+        QuarkusTransaction.requiringNew().run(() ->
+                assertNull(loadOffer().title));
+    }
+
+    @Test
     void rejectsInvalidQuantityWithoutChangingPositions() {
         createOffer(OWNER, Offer.STATUS_ENTWURF, OfferPositionType.OTHER);
 

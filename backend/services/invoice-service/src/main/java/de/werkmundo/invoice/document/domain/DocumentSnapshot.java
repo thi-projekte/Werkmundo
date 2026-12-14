@@ -16,7 +16,24 @@ public record DocumentSnapshot(
         BigDecimal totalAmount,
         String currency,
         String notes,
-        String referenceNumber) {
+        String referenceNumber,
+        String projectName) {
+
+    public DocumentSnapshot(
+            LocalDate documentDate,
+            String invoiceNumber,
+            Party issuer,
+            Party customer,
+            List<LineItem> items,
+            BigDecimal netAmount,
+            List<TaxLine> taxLines,
+            BigDecimal totalAmount,
+            String currency,
+            String notes,
+            String referenceNumber) {
+        this(documentDate, invoiceNumber, issuer, customer, items, netAmount, taxLines, totalAmount,
+                currency, notes, referenceNumber, null);
+    }
 
     public DocumentSnapshot {
         Objects.requireNonNull(documentDate, "documentDate");

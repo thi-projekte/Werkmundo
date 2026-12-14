@@ -20,6 +20,7 @@ public class InvoiceResponse {
     public Long id;
     public String rechnungsnummer;
     public String offerBusinessKey;
+    public String projectName;
     public BigDecimal gesamtPreis;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
@@ -59,6 +60,7 @@ public class InvoiceResponse {
         response.id = invoice.id;
         response.rechnungsnummer = invoice.rechnungsnummer;
         response.offerBusinessKey = invoice.offerBusinessKey;
+        response.projectName = invoice.projectName;
         response.gesamtPreis = invoice.gesamtPreis;
         response.createdAt = invoice.createdAt;
         response.updatedAt = invoice.updatedAt;

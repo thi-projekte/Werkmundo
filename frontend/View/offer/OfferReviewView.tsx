@@ -22,6 +22,7 @@ import {
   getOffer,
   confirmOfferMailDispatch,
   updateDraftPositions,
+  updateOfferTitle,
   reserveOfferMailDispatchNumber,
   type DraftPositionInput,
   type OfferPosition,
@@ -195,6 +196,7 @@ function createOfferSnapshot(
   return {
     documentDate: offer.createdAt.slice(0, 10),
     referenceNumber: offer.offerNumber || "ENTWURF",
+    projectName: offer.title?.trim() || undefined,
     issuer: parties.issuer,
     customer: parties.customer,
     items: documentItems,
@@ -235,6 +237,7 @@ export function OfferReviewView() {
   const { businessKey = "" } = useParams();
   const navigate = useNavigate();
   const [offer, setOffer] = useState<OfferRecord | null>(null);
+  const [projectName, setProjectName] = useState("");
   const [positions, setPositions] = useState<EditablePosition[]>([]);
   const [originalPositions, setOriginalPositions] = useState<EditablePosition[]>([]);
   const [documentParties, setDocumentParties] = useState<OfferDocumentParties | null>(null);
@@ -276,6 +279,7 @@ export function OfferReviewView() {
     let active = true;
     setLoading(true);
     setOffer(null);
+    setProjectName("");
     setPositions([]);
     setOriginalPositions([]);
     setDocumentParties(null);
@@ -292,6 +296,7 @@ export function OfferReviewView() {
         if (!active) return;
         const loadedPositions = (loadedOffer.positions ?? []).map(toEditablePosition);
         setOffer(loadedOffer);
+        setProjectName(loadedOffer.title ?? "");
         setPositions(loadedPositions);
         setOriginalPositions(loadedPositions);
         try {
@@ -547,6 +552,24 @@ export function OfferReviewView() {
     setNotice("");
   };
 
+  const persistProjectName = async (): Promise<OfferRecord | null> => {
+    if (!offer || offer.status !== "ENTWURF") return offer;
+    const title = projectName.trim();
+    if (title === (offer.title ?? "")) return offer;
+
+    try {
+      const updatedOffer = await updateOfferTitle(businessKey, title);
+      setOffer(updatedOffer);
+      setProjectName(updatedOffer.title ?? "");
+      setNotice("Projekt/Betreff gespeichert.");
+      setError("");
+      return updatedOffer;
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : "Projekt/Betreff konnte nicht gespeichert werden.");
+      return null;
+    }
+  };
+
   const saveDraft = async () => {
     if (busy) return;
     setError("");
@@ -555,6 +578,7 @@ export function OfferReviewView() {
       setError("Positionen können nur im Entwurfsstatus gespeichert werden.");
       return;
     }
+    if (!await persistProjectName()) return;
 
     const inputs: DraftPositionInput[] = positions.map((position) => ({
       bezeichnung: position.bezeichnung.trim(),
@@ -626,7 +650,9 @@ export function OfferReviewView() {
     setNotice("");
 
     try {
-      let numberedOffer = offer;
+      const titledOffer = await persistProjectName();
+      if (!titledOffer) return;
+      let numberedOffer = titledOffer;
       let documentId: string;
 
       let snapshotReference: string | undefined;
@@ -660,7 +686,7 @@ export function OfferReviewView() {
         snapshotReference = prepared.snapshot.reference;
 
         numberedOffer = {
-          ...offer,
+          ...titledOffer,
           offerNumber: prepared.offerNumber,
           annahmeToken: prepared.annahmeToken,
           customerId: prepared.snapshot.customerId,
@@ -914,7 +940,20 @@ const downloadPdf = async () => {
           <section className="wm-offer-meta-card">
             <span className="wm-customer-summary-icon"><UserRound size={20} aria-hidden="true" /></span>
             <span><small>Kunde</small><strong>{documentParties?.customer.name || (offer.customerId ? "Kundendaten nicht verfügbar" : "Kein Kunde zugeordnet")}</strong></span>
-            <span><small>Projekt/Betreff</small><strong>{offer.title || offer.offerNumber || "Noch nicht vergeben"}</strong></span>
+            <span>
+              <small>Projekt/Betreff</small>
+              <input
+                aria-label="Projekt/Betreff"
+                maxLength={255}
+                value={projectName}
+                disabled={!editable}
+                onChange={(event) => {
+                  setProjectName(event.target.value);
+                  setNotice("");
+                }}
+                onBlur={() => void persistProjectName()}
+              />
+            </span>
             <span><small>Angebotsnummer</small><strong>{offer.offerNumber || "Noch nicht vergeben"}</strong></span>
             <span><small>Kundennummer</small><strong>{documentParties?.customer.customerNumber || "—"}</strong></span>
             <span><small>Datum</small><strong>{offer.createdAt ? new Date(offer.createdAt).toLocaleDateString("de-DE") : "—"}</strong></span>

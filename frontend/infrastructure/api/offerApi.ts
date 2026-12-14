@@ -179,6 +179,26 @@ export async function updateDraftPositions(
   return (await response.json()) as OfferRecord;
 }
 
+export async function updateOfferTitle(
+  businessKey: string,
+  title: string,
+): Promise<OfferRecord> {
+  const response = await authorizedFetch(
+    `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/title`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Projekt/Betreff konnte nicht gespeichert werden (HTTP ${response.status}).`);
+  }
+
+  return (await response.json()) as OfferRecord;
+}
+
 export async function confirmOfferMailDispatch(
   businessKey: string,
   contact: {

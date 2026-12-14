@@ -272,6 +272,18 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
                         320,
                         635);
                 cursorY = 623;
+                if (snapshot.projectName() != null && !snapshot.projectName().isBlank()) {
+                    cursorY = drawParagraph(
+                            content,
+                            "Projekt/Betreff: " + snapshot.projectName(),
+                            regular,
+                            9,
+                            BODY_COLOR,
+                            OFFER_MARGIN,
+                            cursorY,
+                            OFFER_WIDTH,
+                            12) - 2;
+                }
             } else {
                 float logoWidth = 145;
                 float logoHeight = logoWidth * logo.getHeight() / logo.getWidth();
