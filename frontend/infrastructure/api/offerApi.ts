@@ -1,3 +1,4 @@
+import type { Discount } from "../../Model/document/discount";
 import { authorizedFetch } from "../http/apiClient";
 
 export type OfferPosition = {
@@ -9,6 +10,7 @@ export type OfferPosition = {
   einheit: string;
   einzelPreis: number | string;
   positionsPreis?: number | string;
+  katalogProduktId?: string;
   reihenfolge?: number;
   type?: string;
 };
@@ -35,6 +37,8 @@ export type OfferRecord = {
   createdAt?: string;
   updatedAt?: string;
   gesamtPreis?: number | string;
+  discount?: Discount | null;
+  discountAmount?: number;
 };
 
 export type CreateOfferInput = {
@@ -151,6 +155,8 @@ export async function assignOfferCustomer(
 }
 
 export type DraftPositionInput = {
+  id?: number;
+  type?: string;
   bezeichnung: string;
   menge: number;
   einheit: string;
@@ -160,13 +166,14 @@ export type DraftPositionInput = {
 export async function updateDraftPositions(
   businessKey: string,
   positions: DraftPositionInput[],
+  discount?: Discount | null,
 ): Promise<OfferRecord> {
   const response = await authorizedFetch(
     `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/draft-positions`,
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ positions }),
+      body: JSON.stringify({ positions, discount: discount ?? null }),
     },
   );
 
@@ -235,6 +242,7 @@ export async function reserveOfferMailDispatchNumber(
   annahmeToken: string;
   snapshot: {
     reference: string;
+    discount?: Discount | null;
     customerId: string;
     kundendaten: {
       vorname?: string; nachname?: string; email?: string; strasse?: string;

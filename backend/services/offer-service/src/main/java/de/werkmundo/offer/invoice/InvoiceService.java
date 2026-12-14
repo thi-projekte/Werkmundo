@@ -138,6 +138,8 @@ public class InvoiceService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         Log.info("Gesamtpreis mit der Summe " + invoice.gesamtPreis + " € berechnet.");
 
+        invoice.setDiscount(offer.snapshot.discount());
+        invoice.gesamtPreis = invoice.gesamtPreis.subtract(invoice.discountAmount());
         invoice.persist();
 
         LOG.infof("Rechnung %s für Angebot %s erstellt.", invoice.id, offer.businessKey);
@@ -166,30 +168,56 @@ public class InvoiceService {
         String bezeichnung,
         BigDecimal menge,
         String einheit,
-        BigDecimal einzelPreis
-) {}
-
-@Transactional
-public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput> positions,
-    InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer, String projectName) {
-    Invoice invoice = lockOwnedInvoice(id, ownerId);
-    if (invoice.rechnungsnummer != null) {
-        throw new WebApplicationException("Die Rechnung wurde bereits nummeriert.", 409);
+        BigDecimal einzelPreis,
+        de.werkmundo.offer.common.OfferPositionType type
+) {
+    public PositionInput(Long id, String bezeichnung, BigDecimal menge, String einheit, BigDecimal einzelPreis) {
+        this(id, bezeichnung, menge, einheit, einzelPreis, null);
     }
-
-    saveDraft(invoice, positions, details, customer, projectName);
-    return InvoiceResponse.fromEntity(invoice);
 }
 
-@Transactional
-public void saveForPreparation(Long id, String ownerId, List<PositionInput> positions,
-        InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer, String projectName) {
-    Invoice invoice = lockOwnedInvoice(id, ownerId);
-    if (invoice.sentAt != null) throw new WebApplicationException("Die Rechnung wurde bereits versendet.", 409);
-    if (invoice.rechnungsnummer == null && positions != null) {
+    @Transactional
+    public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput> positions,
+            InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
+        return savePositions(id, ownerId, positions, details, customer, null, null, null);
+    }
+
+    @Transactional
+    public InvoiceResponse savePositions(Long id, String ownerId, List<PositionInput> positions,
+            InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer,
+            String projectName, de.werkmundo.offer.common.Discount discount, CashDiscount cashDiscount) {
+        Invoice invoice = lockOwnedInvoice(id, ownerId);
+        if (invoice.rechnungsnummer != null) {
+            throw new WebApplicationException("Die Rechnung wurde bereits nummeriert.", 409);
+        }
+
+        invoice.setDiscount(discount);
+        invoice.setCashDiscount(cashDiscount);
         saveDraft(invoice, positions, details, customer, projectName);
+        return InvoiceResponse.fromEntity(invoice);
     }
-}
+
+    @Transactional
+    public void saveForPreparation(Long id, String ownerId, List<PositionInput> positions,
+            InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer) {
+        saveForPreparation(id, ownerId, positions, details, customer, null, null, null);
+    }
+
+    @Transactional
+    public void saveForPreparation(Long id, String ownerId, List<PositionInput> positions,
+            InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer,
+            String projectName, de.werkmundo.offer.common.Discount discount, CashDiscount cashDiscount) {
+        Invoice invoice = lockOwnedInvoice(id, ownerId);
+        if (invoice.sentAt != null) {
+            throw new WebApplicationException("Die Rechnung wurde bereits versendet.", 409);
+        }
+
+        if (invoice.rechnungsnummer == null && positions != null) {
+            invoice.setDiscount(discount);
+            invoice.setCashDiscount(cashDiscount);
+            saveDraft(invoice, positions, details, customer, projectName);
+        }
+    }
 
 private void saveDraft(Invoice invoice, List<PositionInput> positions,
         InvoiceDetails details, InvoiceResponse.KundendatenSnapshot customer, String projectName) {
@@ -307,6 +335,7 @@ private void replacePositions(Invoice invoice, List<PositionInput> inputs) {
             }
         }
 
+        if (input.type() != null) position.type = input.type();
         position.bezeichnung = input.bezeichnung() == null ? null : input.bezeichnung().trim();
         position.menge = input.menge();
         position.einheit = input.einheit() == null ? "" : input.einheit().trim();
@@ -319,7 +348,10 @@ private void replacePositions(Invoice invoice, List<PositionInput> inputs) {
     }
 
     invoice.positions.removeAll(existing.values());
-    invoice.gesamtPreis = netAmount;
+    if (invoice.discount() != null && ordered.stream().noneMatch(p -> p.type == invoice.discountTarget)) {
+        throw new jakarta.ws.rs.BadRequestException("Für die gewählte Rabattkategorie ist keine Position vorhanden.");
+    }
+    invoice.gesamtPreis = netAmount.subtract(invoice.discountAmount());
     InvoiceValidation.checkStorage(invoice);
     invoice.flush();
 }

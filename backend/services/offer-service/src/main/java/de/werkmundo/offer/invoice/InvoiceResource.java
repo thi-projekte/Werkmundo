@@ -81,7 +81,28 @@ public class InvoiceResource {
     }
 
     public record PositionsRequest(List<InvoiceService.PositionInput> positions,
-            InvoiceDetails details, InvoiceResponse.KundendatenSnapshot kundendaten, String projectName) {}
+            InvoiceDetails details,
+            InvoiceResponse.KundendatenSnapshot kundendaten,
+            String projectName,
+            de.werkmundo.offer.common.Discount discount,
+            CashDiscount cashDiscount) {
+
+        public PositionsRequest(List<InvoiceService.PositionInput> positions, InvoiceDetails details,
+                InvoiceResponse.KundendatenSnapshot kundendaten) {
+            this(positions, details, kundendaten, null, null, null);
+        }
+
+        public PositionsRequest(List<InvoiceService.PositionInput> positions, InvoiceDetails details,
+                InvoiceResponse.KundendatenSnapshot kundendaten, String projectName) {
+            this(positions, details, kundendaten, projectName, null, null);
+        }
+
+        public PositionsRequest(List<InvoiceService.PositionInput> positions, InvoiceDetails details,
+                InvoiceResponse.KundendatenSnapshot kundendaten,
+                de.werkmundo.offer.common.Discount discount, CashDiscount cashDiscount) {
+            this(positions, details, kundendaten, null, discount, cashDiscount);
+        }
+    }
 
     public record ProjectNameRequest(@NotNull @Size(max = 255) String projectName) {}
 
@@ -93,7 +114,9 @@ public class InvoiceResource {
                 id, jwt.getSubject(), request == null ? null : request.positions(),
                 request == null ? null : request.details(),
                 request == null ? null : request.kundendaten(),
-                request == null ? null : request.projectName());
+                request == null ? null : request.projectName(),
+                request == null ? null : request.discount(),
+                request == null ? null : request.cashDiscount());
     }
 
     @PUT
@@ -114,8 +137,11 @@ public class InvoiceResource {
     public InvoiceResponse prepareSending(@PathParam("id") Long id, PositionsRequest request) {
         // Eigene Transaktion: Korrekturen bleiben auch bei fehlgeschlagener Prüfung gespeichert.
         invoiceService.saveForPreparation(id, jwt.getSubject(), request == null ? null : request.positions(),
-                request == null ? null : request.details(), request == null ? null : request.kundendaten(),
-                request == null ? null : request.projectName());
+                request == null ? null : request.details(),
+                request == null ? null : request.kundendaten(),
+                request == null ? null : request.projectName(),
+                request == null ? null : request.discount(),
+                request == null ? null : request.cashDiscount());
         return invoiceService.prepareSending(id, jwt.getSubject());
     }
 

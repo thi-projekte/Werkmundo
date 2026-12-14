@@ -1,3 +1,7 @@
+import { CashDiscountFields } from "./CashDiscountFields";
+import { cashDiscountSummary } from "../../Model/document/cashDiscount";
+import { DiscountFields, PositionTypeSelect } from "./DiscountFields";
+import { discountAmount, discountLabel, roundMoney } from "../../Model/document/discount";
 /// <reference path="../../vite-env.d.ts" />
 import "../dashboard/components/dashboard.css";
 import "../offer/offerReview.css";
@@ -153,9 +157,10 @@ export function InvoiceView() {
   }, [invoice, legacyIssuer]);
 
   const netAmount = Number(invoice?.gesamtPreis ?? 0);
-  const taxAmount = Number((netAmount * 0.19).toFixed(2));
+  const taxAmount = roundMoney(netAmount * 0.19);
+  const cashSummary = cashDiscountSummary(roundMoney(netAmount + taxAmount), invoice?.cashDiscount, invoice?.details?.invoiceDate);
 
-  function changePositions(positions: InvoicePositionRecord[]) {
+  function changePositions(positions: InvoicePositionRecord[], discount = invoice?.discount) {
     setDirty(true);
     setNotice("");
     setInvoice((current) => {
@@ -163,18 +168,17 @@ export function InvoiceView() {
 
       const recalculated = positions.map((position) => ({
         ...position,
-        positionsPreis: Number(
-          (Number(position.menge) * Number(position.einzelPreis)).toFixed(2),
-        ),
+        positionsPreis: roundMoney(Number(position.menge) * Number(position.einzelPreis)),
       }));
 
       return {
         ...current,
         positions: recalculated,
-        gesamtPreis: recalculated.reduce(
+        discount,
+        gesamtPreis: roundMoney(recalculated.reduce(
           (sum, position) => sum + Number(position.positionsPreis),
           0,
-        ),
+        ) - discountAmount(discount, recalculated)),
       };
     });
   }
@@ -462,6 +466,7 @@ export function InvoiceView() {
                               {...inputError(`positions[${index}].bezeichnung`)} value={position.bezeichnung ?? ""} disabled={!editable || busy}
                               onChange={(event) => update({ bezeichnung: event.target.value })} />
                             {fieldError(`positions[${index}].bezeichnung`)}
+                            <PositionTypeSelect value={position.type} disabled={!editable || busy} onChange={type => update({type})} />
                           </td>
                           <td>
                             <input aria-label={`Menge, Position ${index + 1}`}
@@ -521,6 +526,11 @@ export function InvoiceView() {
             </div>
 
             <aside className="wm-offer-preview-panel">
+              <DiscountFields value={invoice.discount} disabled={!editable || busy} onChange={discount => changePositions(invoice.positions, discount)} />
+              <CashDiscountFields value={invoice.cashDiscount} disabled={!editable || busy} onChange={cashDiscount => {
+                setInvoice({...invoice, cashDiscount}); setDirty(true); setNotice("");
+              }} />
+              {fieldError("cashDiscount.days")}
               <h2><FileText size={17} aria-hidden="true" /> Rechnungsvorschau</h2>
 
               <div className={`wm-offer-preview${pdfUrl ? " wm-offer-preview-pdf" : ""}`}>
@@ -537,6 +547,7 @@ export function InvoiceView() {
 
               {fieldError("gesamtPreis")}
               <div className="wm-offer-summary">
+                {invoice.discount && <><p><span>Zwischensumme</span><strong>{euro.format(netAmount + discountAmount(invoice.discount, invoice.positions))}</strong></p><p><span>{discountLabel(invoice.discount)}</span><strong>−{euro.format(discountAmount(invoice.discount, invoice.positions))}</strong></p></>}
                 <p><span>Netto</span><strong>{euro.format(netAmount)}</strong></p>
                 <p><span>Umsatzsteuer (19 %)</span><strong>{euro.format(taxAmount)}</strong></p>
                 <p className="wm-offer-grand-total">
@@ -545,6 +556,11 @@ export function InvoiceView() {
                 </p>
               </div>
 
+              {invoice.cashDiscount && <p className="wm-dashboard-feedback" role="note">
+                {cashSummary
+                  ? `Bei Zahlung bis ${cashSummary.deadline} (${invoice.cashDiscount.days} Tage ab Rechnungsdatum) ${invoice.cashDiscount.rate} % Skonto: Zahlbetrag ${euro.format(cashSummary.payable)}.`
+                  : "Bitte prüfe Rechnungsdatum, Skontosatz und Skontofrist."}
+              </p>}
               {pdfUrl && (
                 <a
                   className="wm-preview-download"

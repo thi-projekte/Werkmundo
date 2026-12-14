@@ -63,7 +63,7 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                     requiredAmount(position, "menge"),
                     optionalText(position, "einheit"),
                     requiredAmount(position, "einzelPreis"),
-                    requiredAmount(position, "positionsPreis")));
+                    requiredAmount(position, "positionsPreis"), optionalText(position, "type")));
         }
 
         JsonNode details = invoiceDraft.get("details");
@@ -102,7 +102,26 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                         + (optionalText(details, "vatId") == null || optionalText(details, "vatId").isBlank()
                             ? "" : " · USt-IdNr.: " + optionalText(details, "vatId")),
                 null,
-                optionalText(invoiceDraft, "projectName"));
+                optionalText(invoiceDraft, "projectName"),
+                readDiscount(invoiceDraft.get("discount")),
+                readCashDiscount(invoiceDraft.get("cashDiscount")));
+    }
+
+    private static de.werkmundo.invoice.document.domain.CashDiscount readCashDiscount(JsonNode node) {
+        if (node == null || node.isNull()) return null;
+        JsonNode days = node.get("days");
+        if (days == null || !days.isIntegralNumber() || !days.canConvertToInt()) {
+            throw new BadRequestException("Skontofrist muss eine ganze Tageszahl sein.");
+        }
+        return new de.werkmundo.invoice.document.domain.CashDiscount(requiredAmount(node, "rate"), days.intValue());
+    }
+
+    private static de.werkmundo.invoice.domain.Discount readDiscount(JsonNode node) {
+        if (node == null || node.isNull()) return null;
+        try {
+            return new de.werkmundo.invoice.domain.Discount(requiredAmount(node, "rate"),
+                    de.werkmundo.invoice.domain.InvoicePositionType.valueOf(requiredText(node, "target")));
+        } catch (IllegalArgumentException ex) { throw new BadRequestException("Ungültiger Rabatt.", ex); }
     }
 
     private static Party optionalParty(JsonNode party) {

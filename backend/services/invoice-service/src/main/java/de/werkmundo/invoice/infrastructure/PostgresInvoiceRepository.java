@@ -46,6 +46,7 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
             if (!insertInvoice(connection, invoice, null)) {
                 throw new WebApplicationException("Für dieses Angebot existiert bereits eine Rechnung", 409);
             }
+            insertDiscount(connection, invoice);
             insertPositions(connection, invoice);
         } catch (SQLException exception) {
             throw new IllegalStateException(
@@ -65,6 +66,7 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
                     connection, invoice, idempotencyKey);
 
             if (inserted) {
+                insertDiscount(connection, invoice);
                 insertPositions(connection, invoice);
                 return invoice;
             }
@@ -256,6 +258,25 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
         }
     }
 
+    /** Ergänzt den Rabatt nur bei Neuanlage, in derselben Transaktion wie Kopf und Positionen. */
+    private void insertDiscount(Connection connection, Invoice invoice) throws SQLException {
+        if (invoice.discount() == null) {
+            return;
+        }
+        try (var statement = connection.prepareStatement("""
+                UPDATE invoices SET discount_rate = ?, discount_target = ?
+                WHERE id = ? AND owner_id = ?
+                """)) {
+            statement.setBigDecimal(1, invoice.discount().rate());
+            statement.setString(2, invoice.discount().target().name());
+            statement.setObject(3, invoice.id());
+            statement.setString(4, invoice.ownerId());
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Der Rabatt konnte der neuen Rechnung nicht zugeordnet werden");
+            }
+        }
+    }
+
     private void insertPositions(Connection connection, Invoice invoice)
             throws SQLException {
 
@@ -314,7 +335,9 @@ public class PostgresInvoiceRepository implements InvoiceRepository {
                 row.getObject("created_at", OffsetDateTime.class).toInstant(),
                 row.getObject("updated_at", OffsetDateTime.class).toInstant(),
                 readPositions(connection, id),
-                status == null ? null : InvoiceStatus.valueOf(status)
+                status == null ? null : InvoiceStatus.valueOf(status),
+                row.getBigDecimal("discount_rate") == null ? null : new de.werkmundo.invoice.domain.Discount(
+                        row.getBigDecimal("discount_rate"), InvoicePositionType.valueOf(row.getString("discount_target")))
         );
     }
 

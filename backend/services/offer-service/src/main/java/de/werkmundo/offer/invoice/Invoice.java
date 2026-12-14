@@ -78,6 +78,49 @@ public class Invoice extends BaseEntity {
     @Column(name = "gesamt_preis", precision = 15, scale = 2)
     public BigDecimal gesamtPreis;
 
+    @Column(name = "discount_rate", precision = 5, scale = 2)
+    public BigDecimal discountRate;
+
+    @Column(name = "cash_discount_rate", precision = 5, scale = 2)
+    public BigDecimal cashDiscountRate;
+
+    @Column(name = "cash_discount_days")
+    public Integer cashDiscountDays;
+
+    public CashDiscount cashDiscount() {
+        return cashDiscountRate == null ? null : new CashDiscount(cashDiscountRate, cashDiscountDays);
+    }
+
+    public void setCashDiscount(CashDiscount cashDiscount) {
+        cashDiscountRate = cashDiscount == null ? null : cashDiscount.rate();
+        cashDiscountDays = cashDiscount == null ? null : cashDiscount.days();
+    }
+
+    public BigDecimal grossAmount() {
+        return gesamtPreis.add(gesamtPreis.multiply(new BigDecimal("0.19")).setScale(2, java.math.RoundingMode.HALF_UP));
+    }
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "discount_target")
+    public de.werkmundo.offer.common.OfferPositionType discountTarget;
+
+    public de.werkmundo.offer.common.Discount discount() {
+        return discountRate == null ? null : new de.werkmundo.offer.common.Discount(discountRate, discountTarget);
+    }
+
+    public void setDiscount(de.werkmundo.offer.common.Discount discount) {
+        discountRate = discount == null ? null : discount.rate();
+        discountTarget = discount == null ? null : discount.target();
+    }
+
+    public BigDecimal discountAmount() {
+        if (discountRate == null) return BigDecimal.ZERO.setScale(2);
+        BigDecimal base = positions.stream().filter(p -> p.type == discountTarget)
+                .map(p -> p.positionsPreis).filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return discount().amount(base);
+    }
+
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("reihenfolge ASC, id ASC")
     public List<InvoicePosition> positions = new ArrayList<>();
