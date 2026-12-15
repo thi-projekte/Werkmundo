@@ -478,7 +478,7 @@
   background: #f2f9eb;
 }
 
-.wm-offer-stats {
+.wm-dashboard .wm-offer-stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
@@ -700,12 +700,51 @@
 }
 
 @media (max-width: 900px) {
-  .wm-offer-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .wm-dashboard .wm-offer-stats {
+    gap: 8px;
+  }
+
+  .wm-dashboard .wm-offer-stats .dashboard-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title icon" "value icon";
+    gap: 4px 6px;
+    min-width: 0;
+    min-height: 64px;
+    padding: 8px;
+  }
+
+  .wm-dashboard .wm-offer-stats .dashboard-card .card-title {
+    min-width: 0;
+    font-size: clamp(8px, 1.3vw, 11px);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .wm-dashboard .wm-offer-stats .dashboard-card h2 {
+    font-size: clamp(14px, 2.4vw, 22px);
+  }
+
+  .wm-dashboard .wm-offer-stats .wm-stat-icon {
+    width: 18px;
+    height: 18px;
+    align-self: center;
+    margin: 0;
   }
 
   .wm-dashboard-items {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .wm-dashboard .wm-offer-stats .dashboard-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "value";
+    min-height: 58px;
+  }
+
+  .wm-dashboard .wm-offer-stats .wm-stat-icon {
+    display: none;
   }
 }
 
@@ -1022,6 +1061,14 @@
 .wm-status-abgelehnt {
   color: #9a4848;
   background: #f8e6e2;
+}
+
+.wm-document-items li.is-rejected {
+  background: #f0f0f1;
+}
+
+.wm-document-items li.is-rejected .wm-offer-document-row {
+  filter: grayscale(1);
 }
 
 .wm-document-amount {
@@ -1869,7 +1916,7 @@
     grid-template-columns: 1fr;
   }
 
-  .wm-filter-select select {
+  .wm-document-page .wm-filter-select {
     width: 100%;
   }
 
@@ -2452,11 +2499,13 @@
 .wm-crm-page .wm-customer-filter-trigger { font-size: 11px; padding: 0 14px; min-height: 38px; font-weight: 500; }
 .wm-crm-page .wm-customer-list-label small { font-size: 11px; }
 .wm-profile-page .wm-select-trigger,
-.wm-crm-page .wm-select-trigger { width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 16px 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #d5d4d8; border-radius: 8px; background: #fff; color: #291741; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.wm-crm-page .wm-select-trigger,
+.wm-document-page .wm-select-trigger { width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 16px 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #d5d4d8; border-radius: 8px; background: #fff; color: #291741; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .wm-select-trigger .wm-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wm-select-trigger svg, .wm-select-menu svg { flex-shrink: 0; }
 .wm-custom-select .wm-select-menu { max-height: 230px; overflow-y: auto; box-sizing: border-box; }
 .wm-custom-select .wm-select-menu button { font-size: 13px; }
+.wm-document-page .wm-filter-select { width: min(100%, 220px); justify-self: end; }
 .wm-crm-page .wm-customer-arrow { margin-right: 6px; }
 /* Increase card height only where the viewport offers enough vertical room. */
 .wm-profile-page .wm-plan-card { box-sizing: border-box; min-height: 244px; }
@@ -2599,7 +2648,7 @@
   padding-inline-start: 16px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1300px) {
   .wm-document-items li > .wm-offer-document-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

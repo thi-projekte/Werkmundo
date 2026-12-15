@@ -9,6 +9,7 @@ import {
   type InvoiceRecord,
 } from "../../infrastructure/api/documentApi";
 import { getCustomers, type CustomerProfile } from "../../infrastructure/api/userApi";
+import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import {
   duplicateOffer,
   getOffer,
@@ -329,18 +330,23 @@ export function DocumentListView() {
           </label>
 
           {tab === "angebote" && (
-            <label className="wm-filter-select">
-              <span className="wm-sr-only">Angebote filtern</span>
-              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                <option value="alle">Filter: Alle</option>
-                <option value="ENTWURF">Entwürfe</option>
-                <option value="VERSENDET">Versendet</option>
-                <option value="ERSETZT">Ersetzt</option>
-                <option value="ANGENOMMEN">Angenommen</option>
-                <option value="ABGELEHNT">Abgelehnt</option>
-                <option value="AENDERUNG_GEWUENSCHT">Änderung gewünscht</option>
-              </select>
-            </label>
+            <div className="wm-filter-select">
+              <ProfileSelect
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  ["alle", "Filter: Alle"],
+                  ["ENTWURF", "Entwürfe"],
+                  ["VERSENDET", "Versendet"],
+                  ["ERSETZT", "Ersetzt"],
+                  ["ANGENOMMEN", "Angenommen"],
+                  ["ABGELEHNT", "Abgelehnt"],
+                  ["AENDERUNG_GEWUENSCHT", "Änderung gewünscht"],
+                ]}
+                label="Angebote filtern"
+                typeahead
+              />
+            </div>
           )}
         </div>
 
@@ -380,7 +386,7 @@ export function DocumentListView() {
         ) : tab === "angebote" ? (
           <ul className="wm-document-items">
             {filteredOffers.map((offer) => (
-              <li key={offer.businessKey}>
+              <li key={offer.businessKey} className={offer.status === "ABGELEHNT" ? "is-rejected" : undefined}>
                 <div className="wm-offer-document-row">
                   <Link
                     className="wm-offer-document-name"
@@ -537,7 +543,7 @@ export function DocumentListView() {
                       </span>
                     </span>
 
-                    <span className="wm-offer-document-meta" style={{ textAlign: "right" }}>
+                    <span className="wm-offer-document-meta wm-offer-document-amount">
                       <small>Betrag</small>
                       <strong className="wm-document-amount">
                         {formatGrossPrice(invoice.gesamtPreis)}
