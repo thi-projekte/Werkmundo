@@ -8,12 +8,27 @@ COPY maven-deploy-settings.xml /usr/src/app/clean-settings.xml
 # SSL-Prüfung deaktivieren (notwendig für Netzwerke mit SSL-Interception/Proxy)
 ENV MAVEN_OPTS="-Dmaven.wagon.http.ssl.insecure=true -Dmaven.wagon.http.ssl.allowall=true -Dmaven.wagon.http.ssl.ignore.validity.dates=true"
 
-# Kopiere die Dateien
 COPY pom.xml .
 COPY src ./src
 
-# Baue das Projekt und ignoriere SSL-Fehler beim Download der Abhängigkeiten
-RUN mvn package -DskipTests -B -s /usr/src/app/clean-settings.xml ${MAVEN_OPTS}
+# Nur bei HTTP 429 bis zu zweimal erneut versuchen.
+RUN --mount=type=cache,id=werkmundo-user-service-maven,target=/root/.m2/repository,sharing=locked set -eu; \
+    log="$(mktemp)"; \
+    trap 'rm -f "$log"' EXIT; \
+    for delay in 30 90 0; do \
+        if mvn -B -ntp -q -s /usr/src/app/clean-settings.xml -DskipTests package > "$log" 2>&1; then \
+            cat "$log"; \
+            exit 0; \
+        else \
+            result=$?; \
+        fi; \
+        cat "$log"; \
+        if [ "$delay" -eq 0 ] || ! grep -Eiq 'status code: 429|Too Many Requests' "$log"; then \
+            exit "$result"; \
+        fi; \
+        echo "Maven-Download erhielt HTTP 429. Neuer Versuch in ${delay}s."; \
+        sleep "$delay"; \
+    done
 
 # Stage 2: Runtime
 FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
