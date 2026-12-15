@@ -1280,8 +1280,8 @@
 }
 
 .wm-profile-tabs {
-  width: min(100%, 620px);
-  grid-template-columns: repeat(3, 1fr);
+  width: min(100%, 760px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0 0 18px;
 }
 
@@ -2394,15 +2394,19 @@
 .wm-profile-page .wm-photo-avatar { border: 0; padding: 0; cursor: zoom-in; }
 .wm-profile-page .wm-photo-company-name { flex: 1; min-width: 0; }
 .wm-profile-page .wm-photo-select { background: transparent; }
-.wm-photo-dialog { position: fixed; inset: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; box-sizing: border-box; border: 0; padding: 20px; background: rgba(31, 19, 49, .55); z-index: 1000; display: grid; place-items: center; overflow: auto; }
-.wm-photo-modal { width: min(100%, 440px); box-sizing: border-box; padding: 22px; border-radius: 12px; background: #fff; color: #291741; box-shadow: 0 12px 50px #0003; display: grid; gap: 12px; }
-.wm-photo-modal .wm-section-heading { margin: 0; }
-.wm-photo-modal h2 { margin: 0; }
-.wm-photo-large { display: block; width: 100%; max-height: 55vh; object-fit: contain; border-radius: 8px; }
-.wm-photo-crop { width: min(100%, 300px, 40vh); aspect-ratio: 1; position: relative; overflow: hidden; border-radius: 50%; background: #f5f5f5; margin: auto; cursor: grab; touch-action: none; }
+.wm-photo-dialog { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); box-sizing: border-box; padding: 0; border: 1px solid #e4ddec; border-radius: 16px; background: #fff; color: #291741; box-shadow: 0 16px 48px #29174133; overflow: auto; }
+.wm-photo-modal { width: 100%; box-sizing: border-box; padding: 24px; display: grid; gap: 18px; }
+.wm-photo-modal .wm-section-heading { margin: 0; padding-bottom: 14px; border-bottom: 1px solid #e5e3e7; }
+.wm-photo-modal h2 { margin: 0; font-size: 18px; font-weight: 650; }
+.wm-photo-modal .wm-section-heading .wm-add-button { width: 36px; height: 36px; flex-basis: 36px; margin: 0; border: 1px solid #d7e7c7; border-radius: 9px; color: #426e22; background: #f1f7e9; }
+.wm-photo-modal .wm-section-heading .wm-add-button:hover:not(:disabled) { background: #e4f2d8; }
+.wm-photo-modal .wm-section-heading .wm-add-button:disabled { cursor: not-allowed; opacity: .6; }
+.wm-photo-large { display: block; width: 100%; max-height: 55vh; object-fit: contain; border-radius: 10px; }
+.wm-photo-crop { width: min(100%, 300px, 38vh); aspect-ratio: 1; position: relative; overflow: hidden; border: 3px solid #fff; border-radius: 50%; background: #f1f1f2; box-shadow: 0 0 0 1px #dedde1, 0 8px 24px #29174118; margin: auto; cursor: grab; touch-action: none; }
+.wm-photo-crop:active { cursor: grabbing; }
 .wm-photo-crop img { position: absolute; max-width: none; max-height: none; object-fit: fill; user-select: none; pointer-events: none; }
-.wm-photo-range { display: grid; grid-template-columns: 78px 1fr; align-items: center; font-size: 12px; gap: 8px; }
-.wm-photo-range input { width: 100%; accent-color: #76b936; }
+.wm-photo-range { min-height: 42px; box-sizing: border-box; display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; padding: 8px 12px; border: 1px solid #e5e3e7; border-radius: 8px; background: #faf9fb; color: #291741; font-size: 13px; font-weight: 550; gap: 12px; }
+.wm-photo-range input { width: 100%; margin: 0; accent-color: #76b936; }
 .wm-profile-page .wm-photo-feedback { font-size: 11px; margin: 0; }
 .wm-custom-select { position: relative; display: block; width: 100%; }
 .wm-profile-page .wm-select-trigger { width: 100%; height: 40px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid #d5d4d8; border-radius: 6px; background: white; color: #291741; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
@@ -2413,7 +2417,7 @@
 .wm-profile-page .wm-select-validation { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; pointer-events: none; }
 
 .wm-photo-dialog:not([open]) { display: none; }
-.wm-photo-dialog::backdrop { background: transparent; }
+.wm-photo-dialog::backdrop { background: rgb(41 23 65 / 45%); }
 .wm-profile-page .wm-plan-card > small { min-height: 31px; }
 
 /* Profile and CRM: consistent 13px body typography, shared dropdowns. */
@@ -2466,18 +2470,109 @@
   .wm-profile-page .wm-subscription-content .wm-profile-actions { margin-top: 8px; }
 }
 
-/* Profile and invoice typography: section headings 14px, fields 13px. */
+/* Profile and invoice typography: section headings 14px, labels 13px. */
 .wm-profile-page .wm-company-content .wm-section-heading h2,
 .wm-profile-page .wm-company-content .wm-profile-company-card strong,
 .wm-profile-page .wm-invoice-content .wm-section-heading h2 { font-size: 14px; }
-.wm-profile-page .wm-invoice-content .wm-profile-data-grid label,
+.wm-profile-page .wm-invoice-content .wm-profile-data-grid label { font-size: 13px; }
 .wm-profile-page .wm-invoice-content .wm-profile-data-grid input,
 .wm-profile-page .wm-invoice-content .wm-profile-data-grid select,
 .wm-profile-page .wm-invoice-content .wm-select-trigger,
 .wm-profile-page .wm-invoice-content .wm-select-menu button,
-.wm-profile-page .wm-invoice-content .wm-button,
-.wm-profile-page .wm-invoice-content .wm-upload-field { font-size: 13px; }
-.wm-profile-page .wm-invoice-content .wm-upload-field span { font-size: 11px; }
+.wm-profile-page .wm-invoice-content .wm-button { font-size: 14px; }
+.wm-profile-page .wm-invoice-content .wm-profile-hint { font-size: 13px !important; }
+
+.wm-profile-page .wm-catalog-content .wm-catalog-upload {
+  display: grid;
+  gap: 12px;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload .wm-section-heading h2 {
+  font-size: 14px;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload > p,
+.wm-profile-page .wm-catalog-content .wm-catalog-upload details {
+  margin: 0;
+  color: #55515b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload > .wm-profile-hint {
+  color: #77777a;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload details summary {
+  color: #291741;
+  cursor: pointer;
+  font-weight: 600;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload details p {
+  margin: 8px 0 0;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload > label:not(.wm-upload-field) {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #291741;
+  font-size: 13px;
+  font-weight: 600;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload > label input:not([type="file"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid #d5d4d8;
+  border-radius: 8px;
+  color: #291741;
+  background: #fff;
+  font: inherit;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload .wm-upload-field {
+  font-size: 13px;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload .wm-upload-field span {
+  font-size: 12px;
+}
+.wm-profile-page .wm-catalog-content .wm-catalog-upload .wm-button {
+  justify-self: start;
+  font-size: 14px;
+}
+.wm-profile-page .wm-catalog-content .wm-select-trigger:disabled {
+  color: #77777a;
+  background: #f1f1f2;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .wm-profile-page .wm-profile-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.wm-profile-page .wm-profile-tabs {
+  padding: 2px;
+  border-color: #d4d3d8;
+  border-radius: 999px;
+  background: #fff;
+}
+.wm-profile-page .wm-profile-tabs button {
+  min-height: 38px;
+  border-radius: 999px;
+  color: #291741;
+  font-size: 13px;
+  font-weight: 600;
+}
+.wm-profile-page .wm-profile-tabs button.is-active {
+  color: #291741;
+  background: #e4f2d8;
+}
+.wm-profile-page .wm-profile-tabs button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid #8bd344;
+  outline-offset: -2px;
+}
 
 /* Customer section headings: match company and invoice headings. */
 .wm-crm-page .wm-crm-form-panel .wm-section-heading h2,
@@ -2618,11 +2713,16 @@
 .wm-profile-page .wm-profile-avatar-wrap .wm-profile-photo-edit { width: 26px; height: 26px; padding: 0; right: 0; bottom: 0; background: #fff; color: #76b936; border: 2px solid #f8f8f8; box-shadow: 0 1px 5px #0002; }
 .wm-profile-page .wm-profile-avatar-wrap .wm-profile-photo-edit:hover { background: #e9f3df; }
 .wm-profile-page .wm-profile-avatar-wrap .wm-profile-photo-edit:disabled { cursor: not-allowed; opacity: .6; }
-.wm-photo-modal .wm-photo-instruction { margin: 0; text-align: center; }
-.wm-photo-modal .wm-photo-upload-area { display: grid; justify-items: center; gap: 7px; color: #426e22; font-size: 13px; font-weight: 600; padding: 8px 0; }
-.wm-photo-modal .wm-photo-upload-circle { display: grid; place-items: center; width: 72px; height: 72px; aspect-ratio: 1; box-sizing: border-box; padding: 0; border: 1px solid #c9d9bc; border-radius: 50%; background: #f5f8f0; color: #76b936; cursor: pointer; }
+.wm-photo-modal .wm-photo-instruction { margin: 0; color: #77777a; font-size: 13px; line-height: 1.45; text-align: center; }
+.wm-photo-modal .wm-photo-upload-area { display: grid; justify-items: center; gap: 7px; color: #426e22; font-size: 13px; font-weight: 600; padding: 0; }
+.wm-photo-modal .wm-photo-upload-circle { display: grid; place-items: center; width: 64px; height: 64px; aspect-ratio: 1; box-sizing: border-box; padding: 0; border: 1px solid #c9d9bc; border-radius: 50%; background: #f5f8f0; color: #76b936; cursor: pointer; }
 .wm-photo-modal .wm-photo-upload-circle:hover:not(:disabled) { background: #e9f3df; }
 .wm-photo-modal .wm-photo-upload-circle:focus-visible { outline: 2px solid #76b936; outline-offset: 3px; }
 .wm-photo-modal .wm-photo-upload-circle:disabled { opacity: .6; cursor: not-allowed; }
-.wm-photo-modal .wm-photo-modal-footer { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; width: 100%; padding-top: 12px; border-top: 1px solid #e5e3e7; }
+.wm-photo-modal .wm-photo-modal-footer { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; width: 100%; padding-top: 14px; border-top: 1px solid #e5e3e7; }
 .wm-photo-modal .wm-photo-modal-footer > button { width: 100%; min-width: 0; box-sizing: border-box; justify-content: center; white-space: normal; }
+.wm-photo-modal .wm-photo-modal-footer .wm-button { min-width: 0; font-size: 14px; }
+@media (max-width: 480px) {
+  .wm-photo-modal { padding: 18px; gap: 14px; }
+  .wm-photo-range { grid-template-columns: 72px minmax(0, 1fr); }
+}
