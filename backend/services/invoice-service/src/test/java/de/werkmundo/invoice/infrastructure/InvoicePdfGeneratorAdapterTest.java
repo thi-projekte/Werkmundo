@@ -170,7 +170,8 @@ class InvoicePdfGeneratorAdapterTest {
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(rendered)) {
             String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
             assertTrue(text.contains("Gespeicherter Betrieb"));
-            assertTrue(text.contains("Projekt/Betreff: Badrenovierung"));
+            assertTrue(text.contains("PROJEKT / BETREFF"));
+            assertTrue(text.contains("Badrenovierung"));
             assertTrue(text.contains("Leistungsdatum: 2026-12-01"));
             assertTrue(text.contains("Steuernummer: 123/456/78901"));
             assertTrue(text.contains("06.12.2026"));

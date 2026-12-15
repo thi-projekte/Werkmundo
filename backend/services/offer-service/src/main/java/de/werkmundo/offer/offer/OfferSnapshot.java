@@ -16,9 +16,17 @@ public record OfferSnapshot(String reference, String customerId, Customer kunden
     }
 
     public BigDecimal discountAmount() {
-        return discount == null ? BigDecimal.ZERO.setScale(2) : discount.amount(positions.stream()
-                .filter(p -> p.type() == discount.target()).map(Position::positionsPreis)
-                .filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add));
+        if (discount == null) {
+            return positions.stream()
+                    .map(position -> OfferPosition.calculateDiscount(
+                            position.positionsPreis(), position.discountRate()))
+                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        }
+        return discount.amount(positions.stream()
+                .filter(position -> position.type() == discount.target())
+                .map(Position::positionsPreis)
+                .filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     public record Customer(String vorname, String nachname, String email, String strasse,
@@ -32,7 +40,15 @@ public record OfferSnapshot(String reference, String customerId, Customer kunden
     public record Position(Long id, String hersteller, String bezeichnung, String beschreibung,
                            BigDecimal menge, String einheit, String katalogProduktId,
                            BigDecimal einzelPreis, BigDecimal positionsPreis, Integer reihenfolge,
-                           OfferPositionType type) {}
+                           OfferPositionType type, BigDecimal discountRate) {
+        public Position(Long id, String hersteller, String bezeichnung, String beschreibung,
+                        BigDecimal menge, String einheit, String katalogProduktId,
+                        BigDecimal einzelPreis, BigDecimal positionsPreis, Integer reihenfolge,
+                        OfferPositionType type) {
+            this(id, hersteller, bezeichnung, beschreibung, menge, einheit, katalogProduktId,
+                    einzelPreis, positionsPreis, reihenfolge, type, null);
+        }
+    }
 
     public static OfferSnapshot from(Offer offer, CustomerDTO customer) {
         return new OfferSnapshot(java.util.UUID.randomUUID().toString(), offer.customerId,
@@ -43,7 +59,7 @@ public record OfferSnapshot(String reference, String customerId, Customer kunden
                         java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
                         .map(p -> new Position(p.id, p.hersteller, p.bezeichnung,
                         p.beschreibung, p.menge, p.einheit, p.katalogProduktId, p.einzelPreis,
-                        p.positionsPreis, p.reihenfolge, p.type)).toList(), offer.discount());
+                        p.positionsPreis, p.reihenfolge, p.type, p.discountRate)).toList(), offer.discount());
     }
 
     public List<OfferPosition> toPositions() {
@@ -58,6 +74,7 @@ public record OfferSnapshot(String reference, String customerId, Customer kunden
             copy.katalogProduktId = p.katalogProduktId();
             copy.einzelPreis = p.einzelPreis();
             copy.positionsPreis = p.positionsPreis();
+            copy.discountRate = p.discountRate();
             copy.reihenfolge = p.reihenfolge();
             copy.type = p.type();
             return copy;

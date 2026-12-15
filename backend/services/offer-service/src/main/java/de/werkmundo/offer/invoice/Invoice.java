@@ -114,7 +114,11 @@ public class Invoice extends BaseEntity {
     }
 
     public BigDecimal discountAmount() {
-        if (discountRate == null) return BigDecimal.ZERO.setScale(2);
+        if (discountRate == null) {
+            return positions.stream()
+                    .map(InvoicePosition::discountAmount)
+                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        }
         BigDecimal base = positions.stream().filter(p -> p.type == discountTarget)
                 .map(p -> p.positionsPreis).filter(java.util.Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

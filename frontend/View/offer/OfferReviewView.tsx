@@ -1,4 +1,3 @@
-import { DiscountFields, PositionTypeSelect } from "../document/DiscountFields";
 import { discountAmount, discountLabel, roundMoney, type Discount } from "../../Model/document/discount";
 import {
   getCatalogItem,
@@ -57,6 +56,7 @@ import {
 
 type EditablePosition = {
   id?: number;
+  discountRate?: number | null;
   type: string;
   key: string;
   bezeichnung: string;
@@ -76,6 +76,7 @@ type OfferDocumentParties = {
 function toEditablePosition(position: OfferPosition, index: number): EditablePosition {
   return {
     id: position.id,
+    discountRate: position.discountRate ?? null,
     type: position.type || "OTHER",
     key: String(position.id ?? index),
     bezeichnung: position.bezeichnung ?? "",
@@ -83,6 +84,11 @@ function toEditablePosition(position: OfferPosition, index: number): EditablePos
     einheit: position.einheit ?? "Stk.",
     einzelPreis: String(position.einzelPreis ?? ""),
   };
+}
+
+function positionDiscount(position: EditablePosition): number {
+  const net = roundMoney(parseAmount(position.menge) * parseAmount(position.einzelPreis));
+  return roundMoney(net * (position.discountRate ?? 0) / 100);
 }
 
 function parseAmount(value: string): number {
@@ -174,6 +180,7 @@ function createOfferSnapshot(
 
   const items = positions.map((position) => ({
     type: position.type,
+    discountRate: position.discountRate ?? null,
     description: position.bezeichnung.trim(),
     quantity: Number(position.menge.trim().replace(",", ".")),
     unit: position.einheit.trim(),
@@ -196,7 +203,12 @@ function createOfferSnapshot(
     ...item,
     lineTotal: roundMoney(item.quantity * item.unitPrice),
   }));
-  const deduction = discountAmount(offer.discount, positions.map((p, index) => ({type: p.type, positionsPreis: documentItems[index].lineTotal})));
+  const deduction = offer.discount
+    ? discountAmount(offer.discount, documentItems.map((item) => ({
+        type: item.type,
+        positionsPreis: item.lineTotal,
+      })))
+    : roundMoney(positions.reduce((sum, position) => sum + positionDiscount(position), 0));
   const netAmount = roundMoney(documentItems.reduce((sum, item) => sum + item.lineTotal, 0) - deduction);
   const taxAmount = roundMoney(netAmount * 0.19);
 
@@ -252,6 +264,7 @@ export function OfferReviewView() {
   } | null>(null);
   const [offer, setOffer] = useState<OfferRecord | null>(null);
   const [discount, setDiscount] = useState<Discount | null>(null);
+  const [pendingDiscounts, setPendingDiscounts] = useState<Record<string, string>>({});
   const [projectName, setProjectName] = useState("");
   const [positions, setPositions] = useState<EditablePosition[]>([]);
   const [originalPositions, setOriginalPositions] = useState<EditablePosition[]>([]);
@@ -454,7 +467,12 @@ export function OfferReviewView() {
     ),
     [positions],
   );
-  const deduction = discountAmount(discount, positions.map(p => ({type: p.type, positionsPreis: roundMoney(parseAmount(p.menge) * parseAmount(p.einzelPreis))})));
+  const deduction = discount
+    ? discountAmount(discount, positions.map((position) => ({
+        type: position.type,
+        positionsPreis: roundMoney(parseAmount(position.menge) * parseAmount(position.einzelPreis)),
+      })))
+    : roundMoney(positions.reduce((sum, position) => sum + positionDiscount(position), 0));
   const total = roundMoney(subtotal - deduction);
   const hasUnsavedChanges = useMemo(
     () => JSON.stringify(positions) !== JSON.stringify(originalPositions) || JSON.stringify(discount) !== JSON.stringify(offer?.discount ?? null),
@@ -637,6 +655,7 @@ export function OfferReviewView() {
 
     const inputs: DraftPositionInput[] = positions.map((position) => ({
       id: position.id,
+      discountRate: position.discountRate ?? null,
       type: position.type,
       bezeichnung: position.bezeichnung.trim(),
       menge: Number(position.menge.trim().replace(",", ".")),
@@ -1026,20 +1045,15 @@ const downloadPdf = async () => {
               />
             </span>
             <span><small>Angebotsnummer</small><strong>{offer.offerNumber || "Noch nicht vergeben"}</strong></span>
-            <span><small>Kundennummer</small><strong>{documentParties?.customer.customerNumber || "—"}</strong></span>
+            <span>
+              <small>Kundennummer</small>
+              <strong>
+                {documentParties?.customer.customerNumber
+                  ?.replace(/^KD-(\d+)-(\d+)$/, "$1$2") || "–"}
+              </strong>
+            </span>
             <span><small>Datum</small><strong>{offer.createdAt ? new Date(offer.createdAt).toLocaleDateString("de-DE") : "—"}</strong></span>
             <span><small>Gültig bis</small><strong>{formatOfferValidUntil(offer.createdAt)}</strong></span>
-            {offer.sourceOfferBusinessKey && (
-              <span>
-                <Link
-                  className="wm-button wm-button-primary wm-offer-source-link"
-                  to={`/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey)}/bearbeiten`}
-                  onClick={(event) => requestNavigation(event, `/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey ?? "")}/bearbeiten`)}
-                >
-                  Ursprungsangebot öffnen
-                </Link>
-              </span>
-            )}
           </section>
 
           <section className="wm-offer-edit-grid">
@@ -1055,7 +1069,7 @@ const downloadPdf = async () => {
                   <thead>
                     <tr>
                       <th scope="col">Pos.</th><th>Bezeichnung</th><th>Menge</th><th>Einheit</th>
-                      <th>Einzelpreis</th><th>Gesamt</th><th><span className="wm-sr-only">Aktionen</span></th>
+                      <th>Einzelpreis (€)</th><th>Gesamt</th><th><span className="wm-sr-only">Aktionen</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1130,17 +1144,33 @@ const downloadPdf = async () => {
                                   ) : <small role="status">Katalog wird durchsucht ÔÇª</small>
                                 )}
                             </div>
-                            <PositionTypeSelect value={position.type} disabled={!editable} onChange={value => updatePosition(position.key, "type", value)} />
                           </td>
                           <td><input aria-label="Menge" inputMode="decimal" value={position.menge} disabled={!editable} onChange={(event) => updatePosition(position.key, "menge", event.target.value)} /></td>
                           <td>
-                            <select aria-label="Einheit" value={position.einheit} disabled={!editable} onChange={(event) => updatePosition(position.key, "einheit", event.target.value)}>
-                              {!["Stk.", "Std.", "m", "m²"].includes(position.einheit) && <option value={position.einheit}>{position.einheit}</option>}
-                              <option>Stk.</option><option>Std.</option><option>m</option><option>m²</option>
+                            <select
+                              aria-label="Einheit"
+                              value={position.einheit === "Stück" ? "Stk." : position.einheit}
+                              disabled={!editable}
+                              onChange={(event) => updatePosition(position.key, "einheit", event.target.value)}
+                            >
+                              {!["Stück", "Stk.", "Std.", "m", "m²"].includes(position.einheit) && (
+                                <option value={position.einheit}>{position.einheit}</option>
+                              )}
+                              <option>Stk.</option>
+                              <option>Std.</option>
+                              <option>m</option>
+                              <option>m²</option>
                             </select>
                           </td>
-                          <td><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
-                          <td className="wm-offer-line-total">{money(lineTotal)}</td>
+                          <td><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis.replace(".", ",")} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
+                          <td className="wm-offer-line-total">
+                            {money(lineTotal)}
+                            {position.discountRate != null && (
+                              <small style={{ display: "block" }}>
+                                −{money(positionDiscount(position))} ({position.discountRate} %)
+                              </small>
+                            )}
+                          </td>
                           <td><button className="wm-icon-button wm-delete-position" type="button" disabled={!editable} onClick={() => requestRemovePosition(position.key)} aria-label="Position entfernen"><Trash2 size={15} /></button></td>
                         </tr>
                       );
@@ -1155,7 +1185,6 @@ const downloadPdf = async () => {
             </div>
 
             <aside className="wm-offer-preview-panel">
-              <DiscountFields value={discount} disabled={!editable} onChange={setDiscount} />
               <h2>
                 <FileText size={17} aria-hidden="true" />
                 {sentOffer ? "Versendetes PDF" : "Angebotsvorschau"}
@@ -1175,10 +1204,104 @@ const downloadPdf = async () => {
               </div>
               {!positions.length && <p className="wm-dashboard-feedback" role="note">Leeres PDF ist möglich; ein Versand ohne Positionen bleibt gesperrt.</p>}
               <p className="wm-preview-pagination">‹ Seite 1 von 1 ›</p>
+              {editable && positions.length > 0 && (
+                <details className="wm-offer-position-discounts">
+                  <summary>Rabatt hinzufügen</summary>
+                  {discount && (
+                    <p>Ein Positionsrabatt ersetzt den bisherigen Kategorienrabatt.</p>
+                  )}
+                  <div className="wm-offer-position-discounts-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Pos.</th>
+                          <th scope="col">Bezeichnung</th>
+                          <th scope="col">Rabatt (%)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {positions.map((position, index) => (
+                          <tr key={position.key}>
+                            <td>{index + 1}</td>
+                            <td>{position.bezeichnung || "Unbenannte Position"}</td>
+                            <td>
+                              <input
+                                aria-label={`Rabatt in Prozent für Position ${index + 1}`}
+                                inputMode="decimal"
+                                value={pendingDiscounts[position.key]
+                                  ?? String(position.discountRate ?? "").replace(".", ",")}
+                                placeholder="0"
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  setPendingDiscounts((current) => ({ ...current, [position.key]: value }));
+                                }}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.75rem" }}>
+                    <button
+                      className="wm-button wm-button-primary"
+                      type="button"
+                      disabled={!positions.some((position) => pendingDiscounts[position.key] !== undefined)}
+                      onClick={() => {
+                        const updated = positions.map((position) => {
+                          const value = pendingDiscounts[position.key]?.trim();
+                          if (value === undefined) return position;
+
+                          const rate = value === "" ? 0 : parseAmount(value);
+                          if (value && (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(value) || rate > 100)) {
+                            return null;
+                          }
+                          return { ...position, discountRate: rate > 0 ? rate : null };
+                        });
+
+                        if (updated.some((position) => position === null)) {
+                          setError("Rabatt muss zwischen 0 und 100 % liegen und darf höchstens zwei Nachkommastellen haben.");
+                          return;
+                        }
+
+                        const validPositions = updated.filter((position) => position !== null);
+                        setPositions(validPositions);
+                        if (validPositions.some((position) => position.discountRate != null)) {
+                          setDiscount(null);
+                        }
+                        setPendingDiscounts({});
+                        setError("");
+                      }}
+                    >
+                      Rabatt anwenden
+                    </button>
+                    <button
+                      className="wm-button wm-button-secondary"
+                      type="button"
+                      onClick={() => {
+                        setPositions((current) => current.map((position) => ({
+                          ...position,
+                          discountRate: null,
+                        })));
+                        setDiscount(null);
+                        setPendingDiscounts({});
+                        setError("");
+                      }}
+                    >
+                      Alle Rabatte entfernen
+                    </button>
+                  </div>
+                </details>
+              )}
               <div className="wm-offer-summary">
                 <h3>Zusammenfassung</h3>
                 <p><span>Zwischensumme</span><strong>{money(subtotal)}</strong></p>
-                {discount && <p><span>{discountLabel(discount)}</span><strong>−{money(deduction)}</strong></p>}
+                {deduction > 0 && (
+                  <p>
+                    <span>{discount ? discountLabel(discount) : "Positionsrabatt"}</span>
+                    <strong>−{money(deduction)}</strong>
+                  </p>
+                )}
 
                 <p><span>MwSt. (19 %)</span><strong>{money(roundMoney(total * 0.19))}</strong></p>
                 <p className="wm-offer-grand-total"><span>Gesamtbetrag</span><strong>{money(roundMoney(total + roundMoney(total * 0.19)))}</strong></p>
@@ -1193,6 +1316,15 @@ const downloadPdf = async () => {
           </section>
 
           <div className="wm-offer-edit-actions">
+            {offer.sourceOfferBusinessKey && (
+              <Link
+                className="wm-button wm-button-secondary wm-offer-source-link"
+                to={`/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey)}/bearbeiten`}
+                onClick={(event) => requestNavigation(event, `/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey ?? "")}/bearbeiten`)}
+              >
+                Ursprungsangebot öffnen
+              </Link>
+            )}
             <Link className="wm-button wm-button-secondary" to="/dokumente?tab=angebote" onClick={(event) => requestNavigation(event, "/dokumente?tab=angebote")}>Abbrechen</Link>
             <button className="wm-button wm-button-secondary" type="button" onClick={() => void saveDraft()} disabled={!editable}>
               {saving ? "Wird gespeichert …" : "Entwurf speichern"}

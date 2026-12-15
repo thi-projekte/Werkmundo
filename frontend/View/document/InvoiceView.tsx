@@ -1,6 +1,5 @@
 import { CashDiscountFields } from "./CashDiscountFields";
 import { cashDiscountSummary } from "../../Model/document/cashDiscount";
-import { DiscountFields, PositionTypeSelect } from "./DiscountFields";
 import { discountAmount, discountLabel, roundMoney } from "../../Model/document/discount";
 /// <reference path="../../vite-env.d.ts" />
 import "../dashboard/components/dashboard.css";
@@ -35,6 +34,10 @@ const euro = new Intl.NumberFormat("de-DE", {
 });
 
 
+function invoicePositionDiscount(position: InvoicePositionRecord): number {
+  return roundMoney(Number(position.positionsPreis ?? 0) * (position.discountRate ?? 0) / 100);
+}
+
 export function InvoiceView() {
   const { invoiceId = "" } = useParams();
   const navigate = useNavigate();
@@ -49,6 +52,8 @@ export function InvoiceView() {
   const [error, setError] = useState("");
   const [pdfUrl, setPdfUrl] = useState("");
   const [previewError, setPreviewError] = useState("");
+  const [pendingDiscounts, setPendingDiscounts] = useState<Record<number, string>>({});
+  const [positionDiscountError, setPositionDiscountError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
@@ -168,7 +173,8 @@ export function InvoiceView() {
   const taxAmount = roundMoney(netAmount * 0.19);
   const cashSummary = cashDiscountSummary(roundMoney(netAmount + taxAmount), invoice?.cashDiscount, invoice?.details?.invoiceDate);
 
-  function changePositions(positions: InvoicePositionRecord[], discount = invoice?.discount) {
+  function changePositions(positions: InvoicePositionRecord[], discount: InvoiceRecord["discount"] = invoice?.discount) {
+    setPendingDiscounts({});
     setDirty(true);
     setNotice("");
     setInvoice((current) => {
@@ -186,7 +192,8 @@ export function InvoiceView() {
         gesamtPreis: roundMoney(recalculated.reduce(
           (sum, position) => sum + Number(position.positionsPreis),
           0,
-        ) - discountAmount(discount, recalculated)),
+        ) - (discount ? discountAmount(discount, recalculated)
+          : recalculated.reduce((sum, position) => sum + invoicePositionDiscount(position), 0))),
       };
     });
   }
@@ -437,7 +444,7 @@ export function InvoiceView() {
 
       {invoice && (
         <>
-          <section className="wm-offer-meta-card">
+          <section className="wm-offer-meta-card wm-invoice-meta-card">
             <span className="wm-customer-summary-icon">
               <UserRound size={20} aria-hidden="true" />
             </span>
@@ -465,15 +472,17 @@ export function InvoiceView() {
             </span>
             <span>
               <small>Kundennummer</small>
-              <strong>{invoice.kundendaten?.kundennummer || "–"}</strong>
+              <strong>{invoice.kundendaten?.kundennummer?.replace(/^KD-(\d+)-(\d+)$/, "$1$2") || "–"}</strong>
             </span>
             <span>
-              <small>Datum</small>
-              <strong>{new Date(invoice.createdAt).toLocaleDateString("de-DE")}</strong>
+              <small>Rechnungsdatum</small>
+              <strong>{new Date(invoice.details?.invoiceDate || invoice.createdAt).toLocaleDateString("de-DE")}</strong>
             </span>
           </section>
 
-          {(editable || invoice.details) && <section className="wm-invoice-details" aria-label="Rechnungsangaben">
+          {(editable || invoice.details) && <details className="wm-invoice-details-toggle">
+            <summary>Rechnungsangaben</summary>
+            <div className="wm-invoice-details">
             <fieldset><legend>Rechnungssteller</legend>
               {detailInput("name", "Name / Firma")}
               {detailInput("street", "Straße")}{detailInput("houseNumber", "Hausnummer")}
@@ -491,8 +500,10 @@ export function InvoiceView() {
               {detailInput("serviceDate", "Leistungsdatum", "date")}
               <p>EUR · Umsatzsteuer 19 %</p>
             </fieldset>
-          </section>}
-          <section className="wm-offer-edit-grid">
+            </div>
+          </details>
+          }
+          <section className="wm-offer-edit-grid wm-invoice-edit-grid">
             <div className="wm-offer-lines-panel">
               <div className="wm-section-heading">
                 <h2><FileText size={17} aria-hidden="true" /> Positionen</h2>
@@ -506,9 +517,9 @@ export function InvoiceView() {
                       <th>Bezeichnung</th>
                       <th>Menge</th>
                       <th>Einheit</th>
-                      <th>Einzelpreis</th>
+                      <th>Einzelpreis (€)</th>
                       <th>Gesamt</th>
-                      <th>Aktionen</th>
+                      <th><span className="wm-sr-only">Aktionen</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -528,7 +539,6 @@ export function InvoiceView() {
                               {...inputError(`positions[${index}].bezeichnung`)} value={position.bezeichnung ?? ""} disabled={!editable || busy}
                               onChange={(event) => update({ bezeichnung: event.target.value })} />
                             {fieldError(`positions[${index}].bezeichnung`)}
-                            <PositionTypeSelect value={position.type} disabled={!editable || busy} onChange={type => update({type})} />
                           </td>
                           <td>
                             <input aria-label={`Menge, Position ${index + 1}`}
@@ -552,6 +562,11 @@ export function InvoiceView() {
                           </td>
                           <td className="wm-offer-line-total">
                             {euro.format(Number(position.positionsPreis))}
+                            {position.discountRate != null && (
+                              <small style={{ display: "block" }}>
+                                −{euro.format(invoicePositionDiscount(position))}
+                              </small>
+                            )}
                           </td>
                           <td>
                             <button type="button" className="wm-icon-button wm-delete-position"
@@ -565,7 +580,7 @@ export function InvoiceView() {
                     })}
                     {invoice.positions.length === 0 && (
                       <tr>
-                        <td className="wm-empty-cell" colSpan={6}>
+                        <td className="wm-empty-cell" colSpan={7}>
                           Keine Positionen vorhanden.
                         </td>
                       </tr>
@@ -588,16 +603,11 @@ export function InvoiceView() {
             </div>
 
             <aside className="wm-offer-preview-panel">
-              <DiscountFields value={invoice.discount} disabled={!editable || busy} onChange={discount => changePositions(invoice.positions, discount)} />
-              <CashDiscountFields value={invoice.cashDiscount} disabled={!editable || busy} onChange={cashDiscount => {
-                setInvoice({...invoice, cashDiscount}); setDirty(true); setNotice("");
-              }} />
-              {fieldError("cashDiscount.days")}
               <h2><FileText size={17} aria-hidden="true" /> Rechnungsvorschau</h2>
 
               <div className={`wm-offer-preview${pdfUrl ? " wm-offer-preview-pdf" : ""}`}>
                 {pdfUrl ? (
-                  <iframe title="Rechnungsvorschau" src={`${pdfUrl}#toolbar=0&view=Fit`} />
+                  <iframe title="Rechnungsvorschau" src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`} />
                 ) : (
                   <p role={previewError ? "alert" : "status"}>
                     {previewError || (invoice.positions.length
@@ -607,11 +617,67 @@ export function InvoiceView() {
                 )}
               </div>
 
+              {editable && invoice.positions.length > 0 && (
+                <details className="wm-offer-position-discounts">
+                  <summary>Rabatt hinzufügen</summary>
+                  {invoice.discount && <p>Beim Anwenden wird der bisherige Kategorienrabatt ersetzt.</p>}
+                  <div className="wm-offer-position-discounts-scroll">
+                    <table>
+                      <thead><tr><th scope="col">Pos.</th><th scope="col">Bezeichnung</th><th scope="col">Rabatt (%)</th></tr></thead>
+                      <tbody>
+                        {invoice.positions.map((position, index) => (
+                          <tr key={position.id ?? index}>
+                            <td>{index + 1}</td>
+                            <td>{position.bezeichnung || "Unbenannte Position"}</td>
+                            <td>
+                              <input aria-label={`Rabatt für Position ${index + 1}`} inputMode="decimal" disabled={busy}
+                                value={pendingDiscounts[index] ?? String(position.discountRate ?? "").replace(".", ",")}
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  setPendingDiscounts((current) => ({ ...current, [index]: value }));
+                                }} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {positionDiscountError && <p role="alert">{positionDiscountError}</p>}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.75rem" }}>
+                    <button className="wm-button wm-button-primary" type="button"
+                      disabled={busy || !Object.keys(pendingDiscounts).length}
+                      onClick={() => {
+                        const values = Object.values(pendingDiscounts).map((value) => value.trim());
+                        if (values.some((value) => value && (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(value)
+                            || Number(value.replace(",", ".")) > 100))) {
+                          setPositionDiscountError("Gib einen Rabatt von 0 bis 100 % mit höchstens zwei Nachkommastellen ein.");
+                          return;
+                        }
+                        changePositions(invoice.positions.map((position, index) =>
+                          pendingDiscounts[index] === undefined ? position : {
+                            ...position,
+                            discountRate: Number(pendingDiscounts[index].trim().replace(",", ".")) || null,
+                          },
+                        ), null);
+                        setPositionDiscountError("");
+                      }}>Rabatt anwenden</button>
+                    <button className="wm-button wm-button-secondary" type="button" disabled={busy}
+                      onClick={() => {
+                        changePositions(invoice.positions.map((position) => ({ ...position, discountRate: null })), null);
+                        setPositionDiscountError("");
+                      }}>Alle Rabatte entfernen</button>
+                  </div>
+                </details>
+              )}
+              <CashDiscountFields value={invoice.cashDiscount} disabled={!editable || busy} onChange={cashDiscount => {
+                setInvoice({...invoice, cashDiscount}); setDirty(true); setNotice("");
+              }} />
+              {fieldError("cashDiscount.days")}
               {fieldError("gesamtPreis")}
               <div className="wm-offer-summary">
                 {invoice.discount && <><p><span>Zwischensumme</span><strong>{euro.format(netAmount + discountAmount(invoice.discount, invoice.positions))}</strong></p><p><span>{discountLabel(invoice.discount)}</span><strong>−{euro.format(discountAmount(invoice.discount, invoice.positions))}</strong></p></>}
                 <p><span>Netto</span><strong>{euro.format(netAmount)}</strong></p>
-                <p><span>Umsatzsteuer (19 %)</span><strong>{euro.format(taxAmount)}</strong></p>
+                <p><span>MwSt. (19 %)</span><strong>{euro.format(taxAmount)}</strong></p>
                 <p className="wm-offer-grand-total">
                   <span>Gesamtbetrag</span>
                   <strong>{euro.format(netAmount + taxAmount)}</strong>

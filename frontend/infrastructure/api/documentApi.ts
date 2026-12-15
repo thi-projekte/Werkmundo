@@ -44,6 +44,7 @@ export class InvoiceValidationError extends Error {
 }
 
 export type InvoicePositionRecord = {
+  discountRate?: number | null;
   type?: string;
   bezeichnung: string | null;
   menge: number | string | null;
@@ -75,6 +76,7 @@ export type OfferDocumentSnapshot = {
   customer: InvoiceIssuer;
   items: {
     type?: string;
+    discountRate?: number | null;
     description: string;
     quantity: number;
     unit: string;
