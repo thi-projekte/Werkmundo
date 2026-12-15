@@ -276,7 +276,7 @@ class OfferResourceTest {
                 .body("businessKey", not(equalTo(sourceBusinessKey)))
                 .body("sourceOfferBusinessKey", equalTo(sourceBusinessKey))
                 .body("customerId", equalTo("1"))
-                .body("title", equalTo(sourceTitle + " - Kopie"))
+                .body("title", equalTo(sourceTitle + " (Variante 2)"))
                 .body("status", equalTo(Offer.STATUS_ENTWURF))
                 .body("offerNumber", nullValue())
                 .body("annahmeToken", nullValue())
@@ -292,7 +292,7 @@ class OfferResourceTest {
                 .post("/offers/{businessKey}/duplicate", sourceBusinessKey)
                 .then()
                 .statusCode(201)
-                .body("title", equalTo(sourceTitle + " - Kopie (2)"));
+                .body("title", equalTo(sourceTitle + " (Variante 3)"));
 
         QuarkusTransaction.requiringNew().run(() -> {
             Offer source = Offer.findById(sourceId);

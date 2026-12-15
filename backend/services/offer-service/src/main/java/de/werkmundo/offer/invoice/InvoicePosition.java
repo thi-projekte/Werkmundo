@@ -46,6 +46,16 @@ public class InvoicePosition extends BaseEntity {
     @Column(precision = 15, scale = 2)
     public BigDecimal positionsPreis;
 
+    @jakarta.persistence.Column(name = "discount_rate", precision = 5, scale = 2)
+    public BigDecimal discountRate;
+
+    public BigDecimal discountAmount() {
+        return discountRate == null || positionsPreis == null
+                ? BigDecimal.ZERO.setScale(2)
+                : positionsPreis.multiply(discountRate).movePointLeft(2)
+                        .setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
     public Integer reihenfolge;
 
     @Enumerated(EnumType.STRING)

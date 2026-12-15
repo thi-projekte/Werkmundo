@@ -3,6 +3,7 @@ import { authorizedFetch } from "../http/apiClient";
 
 export type OfferPosition = {
   id?: number;
+  discountRate?: number | null;
   hersteller?: string;
   bezeichnung: string;
   beschreibung?: string;
@@ -75,6 +76,17 @@ export function createOffer(input: CreateOfferInput): Promise<OfferRecord> {
 
 export function saveOfferDraft(input: SaveOfferDraftInput): Promise<OfferRecord> {
   return postJson<OfferRecord>("/offers/drafts", input);
+}
+
+export async function deleteOffer(businessKey: string): Promise<void> {
+  const response = await authorizedFetch(
+    `${offerServiceUrl}/api/offers/${encodeURIComponent(businessKey)}`,
+    { method: "DELETE" },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Angebot konnte nicht gelöscht werden (HTTP ${response.status}).`);
+  }
 }
 
 export async function duplicateOffer(businessKey: string): Promise<OfferRecord> {
@@ -156,6 +168,7 @@ export async function assignOfferCustomer(
 
 export type DraftPositionInput = {
   id?: number;
+  discountRate?: number | null;
   type?: string;
   bezeichnung: string;
   menge: number;

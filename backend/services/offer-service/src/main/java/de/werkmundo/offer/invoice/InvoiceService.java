@@ -127,6 +127,7 @@ public class InvoiceService {
             invoicePos.positionsPreis = offerPos.positionsPreis;
             invoicePos.reihenfolge = offerPos.reihenfolge;
             invoicePos.type = offerPos.type;
+            invoicePos.discountRate = offerPos.discountRate;
             invoice.positions.add(invoicePos);
         }
         Log.info("Invoice-Positions erfolgreich initialisiert.");
@@ -169,8 +170,14 @@ public class InvoiceService {
         BigDecimal menge,
         String einheit,
         BigDecimal einzelPreis,
-        de.werkmundo.offer.common.OfferPositionType type
+        de.werkmundo.offer.common.OfferPositionType type,
+        BigDecimal discountRate
 ) {
+    public PositionInput(Long id, String bezeichnung, BigDecimal menge, String einheit, BigDecimal einzelPreis,
+            de.werkmundo.offer.common.OfferPositionType type) {
+        this(id, bezeichnung, menge, einheit, einzelPreis, type, null);
+    }
+
     public PositionInput(Long id, String bezeichnung, BigDecimal menge, String einheit, BigDecimal einzelPreis) {
         this(id, bezeichnung, menge, einheit, einzelPreis, null);
     }
@@ -339,6 +346,12 @@ private void replacePositions(Invoice invoice, List<PositionInput> inputs) {
         position.bezeichnung = input.bezeichnung() == null ? null : input.bezeichnung().trim();
         position.menge = input.menge();
         position.einheit = input.einheit() == null ? "" : input.einheit().trim();
+        BigDecimal rate = input.discountRate();
+        if (rate != null && (rate.signum() <= 0 || rate.compareTo(BigDecimal.valueOf(100)) > 0
+                || rate.stripTrailingZeros().scale() > 2 || invoice.discount() != null)) {
+            throw new WebApplicationException("Ungültiger Positionsrabatt.", 400);
+        }
+        position.discountRate = rate;
         position.einzelPreis = input.einzelPreis();
         position.positionsPreis = position.menge == null || position.einzelPreis == null ? null
                 : position.menge.multiply(position.einzelPreis).setScale(2, RoundingMode.HALF_UP);

@@ -103,9 +103,23 @@ public record DocumentSnapshot(
             BigDecimal quantity,
             String unit,
             BigDecimal unitPrice,
-            BigDecimal lineTotal, String type) {
-        public LineItem(String description, BigDecimal quantity, String unit, BigDecimal unitPrice, BigDecimal lineTotal) {
-            this(description, quantity, unit, unitPrice, lineTotal, null);
+            BigDecimal lineTotal,
+            String type,
+            BigDecimal discountRate) {
+        public LineItem(String description, BigDecimal quantity, String unit,
+                BigDecimal unitPrice, BigDecimal lineTotal) {
+            this(description, quantity, unit, unitPrice, lineTotal, null, null);
+        }
+
+        public LineItem(String description, BigDecimal quantity, String unit,
+                BigDecimal unitPrice, BigDecimal lineTotal, String type) {
+            this(description, quantity, unit, unitPrice, lineTotal, type, null);
+        }
+
+        public BigDecimal positionDiscountAmount() {
+            return discountRate == null ? BigDecimal.ZERO
+                    : lineTotal.multiply(discountRate).movePointLeft(2)
+                            .setScale(2, java.math.RoundingMode.HALF_UP);
         }
     }
 

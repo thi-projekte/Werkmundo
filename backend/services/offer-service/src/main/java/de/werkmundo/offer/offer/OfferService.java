@@ -402,6 +402,7 @@ public class OfferService {
             }
             position.positionsPreis = originalPosition.positionsPreis;
             position.reihenfolge = originalPosition.reihenfolge;
+            position.discountRate = originalPosition.discountRate;
             duplicate.positions.add(position);
         }
 
@@ -418,18 +419,18 @@ public class OfferService {
     }
 
     private String duplicateTitle(Offer original, String handwerkerId) {
-        String baseTitle = original.title == null || original.title.isBlank()
-                ? "Angebot"
-                : original.title.trim();
-        String copyTitle = baseTitle + " - Kopie";
-        if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, copyTitle).count() == 0) {
-            return copyTitle;
+        String baseTitle = original.title == null ? "" : original.title.trim();
+        baseTitle = baseTitle.replaceFirst(
+                "(?:\\s+-\\s+Kopie(?:\\s*\\(\\d+\\))?|\\s+\\(Variante \\d+\\))+$", "");
+
+        if (baseTitle.isBlank()) {
+            baseTitle = "Angebot";
         }
 
-        for (int copyNumber = 2; ; copyNumber++) {
-            copyTitle = baseTitle + " - Kopie (" + copyNumber + ")";
-            if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, copyTitle).count() == 0) {
-                return copyTitle;
+        for (int version = 2; ; version++) {
+            String title = baseTitle + " (Variante " + version + ")";
+            if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, title).count() == 0) {
+                return title;
             }
         }
     }
@@ -486,6 +487,7 @@ public class OfferService {
             position.einheit = input.einheit().strip();
             position.einzelPreis = unitPrice;
             position.positionsPreis = positionPrice;
+            position.discountRate = input.discountRate();
             position.reihenfolge = index + 1;
             position.type = input.type() != null ? input.type()
                     : position.type != null ? position.type : OfferPositionType.OTHER;
@@ -501,6 +503,11 @@ public class OfferService {
 
         offer.positions.clear();
         offer.positions.addAll(updatedPositions);
+        if (request.discount() != null
+                && updatedPositions.stream().anyMatch(position -> position.discountRate != null)) {
+            throw new jakarta.ws.rs.BadRequestException(
+                    "Bitte entweder einen Kategorienrabatt oder Positionsrabatte verwenden.");
+        }
         offer.setDiscount(request.discount());
         if (offer.discount() != null && offer.positions.stream().noneMatch(p -> p.type == offer.discountTarget)) {
             throw new jakarta.ws.rs.BadRequestException("Für die gewählte Rabattkategorie ist keine Position vorhanden.");

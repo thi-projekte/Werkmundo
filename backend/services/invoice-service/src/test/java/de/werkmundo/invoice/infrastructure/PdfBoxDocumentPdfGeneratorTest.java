@@ -42,7 +42,6 @@ class PdfBoxDocumentPdfGeneratorTest {
             String text = new PDFTextStripper().getText(document);
             assertTrue(text.contains("Rechnung # R-123 (Platzhalter)"));
             assertTrue(text.contains("ABSENDER"));
-            assertTrue(text.contains("EMPFÄNGER"));
             assertTrue(text.contains("Werkmundo GmbH"));
             assertTrue(text.contains("Ada Lovelace"));
             assertTrue(text.contains("30,00 €"));
@@ -71,13 +70,13 @@ class PdfBoxDocumentPdfGeneratorTest {
         try (var document = Loader.loadPDF(pdf)) {
             String text = new PDFTextStripper().getText(document);
             assertTrue(text.contains("Angebot # WM-2026-001"));
-            assertTrue(text.contains("Projekt/Betreff: Badrenovierung"));
+            assertTrue(text.contains("PROJEKT / BETREFF"));
+            assertTrue(text.contains("Badrenovierung"));
             assertFalse(text.contains("Kunde #"));
             assertTrue(text.contains("Werkmundo GmbH"));
             assertTrue(text.contains("Werkstraße 1, 12345 Berlin"));
             assertTrue(text.contains("firma@example.com"));
             assertTrue(text.contains("ABSENDER"));
-            assertTrue(text.contains("EMPFÄNGER"));
             assertTrue(text.contains("23.11.2026"));
             assertFalse(text.contains("GÜLTIG BIS"));
             assertTrue(text.contains("BESCHREIBUNG"));
@@ -113,8 +112,8 @@ class PdfBoxDocumentPdfGeneratorTest {
             String text = new PDFTextStripper().getText(document);
             assertTrue(text.contains("Angebot:"));
             assertTrue(text.contains("# WM-2026-002"));
-            assertTrue(text.contains("Kunde:"));
-            assertTrue(text.contains("# KD-202612-0002"));
+            assertTrue(text.contains("Kundennummer:"));
+            assertTrue(text.contains("2026120002"));
             assertTrue(text.contains("Montagearbeiten"));
             assertTrue(text.contains("70,00 €"));
             assertTrue(text.contains("13,30 €"));

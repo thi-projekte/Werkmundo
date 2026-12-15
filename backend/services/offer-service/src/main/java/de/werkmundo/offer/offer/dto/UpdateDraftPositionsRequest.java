@@ -33,11 +33,20 @@ public record UpdateDraftPositionsRequest(
             @DecimalMin("0")
             @Digits(integer = 13, fraction = 2)
             BigDecimal einzelPreis,
-            Long id,
-            de.werkmundo.offer.common.OfferPositionType type
+                       Long id,
+            de.werkmundo.offer.common.OfferPositionType type,
+            @jakarta.validation.constraints.DecimalMax("100")
+            @DecimalMin(value = "0", inclusive = false)
+            @Digits(integer = 3, fraction = 2)
+            BigDecimal discountRate
     ) {
         public Position(String bezeichnung, BigDecimal menge, String einheit, BigDecimal einzelPreis) {
-            this(bezeichnung, menge, einheit, einzelPreis, null, null);
+            this(bezeichnung, menge, einheit, einzelPreis, null, null, null);
+        }
+
+        public Position(String bezeichnung, BigDecimal menge, String einheit, BigDecimal einzelPreis,
+                Long id, de.werkmundo.offer.common.OfferPositionType type) {
+            this(bezeichnung, menge, einheit, einzelPreis, id, type, null);
         }
     }
 }

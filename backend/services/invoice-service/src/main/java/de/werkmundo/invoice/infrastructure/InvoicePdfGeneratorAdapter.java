@@ -63,7 +63,8 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                     requiredAmount(position, "menge"),
                     optionalText(position, "einheit"),
                     requiredAmount(position, "einzelPreis"),
-                    requiredAmount(position, "positionsPreis"), optionalText(position, "type")));
+                    requiredAmount(position, "positionsPreis"), optionalText(position, "type"),
+                    position.hasNonNull("discountRate") ? requiredAmount(position, "discountRate") : null));
         }
 
         JsonNode details = invoiceDraft.get("details");

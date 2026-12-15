@@ -583,3 +583,147 @@
 }
 .wm-position-type { display: grid; gap: 3px; margin-top: 6px; font-size: 11px; }
 .wm-position-type select { min-width: 0; font-size: 12px; }
+
+
+/* Keep offer positions in rows and let the table scroll on narrow screens. */
+.wm-offer-lines-panel .wm-offer-edit-table {
+  display: table;
+  min-width: 39rem;
+  font-size: 0.875rem;
+}
+
+.wm-offer-lines-panel .wm-offer-edit-table th {
+  font-size: 0.8rem;
+}
+
+.wm-offer-lines-panel .wm-offer-edit-table th:nth-child(3),
+.wm-offer-lines-panel .wm-offer-edit-table th:nth-child(4) {
+  width: 4.25rem;
+}
+
+.wm-offer-lines-panel .wm-offer-edit-table th:nth-child(5) {
+  width: 5.5rem;
+}
+
+.wm-offer-lines-panel .wm-offer-edit-table th:nth-child(6) {
+  width: 7rem;
+}
+
+@media (max-width: 850px) {
+  .wm-offer-lines-panel .wm-offer-edit-table thead {
+    position: static;
+    display: table-header-group;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .wm-offer-lines-panel .wm-offer-edit-table tbody {
+    display: table-row-group;
+  }
+
+  .wm-offer-lines-panel .wm-offer-edit-table tbody tr {
+    display: table-row;
+  }
+
+  .wm-offer-lines-panel .wm-offer-edit-table td {
+    padding: 0 3px;
+  }
+}
+
+.wm-offer-lines-panel .wm-offer-edit-table th:nth-child(6),
+.wm-offer-lines-panel .wm-offer-edit-table td.wm-offer-line-total {
+  text-align: center;
+}
+
+.wm-offer-lines-panel .wm-offer-edit-table td.wm-offer-line-total {
+  padding-inline: 0.5rem;
+}
+
+.wm-offer-lines-panel .wm-offer-edit-table td:last-child {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.wm-offer-meta-card {
+  align-items: start;
+  gap: 0.75rem 1rem;
+}
+
+.wm-offer-meta-card > span:not(:first-child) {
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.wm-offer-meta-card small {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+.wm-offer-meta-card strong,
+.wm-offer-meta-card input {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.125rem;
+}
+
+.wm-offer-meta-card input {
+  padding: 0;
+}
+
+@media (min-width: 1251px) {
+  .wm-offer-meta-card {
+    grid-template-columns: 38px repeat(6, minmax(0, 1fr));
+  }
+}
+
+.wm-offer-position-discounts {
+  margin-block: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid #d5d4d8;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.wm-offer-position-discounts summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.wm-offer-position-discounts-scroll {
+  max-height: 15rem;
+  margin-top: 0.5rem;
+  overflow: auto;
+}
+
+.wm-offer-position-discounts table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.wm-offer-position-discounts th,
+.wm-offer-position-discounts td {
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid #e8e5eb;
+  text-align: left;
+}
+
+.wm-offer-position-discounts th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  white-space: nowrap;
+}
+
+.wm-offer-position-discounts input {
+  box-sizing: border-box;
+  width: 4.5rem;
+  padding: 0.375rem;
+  border: 1px solid #d5d4d8;
+  border-radius: 5px;
+  font: inherit;
+  text-align: right;
+}
