@@ -3,7 +3,7 @@ FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /usr/src/app
 
 # Wir erstellen eine minimale settings.xml
-RUN echo '<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"><profiles></profiles></settings>' > /usr/src/app/clean-settings.xml
+COPY maven-deploy-settings.xml /usr/src/app/clean-settings.xml
 
 # SSL-Prüfung deaktivieren (notwendig für Netzwerke mit SSL-Interception/Proxy)
 ENV MAVEN_OPTS="-Dmaven.wagon.http.ssl.insecure=true -Dmaven.wagon.http.ssl.allowall=true -Dmaven.wagon.http.ssl.ignore.validity.dates=true"
