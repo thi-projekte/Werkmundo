@@ -1,10 +1,14 @@
+import { CashDiscountFields } from "./CashDiscountFields";
+import { cashDiscountSummary } from "../../Model/document/cashDiscount";
+import { discountAmount, discountLabel, roundMoney } from "../../Model/document/discount";
 /// <reference path="../../vite-env.d.ts" />
 import "../dashboard/components/dashboard.css";
 import "../offer/offerReview.css";
 import "./invoice.css";
 import { useEffect, useRef, useState } from "react";
 import { FileText, UserRound } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import ConfirmationDialog from "./ConfirmationDialog";
 import {
   getInvoice,
   InvoiceValidationError,
@@ -19,6 +23,7 @@ import {
   type InvoicePositionRecord,
   type InvoiceRecord,
   type DocumentSendAttempt,
+  updateInvoiceProjectName,
 } from "../../infrastructure/api/documentApi";
 import { getOffer } from "../../infrastructure/api/offerApi";
 import { getCurrentUser } from "../../infrastructure/api/userApi";
@@ -29,13 +34,26 @@ const euro = new Intl.NumberFormat("de-DE", {
 });
 
 
+function invoicePositionDiscount(position: InvoicePositionRecord): number {
+  return roundMoney(Number(position.positionsPreis ?? 0) * (position.discountRate ?? 0) / 100);
+}
+
 export function InvoiceView() {
   const { invoiceId = "" } = useParams();
+  const navigate = useNavigate();
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [invoice, setInvoice] = useState<InvoiceRecord | null>(null);
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
   const [pdfUrl, setPdfUrl] = useState("");
   const [previewError, setPreviewError] = useState("");
+  const [pendingDiscounts, setPendingDiscounts] = useState<Record<number, string>>({});
+  const [positionDiscountError, setPositionDiscountError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
@@ -45,6 +63,7 @@ export function InvoiceView() {
   const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
   const [sendHistoryError, setSendHistoryError] = useState("");
   const attemptIdRef = useRef<string | null>(null);
+  const persistedProjectNameRef = useRef<string | null>(null);
   const editable = Boolean(invoice && !invoice.rechnungsnummer);
   const latestSendAttempt = sendAttempts[0];
   const sendInProgress = latestSendAttempt?.result === "IN_PROGRESS";
@@ -53,6 +72,7 @@ export function InvoiceView() {
     let active = true;
     setInvoice(null);
     setTitle("");
+    persistedProjectNameRef.current = null;
     setError("");
     setSendAttempts([]);
     setSendHistoryError("");
@@ -98,7 +118,12 @@ export function InvoiceView() {
         }
 
         const offer = await getOffer(record.offerBusinessKey).catch(() => null);
-        if (active) setTitle(offer?.title || "");
+        if (active) {
+          const projectName = record.projectName ?? offer?.title ?? "";
+          persistedProjectNameRef.current = record.projectName ?? null;
+          setTitle(projectName);
+          setInvoice((current) => current && ({ ...current, projectName }));
+        }
       } catch {
         if (active) setError("Die Rechnung konnte nicht geladen werden.");
       }
@@ -145,9 +170,11 @@ export function InvoiceView() {
   }, [invoice, legacyIssuer]);
 
   const netAmount = Number(invoice?.gesamtPreis ?? 0);
-  const taxAmount = Number((netAmount * 0.19).toFixed(2));
+  const taxAmount = roundMoney(netAmount * 0.19);
+  const cashSummary = cashDiscountSummary(roundMoney(netAmount + taxAmount), invoice?.cashDiscount, invoice?.details?.invoiceDate);
 
-  function changePositions(positions: InvoicePositionRecord[]) {
+  function changePositions(positions: InvoicePositionRecord[], discount: InvoiceRecord["discount"] = invoice?.discount) {
+    setPendingDiscounts({});
     setDirty(true);
     setNotice("");
     setInvoice((current) => {
@@ -155,20 +182,42 @@ export function InvoiceView() {
 
       const recalculated = positions.map((position) => ({
         ...position,
-        positionsPreis: Number(
-          (Number(position.menge) * Number(position.einzelPreis)).toFixed(2),
-        ),
+        positionsPreis: roundMoney(Number(position.menge) * Number(position.einzelPreis)),
       }));
 
       return {
         ...current,
         positions: recalculated,
-        gesamtPreis: recalculated.reduce(
+        discount,
+        gesamtPreis: roundMoney(recalculated.reduce(
           (sum, position) => sum + Number(position.positionsPreis),
           0,
-        ),
+        ) - (discount ? discountAmount(discount, recalculated)
+          : recalculated.reduce((sum, position) => sum + invoicePositionDiscount(position), 0))),
       };
     });
+  }
+
+  async function persistProjectName() {
+    if (!invoice || !editable) return;
+    const projectName = title.trim();
+    if (projectName === (persistedProjectNameRef.current ?? "")) return;
+
+    try {
+      const updated = await updateInvoiceProjectName(invoice.id, projectName);
+      persistedProjectNameRef.current = updated.projectName ?? null;
+      setInvoice((current) => current && ({
+        ...current,
+        projectName: updated.projectName,
+      }));
+      setTitle(updated.projectName ?? "");
+      setActionError("");
+      setNotice("Projekt/Betreff gespeichert.");
+    } catch (failure: unknown) {
+      setActionError(
+        failure instanceof Error ? failure.message : "Projekt/Betreff konnte nicht gespeichert werden.",
+      );
+    }
   }
 
   async function submitInvoice(send: boolean) {
@@ -186,17 +235,26 @@ export function InvoiceView() {
     setNotice("");
 
     try {
+      const invoiceWithProjectName = {
+        ...invoice,
+        projectName: title.trim() || null,
+      };
       if (!send) {
-        setInvoice(await saveInvoicePositions(invoice.id, invoice));
+        const saved = await saveInvoicePositions(invoice.id, invoiceWithProjectName);
+        setInvoice(saved);
+        setTitle(saved.projectName ?? "");
+        persistedProjectNameRef.current = saved.projectName ?? null;
         setDirty(false);
         setNotice("Rechnung gespeichert.");
         return;
       }
 
-      let prepared = invoice;
+      let prepared: InvoiceRecord = invoiceWithProjectName;
       if (!prepared.rechnungsnummer) {
-        prepared = await prepareInvoiceSending(invoice.id, invoice);
+        prepared = await prepareInvoiceSending(invoice.id, invoiceWithProjectName);
         setInvoice(prepared);
+        setTitle(prepared.projectName ?? "");
+        persistedProjectNameRef.current = prepared.projectName ?? null;
         setDirty(false);
       }
 
@@ -244,6 +302,8 @@ export function InvoiceView() {
         setFieldErrors(failure.fieldErrors);
         if (failure.invoice) {
           setInvoice(failure.invoice);
+          setTitle(failure.invoice.projectName ?? "");
+          persistedProjectNameRef.current = failure.invoice.projectName ?? null;
           setDirty(false);
         }
       }
@@ -253,6 +313,38 @@ export function InvoiceView() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function requestInvoiceSend() {
+    if (!invoice || busy || sendInProgress) return;
+    if (latestSendAttempt?.result === "UNKNOWN") {
+      void submitInvoice(true);
+      return;
+    }
+    const resend = Boolean(invoice.sentAt) || sendAttempts.length > 0;
+    setConfirmation({
+      title: resend ? "Rechnung erneut versenden?" : "Rechnung versenden?",
+      description: resend ? "Der E-Mail-Versand der Rechnung wird erneut angestoßen." : editable ? "Die Rechnung wird für den Versand vorbereitet und per E-Mail an den Kunden versendet. Nach Vergabe der Rechnungsnummer ist eine Bearbeitung nicht mehr möglich." : "Die Rechnung wird per E-Mail an den Kunden versendet.",
+      confirmLabel: resend ? "Erneut versenden" : "Versenden",
+      onConfirm: () => void submitInvoice(true),
+    });
+  }
+
+  function requestRemovePosition(index: number) {
+    if (!invoice || !editable || busy) return;
+    const position = invoice.positions[index];
+    if (!position) return;
+    const remove = () => changePositions(invoice.positions.filter((_, i) => i !== index));
+    if (!String(position.bezeichnung ?? "").trim() && !String(position.einheit ?? "").trim() && Number(position.menge) === 1 && Number(position.einzelPreis) === 0) {
+      remove();
+      return;
+    }
+    setConfirmation({
+      title: "Position entfernen?",
+      description: "Die Position wird aus dem Rechnungsentwurf entfernt.",
+      confirmLabel: "Entfernen",
+      onConfirm: remove,
+    });
   }
 
   function issuerFor(record: InvoiceRecord) {
@@ -307,13 +399,35 @@ export function InvoiceView() {
 
   return (
     <div className="dashboard-page wm-dashboard wm-offer-edit-page">
+      {confirmation && (
+        <ConfirmationDialog
+          title={confirmation.title}
+          description={confirmation.description}
+          confirmLabel={confirmation.confirmLabel}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => {
+            setConfirmation(null);
+            confirmation.onConfirm();
+          }}
+        />
+      )}
       <header className="wm-dashboard-heading">
         <div>
           <p className="wm-dashboard-kicker">Dashboard / Rechnung bearbeiten</p>
           <h1>Rechnung <span>bearbeiten</span></h1>
         </div>
 
-        <Link className="wm-back-link" to="/dokumente?tab=rechnungen">
+        <Link className="wm-back-link" to="/dokumente?tab=rechnungen"
+          onClick={(event) => {
+            if (!dirty || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            setConfirmation({
+              title: "Änderungen verwerfen?",
+              description: "Nicht gespeicherte Änderungen gehen verloren, wenn du diese Seite verlässt.",
+              confirmLabel: "Verwerfen",
+              onConfirm: () => navigate("/dokumente?tab=rechnungen"),
+            });
+          }}>
           Zurück zu Dokumenten
         </Link>
       </header>
@@ -330,7 +444,7 @@ export function InvoiceView() {
 
       {invoice && (
         <>
-          <section className="wm-offer-meta-card">
+          <section className="wm-offer-meta-card wm-invoice-meta-card">
             <span className="wm-customer-summary-icon">
               <UserRound size={20} aria-hidden="true" />
             </span>
@@ -340,19 +454,35 @@ export function InvoiceView() {
             </span>
             <span>
               <small>Projekt/Betreff</small>
-              <strong>{title || `Rechnung ${invoice.rechnungsnummer}`}</strong>
+              <input
+                aria-label="Projekt/Betreff"
+                maxLength={255}
+                value={title}
+                disabled={!editable || busy}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  setNotice("");
+                }}
+                onBlur={() => void persistProjectName()}
+              />
             </span>
             <span>
               <small>Rechnungsnummer</small>
               <strong>{invoice.rechnungsnummer || "–"}</strong>
             </span>
             <span>
-              <small>Datum</small>
-              <strong>{new Date(invoice.createdAt).toLocaleDateString("de-DE")}</strong>
+              <small>Kundennummer</small>
+              <strong>{invoice.kundendaten?.kundennummer?.replace(/^KD-(\d+)-(\d+)$/, "$1$2") || "–"}</strong>
+            </span>
+            <span>
+              <small>Rechnungsdatum</small>
+              <strong>{new Date(invoice.details?.invoiceDate || invoice.createdAt).toLocaleDateString("de-DE")}</strong>
             </span>
           </section>
 
-          {(editable || invoice.details) && <section className="wm-invoice-details" aria-label="Rechnungsangaben">
+          {(editable || invoice.details) && <details className="wm-invoice-details-toggle">
+            <summary>Rechnungsangaben</summary>
+            <div className="wm-invoice-details">
             <fieldset><legend>Rechnungssteller</legend>
               {detailInput("name", "Name / Firma")}
               {detailInput("street", "Straße")}{detailInput("houseNumber", "Hausnummer")}
@@ -370,8 +500,10 @@ export function InvoiceView() {
               {detailInput("serviceDate", "Leistungsdatum", "date")}
               <p>EUR · Umsatzsteuer 19 %</p>
             </fieldset>
-          </section>}
-          <section className="wm-offer-edit-grid">
+            </div>
+          </details>
+          }
+          <section className="wm-offer-edit-grid wm-invoice-edit-grid">
             <div className="wm-offer-lines-panel">
               <div className="wm-section-heading">
                 <h2><FileText size={17} aria-hidden="true" /> Positionen</h2>
@@ -385,9 +517,9 @@ export function InvoiceView() {
                       <th>Bezeichnung</th>
                       <th>Menge</th>
                       <th>Einheit</th>
-                      <th>Einzelpreis</th>
+                      <th>Einzelpreis (€)</th>
                       <th>Gesamt</th>
-                      <th>Aktionen</th>
+                      <th><span className="wm-sr-only">Aktionen</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -430,11 +562,16 @@ export function InvoiceView() {
                           </td>
                           <td className="wm-offer-line-total">
                             {euro.format(Number(position.positionsPreis))}
+                            {position.discountRate != null && (
+                              <small style={{ display: "block" }}>
+                                −{euro.format(invoicePositionDiscount(position))}
+                              </small>
+                            )}
                           </td>
                           <td>
                             <button type="button" className="wm-icon-button wm-delete-position"
                               aria-label={`Position ${index + 1} entfernen`} disabled={!editable || busy}
-                              onClick={() => changePositions(invoice.positions.filter((_, i) => i !== index))}>
+                              onClick={() => requestRemovePosition(index)}>
                               ×
                             </button>
                           </td>
@@ -443,7 +580,7 @@ export function InvoiceView() {
                     })}
                     {invoice.positions.length === 0 && (
                       <tr>
-                        <td className="wm-empty-cell" colSpan={6}>
+                        <td className="wm-empty-cell" colSpan={7}>
                           Keine Positionen vorhanden.
                         </td>
                       </tr>
@@ -470,7 +607,7 @@ export function InvoiceView() {
 
               <div className={`wm-offer-preview${pdfUrl ? " wm-offer-preview-pdf" : ""}`}>
                 {pdfUrl ? (
-                  <iframe title="Rechnungsvorschau" src={`${pdfUrl}#toolbar=0&view=Fit`} />
+                  <iframe title="Rechnungsvorschau" src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`} />
                 ) : (
                   <p role={previewError ? "alert" : "status"}>
                     {previewError || (invoice.positions.length
@@ -480,16 +617,78 @@ export function InvoiceView() {
                 )}
               </div>
 
+              {editable && invoice.positions.length > 0 && (
+                <details className="wm-offer-position-discounts">
+                  <summary>Rabatt hinzufügen</summary>
+                  {invoice.discount && <p>Beim Anwenden wird der bisherige Kategorienrabatt ersetzt.</p>}
+                  <div className="wm-offer-position-discounts-scroll">
+                    <table>
+                      <thead><tr><th scope="col">Pos.</th><th scope="col">Bezeichnung</th><th scope="col">Rabatt (%)</th></tr></thead>
+                      <tbody>
+                        {invoice.positions.map((position, index) => (
+                          <tr key={position.id ?? index}>
+                            <td>{index + 1}</td>
+                            <td>{position.bezeichnung || "Unbenannte Position"}</td>
+                            <td>
+                              <input aria-label={`Rabatt für Position ${index + 1}`} inputMode="decimal" disabled={busy}
+                                value={pendingDiscounts[index] ?? String(position.discountRate ?? "").replace(".", ",")}
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  setPendingDiscounts((current) => ({ ...current, [index]: value }));
+                                }} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {positionDiscountError && <p role="alert">{positionDiscountError}</p>}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.75rem" }}>
+                    <button className="wm-button wm-button-primary" type="button"
+                      disabled={busy || !Object.keys(pendingDiscounts).length}
+                      onClick={() => {
+                        const values = Object.values(pendingDiscounts).map((value) => value.trim());
+                        if (values.some((value) => value && (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(value)
+                            || Number(value.replace(",", ".")) > 100))) {
+                          setPositionDiscountError("Gib einen Rabatt von 0 bis 100 % mit höchstens zwei Nachkommastellen ein.");
+                          return;
+                        }
+                        changePositions(invoice.positions.map((position, index) =>
+                          pendingDiscounts[index] === undefined ? position : {
+                            ...position,
+                            discountRate: Number(pendingDiscounts[index].trim().replace(",", ".")) || null,
+                          },
+                        ), null);
+                        setPositionDiscountError("");
+                      }}>Rabatt anwenden</button>
+                    <button className="wm-button wm-button-secondary" type="button" disabled={busy}
+                      onClick={() => {
+                        changePositions(invoice.positions.map((position) => ({ ...position, discountRate: null })), null);
+                        setPositionDiscountError("");
+                      }}>Alle Rabatte entfernen</button>
+                  </div>
+                </details>
+              )}
+              <CashDiscountFields value={invoice.cashDiscount} disabled={!editable || busy} onChange={cashDiscount => {
+                setInvoice({...invoice, cashDiscount}); setDirty(true); setNotice("");
+              }} />
+              {fieldError("cashDiscount.days")}
               {fieldError("gesamtPreis")}
               <div className="wm-offer-summary">
+                {invoice.discount && <><p><span>Zwischensumme</span><strong>{euro.format(netAmount + discountAmount(invoice.discount, invoice.positions))}</strong></p><p><span>{discountLabel(invoice.discount)}</span><strong>−{euro.format(discountAmount(invoice.discount, invoice.positions))}</strong></p></>}
                 <p><span>Netto</span><strong>{euro.format(netAmount)}</strong></p>
-                <p><span>Umsatzsteuer (19 %)</span><strong>{euro.format(taxAmount)}</strong></p>
+                <p><span>MwSt. (19 %)</span><strong>{euro.format(taxAmount)}</strong></p>
                 <p className="wm-offer-grand-total">
                   <span>Gesamtbetrag</span>
                   <strong>{euro.format(netAmount + taxAmount)}</strong>
                 </p>
               </div>
 
+              {invoice.cashDiscount && <p className="wm-dashboard-feedback" role="note">
+                {cashSummary
+                  ? `Bei Zahlung bis ${cashSummary.deadline} (${invoice.cashDiscount.days} Tage ab Rechnungsdatum) ${invoice.cashDiscount.rate} % Skonto: Zahlbetrag ${euro.format(cashSummary.payable)}.`
+                  : "Bitte prüfe Rechnungsdatum, Skontosatz und Skontofrist."}
+              </p>}
               {pdfUrl && (
                 <a
                   className="wm-preview-download"
@@ -515,7 +714,7 @@ export function InvoiceView() {
               type="button"
               className="wm-button wm-button-primary"
               disabled={busy || sendInProgress}
-              onClick={() => void submitInvoice(true)}
+              onClick={requestInvoiceSend}
             >
               {busy
                 ? "Versand läuft …"

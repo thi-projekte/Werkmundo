@@ -61,6 +61,29 @@ class PostgresInvoiceRepositoryTest {
     }
 
     @Test
+    void rollsBackInvoiceAndDiscountWhenStoringPositionsFails() {
+        for (boolean idempotent : List.of(false, true)) {
+            // Der Datenbankfehler entsteht erst nach Rechnungskopf und Rabatt.
+            var source = invoice(List.of(position(-1, "Ungültige Reihenfolge", "2.0000")));
+            var discount = new de.werkmundo.invoice.domain.Discount(
+                    new BigDecimal("10.00"), InvoicePositionType.MATERIAL);
+            var discounted = new Invoice(source.id(), source.ownerId(), source.offerBusinessKey(),
+                    source.rechnungsnummer(), source.kundendaten(), new BigDecimal("22.50"),
+                    source.createdAt(), source.updatedAt(), source.positions(), source.status(), discount);
+
+            assertThrows(IllegalStateException.class, () -> {
+                if (idempotent) {
+                    repository().insertOrGet(discounted, UUID.randomUUID());
+                } else {
+                    repository().insert(discounted);
+                }
+            });
+            assertTrue(repository().findById(discounted.id(), owner).isEmpty());
+            assertTrue(repository().findByOwner(owner).isEmpty());
+        }
+    }
+
+    @Test
     void storesAndReloadsInvoiceWithOrderedPositions() {
         // Absichtlich unsortiert: Das Repository soll nach Reihenfolge laden.
         Invoice invoice = invoice(List.of(

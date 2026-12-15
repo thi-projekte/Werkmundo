@@ -1,12 +1,21 @@
+import type {CashDiscount} from "../../Model/document/cashDiscount";
+import type { Discount } from "../../Model/document/discount";
 import { authorizedFetch, authorizedJson, ApiError } from "../http/apiClient";
 import type { OfferRecord } from "./offerApi";
 
 export type InvoiceRecord = {
+  cashDiscount?: CashDiscount | null;
+  cashDiscountDeadline?: string | null;
+  cashDiscountAmount?: number | null;
+  cashDiscountPayable?: number | null;
+  discount?: Discount | null;
+  discountAmount?: number;
   details?: InvoiceDetails | null;
   id: number;
   rechnungsnummer: string | null;
   sentAt?: string | null;
   offerBusinessKey: string;
+  projectName?: string | null;
   gesamtPreis: number | string;
   createdAt: string;
   positions: InvoicePositionRecord[];
@@ -18,6 +27,7 @@ export type InvoiceRecord = {
     hausnummer?: string;
     plz?: string;
     ort?: string;
+    kundennummer?: string;
   };
 };
 
@@ -34,6 +44,8 @@ export class InvoiceValidationError extends Error {
 }
 
 export type InvoicePositionRecord = {
+  discountRate?: number | null;
+  type?: string;
   bezeichnung: string | null;
   menge: number | string | null;
   einheit?: string;
@@ -52,14 +64,19 @@ export type InvoiceIssuer = {
   name: string;
   address: string;
   email: string;
+  customerNumber?: string;
 };
 
 export type OfferDocumentSnapshot = {
+  discount?: Discount | null;
   documentDate: string;
   referenceNumber: string;
+  projectName?: string;
   issuer: InvoiceIssuer;
   customer: InvoiceIssuer;
   items: {
+    type?: string;
+    discountRate?: number | null;
     description: string;
     quantity: number;
     unit: string;
@@ -123,14 +140,21 @@ export function getInvoice(invoiceId: string): Promise<InvoiceRecord> {
 
 export type InvoicePositionInput = Pick<
   InvoicePositionRecord,
-  "id" | "bezeichnung" | "menge" | "einheit" | "einzelPreis"
+  "id" | "bezeichnung" | "menge" | "einheit" | "einzelPreis" | "type"
 >;
 
 async function updateInvoice(id: number, action: "positions" | "prepare-send", invoice: InvoiceRecord) {
   const response = await authorizedFetch(`${offerServiceUrl}/rechnungen/${id}/${action}`, {
     method: action === "positions" ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ positions: invoice.positions, details: invoice.details, kundendaten: invoice.kundendaten }),
+    body: JSON.stringify({
+      positions: invoice.positions,
+      details: invoice.details,
+      kundendaten: invoice.kundendaten,
+      projectName: invoice.projectName,
+      discount: invoice.discount ?? null,
+      cashDiscount: invoice.cashDiscount ?? null,
+    }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -144,6 +168,14 @@ async function updateInvoice(id: number, action: "positions" | "prepare-send", i
 
 export function saveInvoicePositions(id: number, invoice: InvoiceRecord) {
   return updateInvoice(id, "positions", invoice);
+}
+
+export function updateInvoiceProjectName(id: number, projectName: string): Promise<InvoiceRecord> {
+  return authorizedJson<InvoiceRecord>(`${offerServiceUrl}/rechnungen/${id}/project-name`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ projectName }),
+  });
 }
 
 export function prepareInvoiceSending(id: number, invoice: InvoiceRecord) {
