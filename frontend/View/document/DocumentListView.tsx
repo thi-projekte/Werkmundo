@@ -491,7 +491,7 @@ export function DocumentListView() {
                     <span className="wm-doc-actions">
                       <button
                         type="button"
-                        className="wm-offer-decision"
+                        className="wm-offer-decision wm-offer-decision-duplicate"
                         title="Angebot duplizieren"
                         aria-label={`${offer.title || "Angebot"} duplizieren`}
                         disabled={duplicatingOffer !== null}
@@ -527,7 +527,7 @@ export function DocumentListView() {
                       </button>
                       <button
                         type="button"
-                        className="wm-offer-decision wm-offer-decision-reject"
+                        className="wm-offer-decision wm-offer-decision-reject wm-offer-decision-delete"
                         title={offer.status === "ENTWURF" ? "Entwurf löschen" : "Nur Entwürfe können gelöscht werden"}
                         aria-label={`${offer.title || "Angebot"} löschen`}
                         disabled={deletingOffer || offer.status !== "ENTWURF"}
