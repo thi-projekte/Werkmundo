@@ -549,15 +549,6 @@ export function DocumentListView() {
             </ul>
           </div>
         ) : (
-<<<<<<< HEAD
-          <ul className="wm-document-items">
-            {filteredInvoices.map((invoice) => {
-              const offer = offersByKey.get(invoice.offerBusinessKey);
-              const status = invoiceStatus(invoice);
-              const customer = offer
-                ? customersById.get(String(offer.customerId))
-                : undefined;
-=======
           <div className="wm-doc-table">
             <div className="wm-doc-head wm-doc-grid-invoice" aria-hidden="true">
               <span>Rechnung</span>
@@ -570,13 +561,13 @@ export function DocumentListView() {
             <ul className="wm-doc-list">
               {filteredInvoices.map((invoice) => {
                 const offer = offersByKey.get(invoice.offerBusinessKey);
+                const status = invoiceStatus(invoice);
                 const customer = offer
                   ? customersById.get(String(offer.customerId))
                   : undefined;
                 const subtitle = [invoiceCustomerLabel(invoice), customer?.companyName?.trim()]
                   .filter(Boolean)
                   .join(" · ");
->>>>>>> f6b751ae620a28075c7fa92ae508d5d8f24ea15b
 
                 return (
                   <li key={invoice.id} className="wm-doc-row wm-doc-grid-invoice">
@@ -596,17 +587,9 @@ export function DocumentListView() {
                     <span className="wm-doc-cell" data-label="Erstellt">
                       {formatDate(invoice.createdAt)}
                     </span>
-<<<<<<< HEAD
-
-                    <span className="wm-offer-document-meta">
-                      <small>Status</small>
+                    <span className="wm-doc-cell" data-label="Status">
                       <span className={`wm-document-status wm-status-${status.toLowerCase()}`}>
                         {statusLabel(status)}
-=======
-                    <span className="wm-doc-cell" data-label="Status">
-                      <span className="wm-document-status">
-                        {statusLabel(invoiceStatus(invoice))}
->>>>>>> f6b751ae620a28075c7fa92ae508d5d8f24ea15b
                       </span>
                     </span>
                     <span className="wm-doc-cell wm-doc-amount" data-label="Betrag">
