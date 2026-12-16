@@ -456,6 +456,22 @@ public class OfferResource {
         return Response.ok(response).build();
     }
 
+    @PUT
+    @Path("/offers/{businessKey}/title")
+    @RolesAllowed("OWNER")
+    public Response updateDraftTitle(
+            @PathParam("businessKey") String businessKey,
+            @Valid UpdateOfferTitleRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Ein Anfrageinhalt ist erforderlich");
+        }
+        OfferResponse response = offerService.updateDraftTitle(
+                businessKey,
+                jwt.getSubject(),
+                request);
+        return Response.ok(response).build();
+    }
+
 
 
     @PUT

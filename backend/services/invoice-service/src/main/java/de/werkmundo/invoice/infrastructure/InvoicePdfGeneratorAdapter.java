@@ -63,7 +63,8 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                     requiredAmount(position, "menge"),
                     optionalText(position, "einheit"),
                     requiredAmount(position, "einzelPreis"),
-                    requiredAmount(position, "positionsPreis")));
+                    requiredAmount(position, "positionsPreis"), optionalText(position, "type"),
+                    position.hasNonNull("discountRate") ? requiredAmount(position, "discountRate") : null));
         }
 
         JsonNode details = invoiceDraft.get("details");
@@ -88,7 +89,8 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                 new Party(
                         join(customer, "vorname", "nachname"),
                         join(customer, "strasse", "hausnummer", "plz", "ort"),
-                        optionalText(customer, "email")),
+                        optionalText(customer, "email"),
+                        optionalText(customer, "kundennummer")),
                 items,
                 netAmount,
                 List.of(new TaxLine("MwSt. (19 %)", taxRate, taxAmount)),
@@ -100,7 +102,27 @@ public class InvoicePdfGeneratorAdapter implements InvoicePdfGenerator {
                             ? "" : " · Steuernummer: " + optionalText(details, "taxNumber"))
                         + (optionalText(details, "vatId") == null || optionalText(details, "vatId").isBlank()
                             ? "" : " · USt-IdNr.: " + optionalText(details, "vatId")),
-                null);
+                null,
+                optionalText(invoiceDraft, "projectName"),
+                readDiscount(invoiceDraft.get("discount")),
+                readCashDiscount(invoiceDraft.get("cashDiscount")));
+    }
+
+    private static de.werkmundo.invoice.document.domain.CashDiscount readCashDiscount(JsonNode node) {
+        if (node == null || node.isNull()) return null;
+        JsonNode days = node.get("days");
+        if (days == null || !days.isIntegralNumber() || !days.canConvertToInt()) {
+            throw new BadRequestException("Skontofrist muss eine ganze Tageszahl sein.");
+        }
+        return new de.werkmundo.invoice.document.domain.CashDiscount(requiredAmount(node, "rate"), days.intValue());
+    }
+
+    private static de.werkmundo.invoice.domain.Discount readDiscount(JsonNode node) {
+        if (node == null || node.isNull()) return null;
+        try {
+            return new de.werkmundo.invoice.domain.Discount(requiredAmount(node, "rate"),
+                    de.werkmundo.invoice.domain.InvoicePositionType.valueOf(requiredText(node, "target")));
+        } catch (IllegalArgumentException ex) { throw new BadRequestException("Ungültiger Rabatt.", ex); }
     }
 
     private static Party optionalParty(JsonNode party) {

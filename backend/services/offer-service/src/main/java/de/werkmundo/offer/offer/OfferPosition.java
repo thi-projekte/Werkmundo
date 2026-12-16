@@ -30,6 +30,21 @@ public class OfferPosition extends BaseEntity {
 
     @Column(precision = 15, scale = 2)
     public BigDecimal positionsPreis;
+
+    @Column(name = "discount_rate", precision = 5, scale = 2)
+    public BigDecimal discountRate;
+
+    public BigDecimal discountAmount() {
+        return calculateDiscount(positionsPreis, discountRate);
+    }
+
+    static BigDecimal calculateDiscount(BigDecimal lineTotal, BigDecimal rate) {
+        if (lineTotal == null || rate == null) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        return lineTotal.multiply(rate).movePointLeft(2)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+    }
     public Integer reihenfolge;
 
     @Enumerated(EnumType.STRING)

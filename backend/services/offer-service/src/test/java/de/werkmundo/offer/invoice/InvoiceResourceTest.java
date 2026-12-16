@@ -52,6 +52,7 @@ class InvoiceResourceTest {
         // Kundendaten-Mock für alle Tests
         CustomerDTO customer = new CustomerDTO();
         customer.id = 1L;
+        customer.customerNumber = "KD-202612-0001";
         customer.email = "max.mustermann@example.com";
         customer.firstName = "Max";
         customer.lastName = "Mustermann";
@@ -78,6 +79,7 @@ class InvoiceResourceTest {
         offer.businessKey = "angebot-" + UUID.randomUUID();
         offer.status = status;
         offer.annahmeToken = UUID.randomUUID().toString();
+        offer.title = "Badrenovierung";
 
         if (withPositions) {
             OfferPosition pos1 = new OfferPosition();
@@ -137,10 +139,12 @@ class InvoiceResourceTest {
                 .body("id", notNullValue())
                 .body("rechnungsnummer", org.hamcrest.Matchers.nullValue())
                 .body("offerBusinessKey", equalTo(businessKey))
+                .body("projectName", equalTo("Badrenovierung"))
                 .body("kundendaten", notNullValue())
                 .body("kundendaten.vorname", equalTo("Max"))
                 .body("kundendaten.nachname", equalTo("Mustermann"))
                 .body("kundendaten.ort", equalTo("München"))
+                .body("kundendaten.kundennummer", equalTo("KD-202612-0001"))
                 .body("positions", hasSize(positionCount))
                 .extract()
                 .path("id");
@@ -152,8 +156,38 @@ class InvoiceResourceTest {
             Invoice invoice = Invoice.findById(invoiceId.longValue());
             assertNotNull(invoice);
             assertEquals(businessKey, invoice.offerBusinessKey);
+            assertEquals("Badrenovierung", invoice.projectName);
             assertEquals(positionCount, invoice.positions.size());
             org.junit.jupiter.api.Assertions.assertNull(invoice.rechnungsnummer);
+        });
+    }
+
+    @Test
+    void shouldSaveProjectNameOnInvoiceDraft() {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        Number invoiceId = given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("businessKey", offer.businessKey))
+                .when()
+                .post("/rechnungen")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("projectName", "Neues Projekt"))
+                .when()
+                .put("/rechnungen/" + invoiceId + "/project-name")
+                .then()
+                .statusCode(200)
+                .body("projectName", equalTo("Neues Projekt"));
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Invoice invoice = Invoice.findById(invoiceId.longValue());
+            assertNotNull(invoice);
+            assertEquals("Neues Projekt", invoice.projectName);
         });
     }
 
@@ -191,6 +225,99 @@ class InvoiceResourceTest {
                         .extract()
                         .path("id");
         }
+
+    @Test
+    void carriesCategoryDiscountThroughAcceptedSnapshotAndEditableInvoice() {
+        Offer offer = createOffer(Offer.STATUS_ENTWURF, false);
+        var positions = List.of(
+                Map.of("bezeichnung","Material", "menge",2,"einheit","Stk.","einzelPreis",50,"type","MATERIAL"),
+                Map.of("bezeichnung","Arbeit", "menge",3,"einheit","Std.","einzelPreis",20,"type","ARBEITSZEIT"),
+                Map.of("bezeichnung","Anfahrt", "menge",1,"einheit","Pauschal","einzelPreis",10,"type","ANFAHRT"));
+        given().contentType(ContentType.JSON).body(Map.of("positions",positions,"discount",Map.of("rate",10,"target","MATERIAL")))
+                .put("/offers/"+offer.businessKey+"/draft-positions").then().statusCode(200)
+                .body("gesamtPreis",equalTo(160.0f)).body("discountAmount",equalTo(10.0f));
+        var first = given().post("/offers/"+offer.businessKey+"/mail-dispatch-number").then().statusCode(200).extract().jsonPath();
+        assertEquals("MATERIAL",first.getString("snapshot.discount.target"));
+        given().contentType(ContentType.JSON).body(Map.of("positions",positions,"discount",Map.of("rate",25,"target","ARBEITSZEIT")))
+                .put("/offers/"+offer.businessKey+"/draft-positions").then().statusCode(200).body("snapshotReference",nullValue());
+        given().contentType(ContentType.JSON).body(Map.of("status","ANGENOMMEN"))
+                .put("/offers/"+offer.businessKey+"/status").then().statusCode(200);
+        // A later mutable source value must not change the accepted discount.
+        QuarkusTransaction.requiringNew().run(() -> {
+            Offer saved = Offer.findById(offer.id);
+            saved.discountRate = new BigDecimal("99");
+        });
+        given().get("/offers/"+offer.businessKey).then().statusCode(200)
+                .body("discount.rate",equalTo(25.0f)).body("gesamtPreis",equalTo(155.0f));
+        var invoice = given().contentType(ContentType.JSON).body(Map.of("businessKey",offer.businessKey))
+                .post("/rechnungen").then().statusCode(201).body("discount.target",equalTo("ARBEITSZEIT"))
+                .body("gesamtPreis",equalTo(155.0f)).extract().jsonPath();
+        long id = invoice.getLong("id");
+        var savedPositions = invoice.getList("positions");
+        given().contentType(ContentType.JSON).body(Map.of("positions",savedPositions,"discount",Map.of("rate",5,"target","MATERIAL")))
+                .put("/rechnungen/"+id+"/positions").then().statusCode(200).body("gesamtPreis",equalTo(165.0f));
+        given().get("/offers/"+offer.businessKey).then().statusCode(200).body("discount.rate",equalTo(25.0f));
+        given().contentType(ContentType.JSON).body(Map.of("positions",savedPositions,"details",validInvoiceDetails(),"discount",Map.of("rate",5,"target","MATERIAL")))
+                .post("/rechnungen/"+id+"/prepare-send").then().statusCode(200).body("rechnungsnummer",notNullValue())
+                .body("gesamtPreis",equalTo(165.0f));
+        given().contentType(ContentType.JSON).body(Map.of("positions",savedPositions))
+                .put("/rechnungen/"+id+"/positions").then().statusCode(409);
+        given().get("/rechnungen/"+id).then().statusCode(200).body("discount.rate",equalTo(5.0f));
+    }
+
+    @Test
+    void savesCashDiscountOnGrossAfterCategoryDiscountAndFreezesItWhenNumbered() {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        long id = given().contentType(ContentType.JSON).body(Map.of("businessKey",offer.businessKey))
+                .post("/rechnungen").then().statusCode(201).body("cashDiscount",nullValue()).extract().jsonPath().getLong("id");
+        var details = new java.util.HashMap<>(validInvoiceDetails());
+        details.put("invoiceDate","2026-12-28");
+        var positions = List.of(Map.of("bezeichnung","Material","menge",1,"einheit","Stk.","einzelPreis",100,"type","MATERIAL"),
+                Map.of("bezeichnung","Arbeit","menge",1,"einheit","Std.","einzelPreis",50,"type","ARBEITSZEIT"),
+                Map.of("bezeichnung","Anfahrt","menge",1,"einheit","Pauschal","einzelPreis",10,"type","ANFAHRT"));
+        var payload = new java.util.HashMap<String,Object>();
+        payload.put("positions",positions);payload.put("details",details);
+        payload.put("discount",Map.of("rate",10,"target","MATERIAL"));
+        payload.put("cashDiscount",Map.of("rate",2,"days",7));
+        given().contentType(ContentType.JSON).body(payload).put("/rechnungen/"+id+"/positions").then().statusCode(200)
+                .body("gesamtPreis",equalTo(150.0f)).body("cashDiscountDeadline",equalTo("2027-01-04"))
+                .body("cashDiscountAmount",equalTo(3.57f)).body("cashDiscountPayable",equalTo(174.93f));
+        given().get("/rechnungen/"+id).then().statusCode(200).body("cashDiscount.days",equalTo(7));
+        // Both components must follow changes in invoice date / category discount.
+        details.put("invoiceDate","2026-12-31");payload.put("cashDiscount",Map.of("rate",2.5,"days",14));
+        given().contentType(ContentType.JSON).body(payload).put("/rechnungen/"+id+"/positions").then().statusCode(200)
+                .body("cashDiscountDeadline",equalTo("2027-01-14")).body("cashDiscountPayable",equalTo(174.04f));
+        payload.put("cashDiscount",null);
+        given().contentType(ContentType.JSON).body(payload).put("/rechnungen/"+id+"/positions").then().statusCode(200)
+                .body("cashDiscount",nullValue()).body("cashDiscountPayable",nullValue());
+        payload.put("cashDiscount",Map.of("rate",2,"days",7));
+        String number = given().contentType(ContentType.JSON).body(payload).post("/rechnungen/"+id+"/prepare-send").then().statusCode(200)
+                .body("cashDiscountDeadline",equalTo("2027-01-07")).extract().path("rechnungsnummer");
+        payload.put("cashDiscount",Map.of("rate",99,"days",1));
+        given().contentType(ContentType.JSON).body(payload).put("/rechnungen/"+id+"/positions").then().statusCode(409);
+        given().contentType(ContentType.JSON).body(payload).post("/rechnungen/"+id+"/prepare-send").then().statusCode(200)
+                .body("rechnungsnummer",equalTo(number)).body("cashDiscount.rate",equalTo(2.0f))
+                .body("cashDiscountDeadline",equalTo("2027-01-07"));
+    }
+
+    @Test
+    void rejectsInvalidCashDiscountAndChecksDeadlineBeforeNumbering() {
+        Offer offer = createOffer(Offer.STATUS_ANGENOMMEN, true);
+        long id = given().contentType(ContentType.JSON).body(Map.of("businessKey",offer.businessKey))
+                .post("/rechnungen").then().statusCode(201).extract().jsonPath().getLong("id");
+        String position = "{\"bezeichnung\":\"Test\",\"menge\":1,\"einheit\":\"Stk.\",\"einzelPreis\":100}";
+        for (String cash : new String[]{"{\"rate\":0,\"days\":7}","{\"rate\":101,\"days\":7}",
+                "{\"rate\":1.001,\"days\":7}","{\"rate\":2,\"days\":0}","{\"rate\":2,\"days\":1.5}",
+                "{\"rate\":2}","{\"days\":7}","{\"rate\":2,\"days\":2147483648}"}) {
+            given().contentType(ContentType.JSON).body("{\"positions\":["+position+"],\"cashDiscount\":"+cash+"}")
+                    .put("/rechnungen/"+id+"/positions").then().statusCode(400);
+            given().get("/rechnungen/"+id).then().statusCode(200).body("cashDiscount",nullValue());
+        }
+        var request = Map.of("positions",List.of(Map.of("bezeichnung","Test","menge",1,"einheit","Stk.","einzelPreis",100)),
+                "details",validInvoiceDetails(),"cashDiscount",Map.of("rate",2,"days",2147483647));
+        given().contentType(ContentType.JSON).body(request).post("/rechnungen/"+id+"/prepare-send").then().statusCode(422)
+                .body("fieldErrors['cashDiscount.days']",notNullValue()).body("invoice.rechnungsnummer",nullValue());
+    }
 
         private Map<String, String> validInvoiceDetails() {
                 return Map.of("invoiceDate", "2026-12-06", "serviceDate", "2026-12-01",

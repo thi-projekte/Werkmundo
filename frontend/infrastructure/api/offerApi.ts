@@ -1,7 +1,9 @@
+import type { Discount } from "../../Model/document/discount";
 import { authorizedFetch } from "../http/apiClient";
 
 export type OfferPosition = {
   id?: number;
+  discountRate?: number | null;
   hersteller?: string;
   bezeichnung: string;
   beschreibung?: string;
@@ -9,6 +11,7 @@ export type OfferPosition = {
   einheit: string;
   einzelPreis: number | string;
   positionsPreis?: number | string;
+  katalogProduktId?: string;
   reihenfolge?: number;
   type?: string;
 };
@@ -35,6 +38,8 @@ export type OfferRecord = {
   createdAt?: string;
   updatedAt?: string;
   gesamtPreis?: number | string;
+  discount?: Discount | null;
+  discountAmount?: number;
 };
 
 export type CreateOfferInput = {
@@ -71,6 +76,17 @@ export function createOffer(input: CreateOfferInput): Promise<OfferRecord> {
 
 export function saveOfferDraft(input: SaveOfferDraftInput): Promise<OfferRecord> {
   return postJson<OfferRecord>("/offers/drafts", input);
+}
+
+export async function deleteOffer(businessKey: string): Promise<void> {
+  const response = await authorizedFetch(
+    `${offerServiceUrl}/api/offers/${encodeURIComponent(businessKey)}`,
+    { method: "DELETE" },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Angebot konnte nicht gelöscht werden (HTTP ${response.status}).`);
+  }
 }
 
 export async function duplicateOffer(businessKey: string): Promise<OfferRecord> {
@@ -151,6 +167,9 @@ export async function assignOfferCustomer(
 }
 
 export type DraftPositionInput = {
+  id?: number;
+  discountRate?: number | null;
+  type?: string;
   bezeichnung: string;
   menge: number;
   einheit: string;
@@ -160,13 +179,14 @@ export type DraftPositionInput = {
 export async function updateDraftPositions(
   businessKey: string,
   positions: DraftPositionInput[],
+  discount?: Discount | null,
 ): Promise<OfferRecord> {
   const response = await authorizedFetch(
     `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/draft-positions`,
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ positions }),
+      body: JSON.stringify({ positions, discount: discount ?? null }),
     },
   );
 
@@ -174,6 +194,26 @@ export async function updateDraftPositions(
     throw new Error(
       `Angebotspositionen konnten nicht gespeichert werden (HTTP ${response.status})`,
     );
+  }
+
+  return (await response.json()) as OfferRecord;
+}
+
+export async function updateOfferTitle(
+  businessKey: string,
+  title: string,
+): Promise<OfferRecord> {
+  const response = await authorizedFetch(
+    `${offerServiceUrl}/offers/${encodeURIComponent(businessKey)}/title`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Projekt/Betreff konnte nicht gespeichert werden (HTTP ${response.status}).`);
   }
 
   return (await response.json()) as OfferRecord;
@@ -215,10 +255,11 @@ export async function reserveOfferMailDispatchNumber(
   annahmeToken: string;
   snapshot: {
     reference: string;
+    discount?: Discount | null;
     customerId: string;
     kundendaten: {
       vorname?: string; nachname?: string; email?: string; strasse?: string;
-      hausnummer?: string; plz?: string; ort?: string;
+      hausnummer?: string; plz?: string; ort?: string; kundennummer?: string;
     };
     positions: OfferPosition[];
   };

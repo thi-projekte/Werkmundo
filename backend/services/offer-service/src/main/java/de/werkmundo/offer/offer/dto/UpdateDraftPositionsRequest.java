@@ -11,8 +11,11 @@ import java.util.List;
 
 public record UpdateDraftPositionsRequest(
         @NotNull
-        List<@NotNull @Valid Position> positions
+        List<@NotNull @Valid Position> positions,
+        de.werkmundo.offer.common.Discount discount
 ) {
+
+    public UpdateDraftPositionsRequest(List<Position> positions) { this(positions, null); }
 
     public record Position(
             @NotBlank
@@ -29,7 +32,21 @@ public record UpdateDraftPositionsRequest(
             @NotNull
             @DecimalMin("0")
             @Digits(integer = 13, fraction = 2)
-            BigDecimal einzelPreis
+            BigDecimal einzelPreis,
+                       Long id,
+            de.werkmundo.offer.common.OfferPositionType type,
+            @jakarta.validation.constraints.DecimalMax("100")
+            @DecimalMin(value = "0", inclusive = false)
+            @Digits(integer = 3, fraction = 2)
+            BigDecimal discountRate
     ) {
+        public Position(String bezeichnung, BigDecimal menge, String einheit, BigDecimal einzelPreis) {
+            this(bezeichnung, menge, einheit, einzelPreis, null, null, null);
+        }
+
+        public Position(String bezeichnung, BigDecimal menge, String einheit, BigDecimal einzelPreis,
+                Long id, de.werkmundo.offer.common.OfferPositionType type) {
+            this(bezeichnung, menge, einheit, einzelPreis, id, type, null);
+        }
     }
 }

@@ -267,7 +267,10 @@ services:
       CATALOG_MOCK_ENABLED: ${CATALOG_MOCK_ENABLED:-false}
       CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://werkmundo-catalog:8080}
       AI_SECURITY_ENABLED: "false"
-      AI_TECHNICAL_TOKEN_ENABLED: "false"
+      AI_TECHNICAL_TOKEN_ENABLED: "${AI_TECHNICAL_TOKEN_ENABLED:-false}"
+      KEYCLOAK_URL: http://werkmundo-keycloak:8080
+      KEYCLOAK_REALM: werkmundo
+      AI_SERVICE_OIDC_SECRET: "${AI_SERVICE_OIDC_SECRET:-}"
       # Ergebnis der Positionsermittlung als Nachricht angebotspositionenEingegangen an die Engine (BPMN 03)
       CAMUNDA_ENGINE_URL: ${PE_URL:-http://werkmundo-process-engine:8080/engine-rest}
     networks:
