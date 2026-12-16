@@ -1653,7 +1653,7 @@
 
 .wm-offer-meta-card {
   display: grid;
-  grid-template-columns: 38px repeat(5, minmax(0, 1fr));
+  grid-template-columns: 38px minmax(0, 1.1fr) minmax(0, 1.5fr) repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
@@ -1680,6 +1680,31 @@
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.wm-offer-meta-card input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1px solid #d5d4d8;
+  border-radius: 0;
+  color: #291741;
+  background: transparent;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.wm-offer-meta-card input:focus {
+  border-bottom-color: #8bd344;
+  outline: none;
+}
+
+.wm-offer-meta-card input:disabled {
+  border-bottom-color: transparent;
+  opacity: 1;
 }
 
 .wm-offer-source-link {
@@ -2312,12 +2337,31 @@
   cursor: wait;
 }
 
-.wm-offer-decision-accept:disabled {
+.wm-offer-decision-accept:disabled,
+.wm-offer-decision-reject:disabled {
   border-color: #b8b8b8;
   color: #888;
   background: #eee;
   cursor: not-allowed;
   opacity: 1;
+}
+
+.wm-offer-replacement-link {
+  display: block;
+  width: fit-content;
+  margin-top: 0.3rem;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid #d5d4d8;
+  border-radius: 6px;
+  color: #625a6c;
+  background: #f7f6f8;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.wm-offer-replacement-link:hover {
+  text-decoration: underline;
 }
 
 @media (max-width: 850px) {

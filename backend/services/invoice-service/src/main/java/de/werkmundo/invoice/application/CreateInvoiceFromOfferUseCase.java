@@ -87,7 +87,8 @@ public class CreateInvoiceFromOfferUseCase {
                 offer.businessKey(),
                 offer.kundendaten(),
                 positions,
-                idempotencyKey
+                idempotencyKey,
+                offer.discount()
         );
     }
 

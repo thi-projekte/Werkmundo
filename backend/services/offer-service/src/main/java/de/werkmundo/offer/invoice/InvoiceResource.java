@@ -19,6 +19,8 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.jboss.logging.Logger;
 import jakarta.ws.rs.PUT;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 /**
@@ -87,7 +89,30 @@ public class InvoiceResource {
     }
 
     public record PositionsRequest(List<InvoiceService.PositionInput> positions,
-            InvoiceDetails details, InvoiceResponse.KundendatenSnapshot kundendaten) {}
+            InvoiceDetails details,
+            InvoiceResponse.KundendatenSnapshot kundendaten,
+            String projectName,
+            de.werkmundo.offer.common.Discount discount,
+            CashDiscount cashDiscount) {
+
+        public PositionsRequest(List<InvoiceService.PositionInput> positions, InvoiceDetails details,
+                InvoiceResponse.KundendatenSnapshot kundendaten) {
+            this(positions, details, kundendaten, null, null, null);
+        }
+
+        public PositionsRequest(List<InvoiceService.PositionInput> positions, InvoiceDetails details,
+                InvoiceResponse.KundendatenSnapshot kundendaten, String projectName) {
+            this(positions, details, kundendaten, projectName, null, null);
+        }
+
+        public PositionsRequest(List<InvoiceService.PositionInput> positions, InvoiceDetails details,
+                InvoiceResponse.KundendatenSnapshot kundendaten,
+                de.werkmundo.offer.common.Discount discount, CashDiscount cashDiscount) {
+            this(positions, details, kundendaten, null, discount, cashDiscount);
+        }
+    }
+
+    public record ProjectNameRequest(@NotNull @Size(max = 255) String projectName) {}
 
     @PUT
     @Path("/{id}/positions")
@@ -96,7 +121,22 @@ public class InvoiceResource {
         return invoiceService.savePositions(
                 id, jwt.getSubject(), request == null ? null : request.positions(),
                 request == null ? null : request.details(),
-                request == null ? null : request.kundendaten());
+                request == null ? null : request.kundendaten(),
+                request == null ? null : request.projectName(),
+                request == null ? null : request.discount(),
+                request == null ? null : request.cashDiscount());
+    }
+
+    @PUT
+    @Path("/{id}/project-name")
+    @RolesAllowed("OWNER")
+    public InvoiceResponse updateProjectName(
+            @PathParam("id") Long id,
+            @Valid ProjectNameRequest request) {
+        if (request == null) {
+            throw new jakarta.ws.rs.BadRequestException("Ein Anfrageinhalt ist erforderlich.");
+        }
+        return invoiceService.updateProjectName(id, jwt.getSubject(), request.projectName());
     }
 
     @POST
@@ -105,7 +145,11 @@ public class InvoiceResource {
     public InvoiceResponse prepareSending(@PathParam("id") Long id, PositionsRequest request) {
         // Eigene Transaktion: Korrekturen bleiben auch bei fehlgeschlagener Prüfung gespeichert.
         invoiceService.saveForPreparation(id, jwt.getSubject(), request == null ? null : request.positions(),
-                request == null ? null : request.details(), request == null ? null : request.kundendaten());
+                request == null ? null : request.details(),
+                request == null ? null : request.kundendaten(),
+                request == null ? null : request.projectName(),
+                request == null ? null : request.discount(),
+                request == null ? null : request.cashDiscount());
         return invoiceService.prepareSending(id, jwt.getSubject());
     }
 
