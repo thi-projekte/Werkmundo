@@ -1026,6 +1026,17 @@
   background: #f8e6e2;
 }
 
+.wm-status-entwurf {
+  color: #315f9d;
+  background: #e8f0fc;
+}
+
+.wm-status-angenommen,
+.wm-status-nummeriert {
+  color: #567d35;
+  background: #e4f2d8;
+}
+
 .wm-document-amount {
   min-width: 74px;
   color: #291741;

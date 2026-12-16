@@ -89,6 +89,7 @@ function statusLabel(status: string) {
     AENDERUNG_GEWUENSCHT: "Änderung gewünscht",
     ENTWURF: "Entwurf",
     IN_BEARBEITUNG: "In Bearbeitung",
+    NUMMERIERT: "Nummeriert",
   };
 
   return labels[status] ?? status.replace(/_/g, " ");
@@ -555,6 +556,7 @@ export function DocumentListView() {
           <ul className="wm-document-items">
             {filteredInvoices.map((invoice) => {
               const offer = offersByKey.get(invoice.offerBusinessKey);
+              const status = invoiceStatus(invoice);
               const customer = offer
                 ? customersById.get(String(offer.customerId))
                 : undefined;
@@ -594,8 +596,8 @@ export function DocumentListView() {
 
                     <span className="wm-offer-document-meta">
                       <small>Status</small>
-                      <span className="wm-document-status">
-                        {invoice.sentAt ? "Versendet" : invoice.rechnungsnummer ? "Nummeriert" : "Entwurf"}
+                      <span className={`wm-document-status wm-status-${status.toLowerCase()}`}>
+                        {statusLabel(status)}
                       </span>
                     </span>
 

@@ -10,6 +10,11 @@ import { ChevronDown, FileText, Plus, Trash2, UserRound } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import ConfirmationDialog from "./ConfirmationDialog";
 import {
+  getCatalogItem,
+  searchCatalogItems,
+  type CatalogSearchItem,
+} from "../../infrastructure/api/catalogApi";
+import {
   getInvoice,
   InvoiceValidationError,
   type InvoiceDetails,
@@ -38,6 +43,11 @@ function invoicePositionDiscount(position: InvoicePositionRecord): number {
   return roundMoney(Number(position.positionsPreis ?? 0) * (position.discountRate ?? 0) / 100);
 }
 
+type InvoiceCatalogField = {
+  position: number;
+  query: string;
+};
+
 export function InvoiceView() {
   const { invoiceId = "" } = useParams();
   const navigate = useNavigate();
@@ -54,6 +64,13 @@ export function InvoiceView() {
   const [previewError, setPreviewError] = useState("");
   const [pendingDiscounts, setPendingDiscounts] = useState<Record<number, string>>({});
   const [positionDiscountError, setPositionDiscountError] = useState("");
+  const [catalogField, setCatalogField] = useState<InvoiceCatalogField | null>(null);
+  const [catalogSearch, setCatalogSearch] = useState<{
+    field: InvoiceCatalogField;
+    results: CatalogSearchItem[];
+    message: string;
+  } | null>(null);
+  const [catalogAdding, setCatalogAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
@@ -181,6 +198,42 @@ export function InvoiceView() {
     return () => window.cancelAnimationFrame(frame);
   }, [invoice?.positions.length]);
 
+  useEffect(() => {
+    const field = catalogField;
+    const query = field?.query.trim() ?? "";
+    if (!field || !editable || query.length < 2) {
+      setCatalogSearch(null);
+      return;
+    }
+
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const results = await searchCatalogItems(query);
+        if (active) {
+          setCatalogSearch({
+            field,
+            results,
+            message: results.length ? "" : "Keine passenden Katalogartikel gefunden.",
+          });
+        }
+      } catch {
+        if (active) {
+          setCatalogSearch({
+            field,
+            results: [],
+            message: "Die Katalogsuche ist fehlgeschlagen.",
+          });
+        }
+      }
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [catalogField, editable]);
+
   const netAmount = Number(invoice?.gesamtPreis ?? 0);
   const deduction = invoice
     ? invoice.discount
@@ -226,6 +279,48 @@ export function InvoiceView() {
       ...invoice.positions,
       { bezeichnung: "", menge: 1, einheit: "", einzelPreis: 0, positionsPreis: 0 },
     ]);
+  }
+
+  async function selectCatalogItem(positionIndex: number, articleId: string) {
+    if (!invoice || !editable || busy || catalogAdding) return;
+
+    setCatalogAdding(true);
+    try {
+      const item = await getCatalogItem(articleId);
+      let netPrice = "";
+
+      if (item.currency === "EUR" && Number.isFinite(item.price)) {
+        if (item.priceBasis === "NET") {
+          netPrice = String(item.price);
+        } else if (item.priceBasis === "GROSS") {
+          netPrice = (item.price / (1 + (item.taxRate ?? 19) / 100)).toFixed(2);
+        }
+      }
+
+      changePositions(invoice.positions.map((position, index) =>
+        index === positionIndex
+          ? {
+              ...position,
+              type: "MATERIAL",
+              bezeichnung: item.name,
+              einheit: item.unit,
+              einzelPreis: netPrice,
+            }
+          : position,
+      ));
+      setCatalogField(null);
+      setCatalogSearch(null);
+      setNotice(netPrice ? "" : "Bitte trage den Nettoeinzelpreis in Euro ein.");
+    } catch {
+      const field = catalogField ?? { position: positionIndex, query: "" };
+      setCatalogSearch({
+        field,
+        results: [],
+        message: "Der ausgewählte Katalogartikel konnte nicht geladen werden.",
+      });
+    } finally {
+      setCatalogAdding(false);
+    }
   }
 
   async function persistProjectName() {
@@ -553,10 +648,67 @@ export function InvoiceView() {
                         <tr key={position.id ?? `new-${index}`}>
                           <td data-label="Pos."><span className="wm-offer-position-index">{index + 1}</span></td>
                           <td data-label="Bezeichnung">
-                            <input aria-label={`Bezeichnung, Position ${index + 1}`}
-                              ref={index === invoice.positions.length - 1 ? lastPositionDescriptionRef : undefined}
-                              {...inputError(`positions[${index}].bezeichnung`)} value={position.bezeichnung ?? ""} disabled={!editable || busy}
-                              onChange={(event) => update({ bezeichnung: event.target.value })} />
+                            <div
+                              onBlur={(event) => {
+                                if (!event.currentTarget.contains(event.relatedTarget)) {
+                                  setCatalogField((current) =>
+                                    current?.position === index ? null : current,
+                                  );
+                                }
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === "Escape") {
+                                  event.currentTarget.querySelector("input")?.focus();
+                                  setCatalogField(null);
+                                }
+                              }}
+                            >
+                              <input aria-label={`Bezeichnung, Position ${index + 1}`}
+                                ref={index === invoice.positions.length - 1 ? lastPositionDescriptionRef : undefined}
+                                autoComplete="off"
+                                {...inputError(`positions[${index}].bezeichnung`)} value={position.bezeichnung ?? ""}
+                                disabled={!editable || busy} readOnly={catalogAdding}
+                                onFocus={() => setCatalogField((current) =>
+                                  current?.position === index
+                                    ? current
+                                    : { position: index, query: position.bezeichnung ?? "" },
+                                )}
+                                onChange={(event) => {
+                                  const query = event.target.value;
+                                  update({ bezeichnung: query });
+                                  setCatalogField({ position: index, query });
+                                }} />
+                              {editable &&
+                                catalogField?.position === index &&
+                                catalogField.query.trim().length >= 2 && (
+                                  catalogSearch?.field.position === catalogField.position
+                                    && catalogSearch.field.query === catalogField.query ? (
+                                      <>
+                                        {catalogSearch.results.length > 0 && (
+                                          <ul className="wm-offer-catalog-results" aria-label="Katalogvorschläge">
+                                            {catalogSearch.results.map((item) => (
+                                              <li key={item.id}>
+                                                <button
+                                                  type="button"
+                                                  aria-disabled={catalogAdding}
+                                                  onClick={() => void selectCatalogItem(index, item.id)}
+                                                >
+                                                  {item.name}
+                                                  <small>{item.articleNumber}</small>
+                                                </button>
+                                              </li>
+                                            ))}
+                                          </ul>
+                                        )}
+                                        {(catalogAdding || catalogSearch.message) && (
+                                          <small role="status">
+                                            {catalogAdding ? "Artikel wird geladen …" : catalogSearch.message}
+                                          </small>
+                                        )}
+                                      </>
+                                    ) : <small role="status">Katalog wird durchsucht …</small>
+                                )}
+                            </div>
                             {fieldError(`positions[${index}].bezeichnung`)}
                           </td>
                           <td data-label="Menge">
@@ -627,7 +779,7 @@ export function InvoiceView() {
 
               <div className={`wm-offer-preview${pdfUrl ? " wm-offer-preview-pdf" : ""}`}>
                 {pdfUrl ? (
-                  <iframe title="Rechnungsvorschau" src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&zoom=115`} />
+                  <iframe title="Rechnungsvorschau" src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`} />
                 ) : (
                   <p role={previewError ? "alert" : "status"}>
                     {previewError || (invoice.positions.length

@@ -295,6 +295,9 @@ export function OfferReviewView() {
   const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
   const [sendHistoryError, setSendHistoryError] = useState("");
   const attemptIdRef = useRef<string | null>(null);
+  const pendingNewPositionFocusRef = useRef(false);
+  const lastPositionDescriptionRef = useRef<HTMLInputElement>(null);
+  const nextNewPositionIdRef = useRef(0);
   const [creatingInvoice, setCreatingInvoice] = useState(false);
   const [invoiceFeedback, setInvoiceFeedback] = useState("");
   const [saving, setSaving] = useState(false);
@@ -375,6 +378,16 @@ export function OfferReviewView() {
       active = false;
     };
   }, [businessKey]);
+
+  useEffect(() => {
+    if (!pendingNewPositionFocusRef.current) return;
+    pendingNewPositionFocusRef.current = false;
+    const frame = window.requestAnimationFrame(() => {
+      lastPositionDescriptionRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      lastPositionDescriptionRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [positions.length]);
 
   const customerId = offer?.customerId;
 
@@ -590,17 +603,17 @@ export function OfferReviewView() {
   };
 
   const addPosition = () => {
-    setPositions((current) => [
-      ...current,
-      {
-        type: "OTHER",
-        key: `new-${crypto.randomUUID()}`,
-        bezeichnung: "",
-        menge: "1",
-        einheit: "Stk.",
-        einzelPreis: "0,00",
-      },
-    ]);
+    if (!editable) return;
+    pendingNewPositionFocusRef.current = true;
+    const newPosition: EditablePosition = {
+      type: "OTHER",
+      key: `new-${nextNewPositionIdRef.current++}`,
+      bezeichnung: "",
+      menge: "1",
+      einheit: "Stk.",
+      einzelPreis: "0,00",
+    };
+    setPositions((current) => [...current, newPosition]);
     setNotice("");
   };
 
@@ -1086,8 +1099,8 @@ const downloadPdf = async () => {
                       const lineTotal = parseAmount(position.menge) * parseAmount(position.einzelPreis);
                       return (
                         <tr key={position.key}>
-                          <td><span className="wm-offer-position-index">{index + 1}</span></td>
-                          <td className="wm-offer-description-cell">
+                          <td data-label="Pos."><span className="wm-offer-position-index">{index + 1}</span></td>
+                              <td className="wm-offer-description-cell" data-label="Bezeichnung">
                             <div
                               onBlur={(event) => {
                                 if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -1106,6 +1119,7 @@ const downloadPdf = async () => {
                               <input
                                 aria-label="Bezeichnung"
                                 autoComplete="off"
+                                ref={index === positions.length - 1 ? lastPositionDescriptionRef : undefined}
                                 value={position.bezeichnung}
                                 disabled={!editable}
                                 readOnly={catalogAdding}
@@ -1154,8 +1168,8 @@ const downloadPdf = async () => {
                                 )}
                             </div>
                           </td>
-                          <td><input aria-label="Menge" inputMode="decimal" value={position.menge} disabled={!editable} onChange={(event) => updatePosition(position.key, "menge", event.target.value)} /></td>
-                          <td>
+                          <td data-label="Menge"><input aria-label="Menge" inputMode="decimal" value={position.menge} disabled={!editable} onChange={(event) => updatePosition(position.key, "menge", event.target.value)} /></td>
+                          <td data-label="Einheit">
                             <ProfileSelect
                               label={`Einheit für Position ${index + 1}`}
                               value={positionUnitValue(position.einheit)}
@@ -1164,8 +1178,8 @@ const downloadPdf = async () => {
                               disabled={!editable}
                             />
                           </td>
-                          <td><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis.replace(".", ",")} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
-                          <td className="wm-offer-line-total">
+                          <td data-label="Einzelpreis (€)"><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis.replace(".", ",")} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
+                          <td className="wm-offer-line-total" data-label="Gesamt">
                             <span className="wm-offer-total-box">
                               <span>{money(roundMoney(lineTotal - positionDiscount(position)))}</span>
                               {position.discountRate != null && (
@@ -1175,7 +1189,7 @@ const downloadPdf = async () => {
                               )}
                             </span>
                           </td>
-                          <td><button className="wm-icon-button wm-delete-position" type="button" disabled={!editable} onClick={() => requestRemovePosition(position.key)} aria-label="Position entfernen"><Trash2 size={15} /></button></td>
+                          <td data-label="Aktionen"><button className="wm-icon-button wm-delete-position" type="button" disabled={!editable} onClick={() => requestRemovePosition(position.key)} aria-label="Position entfernen"><Trash2 size={15} /></button></td>
                         </tr>
                       );
                     })}
@@ -1183,7 +1197,8 @@ const downloadPdf = async () => {
                   </tbody>
                 </table>
               </div>
-              <button className="wm-add-position-link" type="button" onClick={addPosition} disabled={!editable}>
+              <button className="wm-add-position-link" type="button" onClick={addPosition} disabled={!editable}
+                title={!editable ? "Nur Angebotsentwürfe können bearbeitet werden." : undefined}>
                 <Plus size={14} aria-hidden="true" />Position hinzufügen
               </button>
               {editable && positions.length > 0 && (
@@ -1289,7 +1304,7 @@ const downloadPdf = async () => {
                 {pdfUrl ? (
                   <iframe
                     title="Angebotsvorschau"
-                    src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&zoom=115`}
+                    src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
                   />
                 ) : (
                   <>
