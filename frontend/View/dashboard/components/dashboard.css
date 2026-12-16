@@ -2294,51 +2294,6 @@
   outline-offset: 2px;
 }
 
-.wm-document-items li > .wm-offer-document-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 9rem 6rem 7rem 7rem minmax(13rem, auto);
-  gap: 12px;
-}
-
-.wm-offer-document-name,
-.wm-offer-document-meta {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-}
-
-.wm-offer-document-name {
-  color: inherit;
-  text-decoration: none;
-}
-
-.wm-offer-document-name:hover strong {
-  text-decoration: underline;
-}
-
-.wm-offer-document-row .wm-document-status {
-  justify-self: start;
-}
-
-.wm-offer-document-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.wm-offer-document-summary {
-  display: grid;
-  min-width: 17rem;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: center;
-  gap: 8px;
-}
-
-.wm-offer-document-amount {
-  text-align: right;
-  white-space: nowrap;
-}
-
 .wm-offer-decision {
   display: grid;
   width: 34px;
@@ -2383,34 +2338,6 @@
   background: #eee;
   cursor: not-allowed;
   opacity: 1;
-}
-
-.wm-offer-replacement-link {
-  display: block;
-  width: fit-content;
-  margin-top: 0.3rem;
-  padding: 0.15rem 0.4rem;
-  border: 1px solid #d5d4d8;
-  border-radius: 6px;
-  color: #625a6c;
-  background: #f7f6f8;
-  font-size: 0.75rem;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.wm-offer-replacement-link:hover {
-  text-decoration: underline;
-}
-
-@media (max-width: 850px) {
-  .wm-document-items li > .wm-offer-document-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
-
-  .wm-offer-document-name {
-    grid-column: 1 / -1;
-  }
 }
 
 /* Readability and independent profile controls (scoped to CRM and profile). */
@@ -2670,82 +2597,6 @@
 .wm-profile-page .wm-profile-data-grid select,
 .wm-profile-page .wm-select-trigger { border-radius: 8px; }
 
-
-.wm-document-items li > .wm-offer-document-row {
-  grid-template-columns:
-    minmax(8rem, 1fr) minmax(13rem, 18rem)
-    9rem 6rem 7rem minmax(17rem, auto);
-}
-
-.wm-document-items li > .wm-invoice-document-row {
-  grid-template-columns:
-    minmax(8rem, 1fr) minmax(13rem, 18rem)
-    9rem 6rem 7rem minmax(8rem, auto);
-}
-
-.wm-offer-document-contact {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  min-width: 0;
-  padding-inline-start: 16px;
-}
-
-@media (max-width: 1280px) {
-  .wm-document-items li > .wm-offer-document-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .wm-document-items li > .wm-invoice-document-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .wm-offer-document-row > .wm-offer-document-name,
-  .wm-offer-document-row > .wm-offer-document-contact,
-  .wm-offer-document-row > .wm-offer-document-summary,
-  .wm-invoice-document-row > .wm-offer-document-amount {
-    grid-column: 1 / -1;
-  }
-
-  .wm-offer-document-contact {
-    padding-inline-start: 0;
-  }
-}
-
-@media (max-width: 760px) {
-  .wm-document-items li > .wm-offer-document-row,
-  .wm-document-items li > .wm-invoice-document-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 540px) {
-  .wm-offer-document-summary {
-    gap: 6px;
-    min-width: 0;
-    grid-template-columns: minmax(0, 1fr) max-content;
-  }
-
-  .wm-offer-document-amount {
-    min-width: 0;
-  }
-
-  .wm-offer-document-actions {
-    gap: 4px;
-  }
-
-  .wm-offer-document-actions .wm-offer-decision {
-    width: 32px;
-    height: 32px;
-  }
-
-}
-
-.wm-document-items .wm-offer-customer-comment {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* Customer type selector */
 .wm-customer-type-toggle { margin: 0 0 18px; }
 .wm-customer-type-toggle button { font-size: 13px; font-weight: 600; }
@@ -2849,17 +2700,235 @@
   line-height: 1.4;
 }
 
-.wm-document-items li.is-rejected {
-  background: #f0f0f1;
-}
-
-.wm-document-items li.is-rejected .wm-offer-document-row {
-  filter: grayscale(1);
-}
 
 @media (max-width: 760px) {
   .wm-document-page .wm-filter-select {
     width: min(100%, 190px);
     justify-self: end;
+  }
+}
+
+/* Document list: compact table rows (offers & invoices). */
+.wm-doc-table {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wm-doc-grid-offer,
+.wm-doc-grid-invoice {
+  display: grid;
+  align-items: center;
+  column-gap: 16px;
+}
+
+.wm-doc-grid-offer {
+  grid-template-columns:
+    minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr)
+    minmax(0, 1.1fr) minmax(0, 1fr) max-content;
+}
+
+.wm-doc-grid-invoice {
+  grid-template-columns:
+    minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr)
+    minmax(0, 1.1fr) minmax(0, 1fr);
+}
+
+.wm-doc-head {
+  padding: 0 14px;
+  min-width: 0;
+  color: #77777a;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wm-doc-head .wm-doc-right {
+  text-align: right;
+}
+
+.wm-doc-grid-offer.wm-doc-head > span:last-child {
+  width: calc(4 * 30px + 3 * 6px);
+  overflow: visible;
+}
+
+.wm-doc-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wm-doc-head > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wm-doc-row {
+  min-width: 0;
+  min-height: 54px;
+  padding: 8px 14px;
+  border: 1px solid #d5d4d8;
+  border-radius: 8px;
+  background: #fafafa;
+  color: #291741;
+  font-size: 13px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.wm-doc-row:hover {
+  border-color: #9ac96c;
+  background: #fff;
+}
+
+.wm-doc-row.is-rejected {
+  background: #f0f0f1;
+}
+
+.wm-doc-row.is-rejected > :not(.wm-doc-comment) {
+  filter: grayscale(1);
+  opacity: 0.8;
+}
+
+.wm-doc-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wm-doc-title {
+  overflow: hidden;
+  color: #291741;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wm-doc-title:hover {
+  text-decoration: underline;
+}
+
+.wm-doc-sub {
+  overflow: hidden;
+  color: #77777a;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wm-doc-sublink {
+  color: #567d35;
+  font-weight: 600;
+}
+
+.wm-doc-cell {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.wm-doc-cell .wm-document-status {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  margin-left: 0;
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.wm-doc-amount {
+  font-weight: 700;
+  text-align: right;
+}
+
+.wm-doc-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.wm-doc-actions .wm-offer-decision {
+  width: 30px;
+  height: 30px;
+}
+
+.wm-doc-comment {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: #9a4848;
+  background: #f8e6e2;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Medium screens: drop customer number column. */
+@media (max-width: 1280px) {
+  .wm-doc-grid-offer {
+    grid-template-columns:
+      minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr)
+      minmax(0, 1.1fr) minmax(0, 1fr) max-content;
+  }
+
+  .wm-doc-grid-invoice {
+    grid-template-columns:
+      minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr)
+      minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .wm-doc-head > span:nth-child(2),
+  .wm-doc-row > .wm-doc-cell[data-label="Kundennr."] {
+    display: none;
+  }
+}
+
+/* Small screens: stacked cards with inline labels. */
+@media (max-width: 760px) {
+  .wm-doc-head {
+    display: none;
+  }
+
+  .wm-doc-row.wm-doc-grid-offer,
+  .wm-doc-row.wm-doc-grid-invoice {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 8px;
+  }
+
+  .wm-doc-main,
+  .wm-doc-actions {
+    grid-column: 1 / -1;
+  }
+
+  .wm-doc-row > .wm-doc-cell[data-label="Kundennr."] {
+    display: block;
+  }
+
+  .wm-doc-cell::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    color: #77777a;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .wm-doc-amount {
+    text-align: left;
+  }
+
+  .wm-doc-actions {
+    justify-content: flex-start;
   }
 }
