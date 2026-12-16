@@ -94,6 +94,11 @@ function statusLabel(status: string) {
   return labels[status] ?? status.replace(/_/g, " ");
 }
 
+function invoiceStatus(invoice: InvoiceRecord) {
+  if (invoice.sentAt) return "VERSENDET";
+  return invoice.rechnungsnummer ? "NUMMERIERT" : "ENTWURF";
+}
+
 export function DocumentListView() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -199,17 +204,19 @@ export function DocumentListView() {
   const filteredInvoices = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("de");
 
-    return invoices.filter((invoice) =>
-      !query || [
+    return invoices.filter((invoice) => {
+      const matchesQuery = !query || [
         invoice.rechnungsnummer,
         invoice.offerBusinessKey,
         offersByKey.get(invoice.offerBusinessKey)?.title,
         invoice.kundendaten?.vorname,
         invoice.kundendaten?.nachname,
         invoice.kundendaten?.email,
-      ].filter(Boolean).join(" ").toLocaleLowerCase("de").includes(query),
-    );
-  }, [invoices, offersByKey, search]);
+      ].filter(Boolean).join(" ").toLocaleLowerCase("de").includes(query);
+      const matchesStatus = statusFilter === "alle" || invoiceStatus(invoice) === statusFilter;
+      return matchesQuery && matchesStatus;
+    });
+  }, [invoices, offersByKey, search, statusFilter]);
 
   const decisionDialogRef = useRef<HTMLDialogElement>(null);
   const [decisionToConfirm, setDecisionToConfirm] = useState<{
@@ -351,26 +358,31 @@ export function DocumentListView() {
             />
           </label>
 
-          {tab === "angebote" && (
-            <div className="wm-filter-select">
-              <ProfileSelect
-                value={statusFilter}
-                onChange={setStatusFilter}
-                options={[
-                  ["alle", "Alle Angebote"],
-                  ["ENTWURF", "Entwürfe"],
-                  ["VERSENDET", "Versendet"],
-                  ["ERSETZT", "Ersetzt"],
-                  ["ANGENOMMEN", "Angenommen"],
-                  ["ABGELEHNT", "Abgelehnt"],
-                  ["AENDERUNG_GEWUENSCHT", "Änderung gewünscht"],
-                ]}
-                label="Angebote filtern"
-                triggerLabel="Filter"
-                typeahead
-              />
-            </div>
-          )}
+          <div className="wm-filter-select">
+            <ProfileSelect
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={tab === "angebote"
+                ? [
+                    ["alle", "Alle Angebote"],
+                    ["ENTWURF", "Entwürfe"],
+                    ["VERSENDET", "Versendet"],
+                    ["ERSETZT", "Ersetzt"],
+                    ["ANGENOMMEN", "Angenommen"],
+                    ["ABGELEHNT", "Abgelehnt"],
+                    ["AENDERUNG_GEWUENSCHT", "Änderung gewünscht"],
+                  ]
+                : [
+                    ["alle", "Alle Rechnungen"],
+                    ["ENTWURF", "Entwürfe"],
+                    ["NUMMERIERT", "Nummeriert"],
+                    ["VERSENDET", "Versendet"],
+                  ]}
+              label={tab === "angebote" ? "Angebote filtern" : "Rechnungen filtern"}
+              triggerLabel="Filter"
+              typeahead
+            />
+          </div>
         </div>
 
         {tab === "angebote" && customersError && (
@@ -549,7 +561,7 @@ export function DocumentListView() {
 
               return (
                 <li key={invoice.id}>
-                  <div className="wm-offer-document-row">
+                  <div className="wm-offer-document-row wm-invoice-document-row">
                     <Link
                       className="wm-offer-document-name"
                       to={`/rechnungen/${invoice.id}/bearbeiten`}

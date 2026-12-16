@@ -1,7 +1,7 @@
 import "../dashboard/components/dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FileText, Plus, UserRound } from "lucide-react";
+import { FileText, Pencil, Plus, UserRound } from "lucide-react";
 import {
   getCustomer,
   getCurrentUser,
@@ -207,7 +207,14 @@ export function CustomerDetailView() {
               <p>{[customer.street, customer.houseNumber].filter(Boolean).join(" ")}{customer.city ? `, ${[customer.zipCode, customer.city].filter(Boolean).join(" ")}` : ""}{customer.country ? `, ${customer.country}` : ""}</p>
               <p>{customer.email}{customer.phoneNumber ? ` · ${customer.phoneNumber}` : ""}</p>
             </div>
-            <Link className="wm-text-button" to={`/kunden/${customer.id}/bearbeiten`}>Bearbeiten</Link>
+            <Link
+              className="wm-customer-edit-link"
+              to={`/kunden/${customer.id}/bearbeiten`}
+              aria-label="Kundendaten bearbeiten"
+              title="Kundendaten bearbeiten"
+            >
+              <Pencil size={16} aria-hidden="true" />
+            </Link>
           </section>
 
           <section className="wm-list-panel wm-customer-document-panel">
