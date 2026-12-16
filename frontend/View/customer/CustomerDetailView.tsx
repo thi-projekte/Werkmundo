@@ -1,7 +1,7 @@
 import "../dashboard/components/dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, FileText, Plus, UserRound } from "lucide-react";
+import { FileText, Plus, UserRound } from "lucide-react";
 import {
   getCustomer,
   getCurrentUser,
@@ -277,7 +277,6 @@ export function CustomerDetailView() {
               <p className="wm-profile-hint">Eine Rechnung kann erst aus einem angenommenen Angebot erstellt werden.</p>
             )}
           </section>
-          <Link className="wm-back-link" to="/kunden"><ArrowLeft size={15} aria-hidden="true" />Zurück zu deinen Kunden</Link>
         </>
       )}
     </div>

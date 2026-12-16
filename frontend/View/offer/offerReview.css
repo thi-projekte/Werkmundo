@@ -47,7 +47,7 @@
   min-width: 0;
   table-layout: fixed;
   border-collapse: separate;
-  border-spacing: 0 8px;
+  border-spacing: 6px 8px;
   font-size: 0.8125rem;
 }
 
@@ -82,21 +82,9 @@
 }
 
 .wm-offer-edit-table td {
-  padding: 8px 4px;
-  border-top: 1px solid #d5d4d8;
-  border-bottom: 1px solid #d5d4d8;
+  padding: 0;
   vertical-align: middle;
   text-align: left;
-}
-
-.wm-offer-edit-table td:first-child {
-  border-left: 1px solid #d5d4d8;
-  border-radius: 8px 0 0 8px;
-}
-
-.wm-offer-edit-table td:last-child {
-  border-right: 1px solid #d5d4d8;
-  border-radius: 0 8px 8px 0;
 }
 
 .wm-offer-edit-table input,
@@ -104,7 +92,7 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  height: 38px;
+  height: 40px;
   padding: 0 0.625rem;
   border: 1px solid #d5d4d8;
   border-radius: 6px;
@@ -134,7 +122,35 @@
   min-width: 0;
   vertical-align: middle;
   color: #291741;
+}
+
+.wm-offer-position-index,
+.wm-offer-total-box {
+  box-sizing: border-box;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid #d5d4d8;
+  border-radius: 6px;
+  background: #f0eff2;
+  color: #291741;
+}
+
+.wm-offer-position-index {
+  justify-content: flex-start;
+}
+
+.wm-offer-total-box {
+  width: 100%;
   overflow-wrap: anywhere;
+}
+
+.wm-offer-edit-table .wm-offer-line-total small {
+  display: block;
+  margin: 3px 0 0 10px;
+  color: #77777a;
+  font-size: 11px;
 }
 
 .wm-delete-position {
@@ -691,9 +707,27 @@
 }
 
 .wm-offer-position-discounts summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
   cursor: pointer;
   font-weight: 600;
   font-size: 0.8125rem;
+}
+
+.wm-offer-position-discounts summary::-webkit-details-marker {
+  display: none;
+}
+
+.wm-offer-position-discounts summary svg {
+  flex: 0 0 auto;
+  transition: transform .18s ease;
+}
+
+.wm-offer-position-discounts[open] summary svg {
+  transform: rotate(180deg);
 }
 
 .wm-offer-position-discounts-scroll {

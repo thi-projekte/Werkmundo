@@ -14,6 +14,7 @@ import { ApiError } from "../../infrastructure/http/apiClient";
 import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import {
   ArrowDownToLine,
+  ChevronDown,
   FileText,
   Plus,
   Send,
@@ -1071,9 +1072,6 @@ const downloadPdf = async () => {
             <div className="wm-offer-lines-panel">
               <div className="wm-section-heading">
                 <h2><FileText size={17} aria-hidden="true" />Positionen</h2>
-                <button className="wm-add-button" type="button" onClick={addPosition} disabled={!editable} aria-label="Position hinzufügen">
-                  <Plus size={19} />
-                </button>
               </div>
               <div className="wm-offer-table-wrap">
                 <table className="wm-offer-edit-table">
@@ -1088,7 +1086,7 @@ const downloadPdf = async () => {
                       const lineTotal = parseAmount(position.menge) * parseAmount(position.einzelPreis);
                       return (
                         <tr key={position.key}>
-                          <td>{index + 1}</td>
+                          <td><span className="wm-offer-position-index">{index + 1}</span></td>
                           <td className="wm-offer-description-cell">
                             <div
                               onBlur={(event) => {
@@ -1168,9 +1166,9 @@ const downloadPdf = async () => {
                           </td>
                           <td><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis.replace(".", ",")} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
                           <td className="wm-offer-line-total">
-                            {money(lineTotal)}
+                            <span className="wm-offer-total-box">{money(lineTotal)}</span>
                             {position.discountRate != null && (
-                              <small style={{ display: "block" }}>
+                              <small>
                                 −{money(positionDiscount(position))} ({position.discountRate} %)
                               </small>
                             )}
@@ -1188,7 +1186,10 @@ const downloadPdf = async () => {
               </button>
               {editable && positions.length > 0 && (
                 <details className="wm-offer-position-discounts">
-                  <summary>Rabatt hinzufügen</summary>
+                  <summary>
+                    <span>Rabatt hinzufügen</span>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </summary>
                   {discount && (
                     <p>Ein Positionsrabatt ersetzt den bisherigen Kategorienrabatt.</p>
                   )}

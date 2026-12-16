@@ -1277,10 +1277,6 @@
   cursor: pointer;
 }
 
-.wm-customer-document-panel .wm-back-link {
-  margin-top: 12px;
-}
-
 .wm-profile-tabs {
   width: min(100%, 760px);
   grid-template-columns: repeat(4, minmax(0, 1fr));
