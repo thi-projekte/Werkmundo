@@ -1289,7 +1289,7 @@ const downloadPdf = async () => {
                 {pdfUrl ? (
                   <iframe
                     title="Angebotsvorschau"
-                    src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
+                    src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&zoom=115`}
                   />
                 ) : (
                   <>
