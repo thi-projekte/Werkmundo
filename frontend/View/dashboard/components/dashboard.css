@@ -2453,6 +2453,7 @@
 .wm-photo-range input { width: 100%; margin: 0; accent-color: #76b936; }
 .wm-profile-page .wm-photo-feedback { font-size: 11px; margin: 0; }
 .wm-custom-select { position: relative; display: block; width: 100%; }
+.wm-document-page .wm-filter-select .wm-select-trigger,
 .wm-profile-page .wm-select-trigger { width: 100%; height: 40px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid #d5d4d8; border-radius: 6px; background: white; color: #291741; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .wm-select-trigger:focus-visible, .wm-select-trigger[aria-expanded=true] { outline: none; border-color: #8bd344; box-shadow: 0 0 0 2px #8bd34429; }
 .wm-select-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; padding: 4px; border: 1px solid #dedde1; border-radius: 9px; background: #fff; box-shadow: 0 5px 16px #29174113; display: grid; }
@@ -2769,4 +2770,24 @@
 @media (max-width: 480px) {
   .wm-photo-modal { padding: 18px; gap: 14px; }
   .wm-photo-range { grid-template-columns: 72px minmax(0, 1fr); }
+}
+
+.wm-document-page .wm-filter-select {
+  width: min(100%, 220px);
+  justify-self: end;
+}
+
+.wm-document-items li.is-rejected {
+  background: #f0f0f1;
+}
+
+.wm-document-items li.is-rejected .wm-offer-document-row {
+  filter: grayscale(1);
+}
+
+@media (max-width: 760px) {
+  .wm-document-page .wm-filter-select {
+    width: 100%;
+    justify-self: stretch;
+  }
 }
