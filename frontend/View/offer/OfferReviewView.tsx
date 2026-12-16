@@ -1166,12 +1166,14 @@ const downloadPdf = async () => {
                           </td>
                           <td><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis.replace(".", ",")} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
                           <td className="wm-offer-line-total">
-                            <span className="wm-offer-total-box">{money(lineTotal)}</span>
-                            {position.discountRate != null && (
-                              <small>
-                                −{money(positionDiscount(position))} ({position.discountRate} %)
-                              </small>
-                            )}
+                            <span className="wm-offer-total-box">
+                              <span>{money(roundMoney(lineTotal - positionDiscount(position)))}</span>
+                              {position.discountRate != null && (
+                                <small>
+                                  −{money(positionDiscount(position))} ({position.discountRate} %)
+                                </small>
+                              )}
+                            </span>
                           </td>
                           <td><button className="wm-icon-button wm-delete-position" type="button" disabled={!editable} onClick={() => requestRemovePosition(position.key)} aria-label="Position entfernen"><Trash2 size={15} /></button></td>
                         </tr>

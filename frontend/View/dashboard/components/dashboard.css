@@ -1221,6 +1221,29 @@
   font-size: 9px;
 }
 
+.wm-customer-edit-link {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #d5d4d8;
+  border-radius: 6px;
+  color: #291741;
+  background: #fff;
+  text-decoration: none;
+}
+
+.wm-customer-edit-link:hover {
+  border-color: #9ac96c;
+  background: #f5faef;
+}
+
+.wm-customer-edit-link:focus-visible {
+  outline: 2px solid #8bd344;
+  outline-offset: 2px;
+}
+
 .wm-customer-tabs {
   width: min(100%, 360px);
   grid-template-columns: 1fr 1fr;
@@ -2298,10 +2321,10 @@
 }
 
 .wm-offer-document-summary {
-  display: flex;
-  min-width: 0;
+  display: grid;
+  min-width: 17rem;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -2633,7 +2656,13 @@
 .wm-document-items li > .wm-offer-document-row {
   grid-template-columns:
     minmax(8rem, 1fr) minmax(13rem, 18rem)
-    9rem 6rem 7rem minmax(13rem, auto);
+    9rem 6rem 7rem minmax(17rem, auto);
+}
+
+.wm-document-items li > .wm-invoice-document-row {
+  grid-template-columns:
+    minmax(8rem, 1fr) minmax(13rem, 18rem)
+    9rem 6rem 7rem minmax(8rem, auto);
 }
 
 .wm-offer-document-contact {
@@ -2644,17 +2673,19 @@
   padding-inline-start: 16px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
   .wm-document-items li > .wm-offer-document-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .wm-offer-document-name,
-  .wm-offer-document-contact {
-    grid-column: 1 / -1;
+  .wm-document-items li > .wm-invoice-document-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .wm-offer-document-summary {
+  .wm-offer-document-row > .wm-offer-document-name,
+  .wm-offer-document-row > .wm-offer-document-contact,
+  .wm-offer-document-row > .wm-offer-document-summary,
+  .wm-invoice-document-row > .wm-offer-document-amount {
     grid-column: 1 / -1;
   }
 
@@ -2663,18 +2694,22 @@
   }
 }
 
-@media (max-width: 540px) {
-  .wm-document-items li > .wm-offer-document-row {
+@media (max-width: 760px) {
+  .wm-document-items li > .wm-offer-document-row,
+  .wm-document-items li > .wm-invoice-document-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
 
+@media (max-width: 540px) {
   .wm-offer-document-summary {
     gap: 6px;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) max-content;
   }
 
   .wm-offer-document-amount {
     min-width: 0;
-    flex: 1 1 0;
   }
 
   .wm-offer-document-actions {
