@@ -96,13 +96,22 @@
   }
 }
 
+/*
+ * Alle Inhalte der Karte (Intro, Kunde, Modus, Aufnahme/Text) stehen in einer gemeinsamen,
+ * zentrierten Spalte. Vorher stand das Intro links und das Formular mittig, was auf breiten
+ * Bildschirmen verschoben wirkte (#246).
+ */
 .wm-recording-dashboard .wm-offer-composer {
+  --wm-composer-column: 720px;
   display: flex;
   flex-direction: column;
-  min-height: 570px;
+  /* Nicht hoeher als das Fenster erzwingen: auf niedrigen Bildschirmen sonst abgeschnitten. */
+  min-height: min(570px, calc(100dvh - 200px));
 }
 
 .wm-recording-dashboard .wm-offer-intro {
+  width: min(100%, var(--wm-composer-column));
+  align-self: center;
   margin-bottom: 22px;
 }
 
@@ -179,7 +188,7 @@
   justify-items: center;
   align-items: center;
   gap: 16px;
-  width: min(100%, 780px);
+  width: min(100%, var(--wm-composer-column));
   align-self: center;
   padding: 16px 0 0;
 }
@@ -251,7 +260,7 @@
   grid-template-rows: none;
   gap: 16px;
   align-content: start;
-  width: min(100%, 720px);
+  width: min(100%, var(--wm-composer-column));
   align-self: center;
   padding-top: 12px;
 }
@@ -329,7 +338,7 @@
 /* ---------- Kundenauswahl ---------- */
 
 .wm-recording-dashboard .wm-customer-field {
-  width: min(100%, 720px);
+  width: min(100%, var(--wm-composer-column));
   align-self: center;
   margin-bottom: 20px;
 }
@@ -541,26 +550,86 @@
   font-size: 14px;
 }
 
-@media (max-width: 700px) {
-  .wm-recording-dashboard .wm-customer-select-controls {
-    grid-template-columns: 1fr;
-  }
-}
-
 @keyframes wm-mic-pulse {
   50% {
     box-shadow: 0 0 0 12px rgba(139, 211, 68, .2);
   }
 }
 
+/* ---------- Responsive (#246) ---------- */
+
+/* Tablet / schmale Fenster: drei Aktionsbuttons werden sonst zu eng. */
+@media (max-width: 900px) {
+  .wm-recording-dashboard .wm-capture-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wm-recording-dashboard .wm-capture-actions .wm-capture-next {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Smartphone */
 @media (max-width: 700px) {
   .wm-recording-dashboard .wm-offer-composer {
-    min-height: 540px;
+    min-height: 0;
+  }
+
+  .wm-recording-dashboard .wm-offer-intro {
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .wm-recording-dashboard .wm-offer-icon {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+  }
+
+  .wm-recording-dashboard .wm-customer-field {
+    margin-bottom: 16px;
+  }
+
+  .wm-recording-dashboard .wm-customer-select-controls {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .wm-cp-trigger,
+  .wm-recording-dashboard .wm-add-customer {
+    height: 48px;
+    min-height: 48px;
+  }
+
+  .wm-recording-dashboard .wm-offer-mode {
+    width: 100%;
+  }
+
+  .wm-recording-dashboard .wm-mic-stage {
+    gap: 14px;
+    padding: 24px 4px 12px;
+  }
+
+  .wm-recording-dashboard .wm-mic-trigger {
+    width: 108px;
+    height: 108px;
+    flex-basis: 108px;
+  }
+
+  .wm-recording-dashboard .wm-review-mic {
+    width: 96px;
+    height: 96px;
+    min-height: 96px;
   }
 
   .wm-recording-dashboard .wm-recording-review {
-    grid-template-rows: auto minmax(100px, 1fr) auto auto;
+    grid-template-rows: auto auto auto auto;
     gap: 12px;
+  }
+
+  .wm-recording-dashboard .wm-recording-review .wm-field {
+    width: 100%;
   }
 
   .wm-recording-dashboard .wm-capture-actions {
@@ -569,6 +638,48 @@
 
   .wm-recording-dashboard .wm-capture-actions button {
     width: 100%;
+  }
+
+  .wm-recording-dashboard .wm-textarea {
+    min-height: 140px;
+  }
+}
+
+/* Niedrige Fenster (Laptop mit Browserleisten, Querformat): kompakter, damit das Mikrofon sichtbar bleibt. */
+@media (max-height: 760px) and (min-width: 701px) {
+  .wm-recording-dashboard .wm-offer-intro {
+    margin-bottom: 14px;
+  }
+
+  .wm-recording-dashboard .wm-customer-field {
+    margin-bottom: 12px;
+  }
+
+  .wm-recording-dashboard .wm-mic-stage {
+    gap: 12px;
+    padding: 10px 12px;
+  }
+
+  .wm-recording-dashboard .wm-mic-trigger {
+    width: 104px;
+    height: 104px;
+    flex-basis: 104px;
+  }
+
+  .wm-recording-dashboard .wm-review-mic {
+    width: 88px;
+    height: 88px;
+    min-height: 88px;
+  }
+
+  .wm-recording-dashboard .wm-recording-review {
+    grid-template-rows: auto auto auto auto;
+    gap: 12px;
+    padding-top: 8px;
+  }
+
+  .wm-recording-dashboard .wm-textarea {
+    min-height: 120px;
   }
 }
 
