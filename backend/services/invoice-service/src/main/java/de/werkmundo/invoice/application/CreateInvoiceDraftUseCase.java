@@ -31,7 +31,7 @@ public class CreateInvoiceDraftUseCase {
             List<InvoicePositionInput> inputs) {
 
         Invoice invoice = buildDraft(
-                ownerId, offerBusinessKey, customer, inputs);
+                ownerId, offerBusinessKey, customer, inputs, null);
 
         repositories.get().insert(invoice);
 
@@ -45,11 +45,17 @@ public class CreateInvoiceDraftUseCase {
             List<InvoicePositionInput> inputs,
             UUID idempotencyKey) {
 
+        return create(ownerId, offerBusinessKey, customer, inputs, idempotencyKey, null);
+    }
+
+    public Invoice create(String ownerId, String offerBusinessKey, InvoiceCustomerSnapshot customer,
+            List<InvoicePositionInput> inputs, UUID idempotencyKey,
+            de.werkmundo.invoice.domain.Discount discount) {
         Objects.requireNonNull(
                 idempotencyKey, "idempotencyKey darf nicht fehlen");
 
         Invoice invoice = buildDraft(
-                ownerId, offerBusinessKey, customer, inputs);
+                ownerId, offerBusinessKey, customer, inputs, discount);
 
         return repositories.get().insertOrGet(invoice, idempotencyKey);
     }
@@ -58,7 +64,7 @@ public class CreateInvoiceDraftUseCase {
             String ownerId,
             String offerBusinessKey,
             InvoiceCustomerSnapshot customer,
-            List<InvoicePositionInput> inputs) {
+            List<InvoicePositionInput> inputs, de.werkmundo.invoice.domain.Discount discount) {
 
         if (ownerId == null || ownerId.isBlank()) {
             throw new IllegalArgumentException(
@@ -77,6 +83,14 @@ public class CreateInvoiceDraftUseCase {
 
         var positions = InvoiceCalculator.calculatePositions(inputs);
         var netTotal = InvoiceCalculator.calculateNetTotal(positions);
+        if (discount != null) {
+            if (positions.stream().noneMatch(p -> p.type() == discount.target())) {
+                throw new jakarta.ws.rs.BadRequestException("Keine Position für die Rabattkategorie vorhanden.");
+            }
+            var base = positions.stream().filter(p -> p.type() == discount.target())
+                    .map(p -> p.positionsPreis()).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            netTotal = netTotal.subtract(discount.amount(base));
+        }
         Instant now = Instant.now();
 
         return new Invoice(
@@ -89,7 +103,8 @@ public class CreateInvoiceDraftUseCase {
                 now,
                 now,
                 positions,
-                InvoiceStatus.ENTWURF
+                InvoiceStatus.ENTWURF,
+                discount
         );
     }
 }

@@ -7,6 +7,7 @@ import {
 
 export type CustomerProfile = {
   id: number;
+  customerNumber?: string;
   email: string;
   firstName?: string;
   lastName?: string;
@@ -23,7 +24,7 @@ export type CustomerProfile = {
   country?: string;
 };
 
-export type CustomerInput = Omit<CustomerProfile, "id">;
+export type CustomerInput = Omit<CustomerProfile, "id" | "customerNumber">;
 
 export type UserProfile = {
   taxNumber?: string;

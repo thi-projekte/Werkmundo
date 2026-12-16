@@ -19,8 +19,16 @@ public record Invoice(
         Instant createdAt,
         Instant updatedAt,
         List<InvoicePosition> positions,
-        InvoiceStatus status
+        InvoiceStatus status,
+        Discount discount
 ) {
+
+    public Invoice(UUID id, String ownerId, String offerBusinessKey, String rechnungsnummer,
+            InvoiceCustomerSnapshot kundendaten, BigDecimal gesamtPreis, Instant createdAt,
+            Instant updatedAt, List<InvoicePosition> positions, InvoiceStatus status) {
+        this(id, ownerId, offerBusinessKey, rechnungsnummer, kundendaten, gesamtPreis,
+                createdAt, updatedAt, positions, status, null);
+    }
 
     public Invoice {
         Objects.requireNonNull(id, "id darf nicht fehlen");

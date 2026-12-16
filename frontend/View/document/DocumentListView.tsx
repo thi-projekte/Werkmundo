@@ -1,8 +1,9 @@
 /// <reference path="../../vite-env.d.ts" />
 import "../dashboard/components/dashboard.css";
+import ConfirmationDialog from "./ConfirmationDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Check, Copy, Search, X } from "lucide-react";
+import { Check, Copy, Search, Trash2, X } from "lucide-react";
 import {
   getDocumentOffers,
   getInvoices,
@@ -10,6 +11,7 @@ import {
 } from "../../infrastructure/api/documentApi";
 import { getCustomers, type CustomerProfile } from "../../infrastructure/api/userApi";
 import {
+  deleteOffer,
   duplicateOffer,
   getOffer,
   updateOfferDecision,
@@ -98,6 +100,9 @@ export function DocumentListView() {
     searchParams.get("tab") === "rechnungen" ? "rechnungen" : "angebote";
 
   const [offers, setOffers] = useState<OfferRecord[]>([]);
+  const [offerToDelete, setOfferToDelete] = useState<OfferRecord | null>(null);
+  const [deletingOffer, setDeletingOffer] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [customers, setCustomers] = useState<CustomerProfile[]>([]);
   const [customersError, setCustomersError] = useState(false);
@@ -256,6 +261,23 @@ export function DocumentListView() {
     }
   }
 
+  async function removeOfferDraft(offer: OfferRecord) {
+    if (offer.status !== "ENTWURF" || deletingOffer) return;
+
+    setOfferToDelete(null);
+    setDeletingOffer(true);
+    setDeleteError("");
+
+    try {
+      await deleteOffer(offer.businessKey);
+      setOffers((current) => current.filter((item) => item.businessKey !== offer.businessKey));
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Angebot konnte nicht gelöscht werden.");
+    } finally {
+      setDeletingOffer(false);
+    }
+  }
+
   async function createOfferDuplicate(offer: OfferRecord) {
     if (duplicatingOffer) return;
 
@@ -382,29 +404,43 @@ export function DocumentListView() {
             {filteredOffers.map((offer) => (
               <li key={offer.businessKey}>
                 <div className="wm-offer-document-row">
-                  <Link
-                    className="wm-offer-document-name"
-                    to={`/angebote/${encodeURIComponent(offer.businessKey)}/bearbeiten`}
-                  >
-                    <strong>{offer.title || "Angebot"}</strong>
-                    <small>
-                      {customersById.get(String(offer.customerId))?.companyName?.trim()
-                        || (offer.customerId ? "Kein Unternehmen hinterlegt" : "Kein Kunde zugeordnet")}
-                    </small>
-                  </Link>
+                  <div className="wm-offer-document-name">
+                    <Link
+                      className="wm-offer-document-name"
+                      to={`/angebote/${encodeURIComponent(offer.businessKey)}/bearbeiten`}
+                    >
+                      <strong>{offer.title || "Angebot"}</strong>
+                      <small>
+                        {customersById.get(String(offer.customerId))?.companyName?.trim()
+                          || (offer.customerId ? "Kein Unternehmen hinterlegt" : "Kein Kunde zugeordnet")}
+                      </small>
+                    </Link>
+
+                    {offer.replacedByOfferBusinessKey && (
+                      <Link
+                        className="wm-offer-replacement-link"
+                        to={`/angebote/${encodeURIComponent(offer.replacedByOfferBusinessKey)}/bearbeiten`}
+                      >
+                        Ersatzangebot öffnen
+                      </Link>
+                    )}
+                  </div>
 
                   <span className="wm-offer-document-contact">
                     <span className="wm-offer-document-meta">
-                      <small>Vorname</small>
+                      <small>Name</small>
                       <strong>
-                        {customersById.get(String(offer.customerId))?.firstName?.trim() || "–"}
+                        {[
+                          customersById.get(String(offer.customerId))?.firstName?.trim(),
+                          customersById.get(String(offer.customerId))?.lastName?.trim(),
+                        ].filter(Boolean).join(" ") || "–"}
                       </strong>
                     </span>
-
                     <span className="wm-offer-document-meta">
-                      <small>Nachname</small>
+                      <small>Kundennr.</small>
                       <strong>
-                        {customersById.get(String(offer.customerId))?.lastName?.trim() || "–"}
+                        {customersById.get(String(offer.customerId))?.customerNumber
+                          ?.replace(/^KD-(\d+)-(\d+)$/, "$1$2") || "–"}
                       </strong>
                     </span>
                   </span>
@@ -424,13 +460,6 @@ export function DocumentListView() {
                     <span className={`wm-document-status wm-status-${offer.status.toLowerCase()}`}>
                       {statusLabel(offer.status)}
                     </span>
-                    {offer.replacedByOfferBusinessKey && (
-                      <Link
-                        to={`/angebote/${encodeURIComponent(offer.replacedByOfferBusinessKey)}/bearbeiten`}
-                      >
-                        Ersatzangebot öffnen
-                      </Link>
-                    )}
                     {getRejectionComment(offer) && (
                       <small className="wm-offer-customer-comment">
                         Kundenkommentar: {getRejectionComment(offer)}
@@ -471,17 +500,36 @@ export function DocumentListView() {
                         <Check size={17} aria-hidden="true" />
                       </button>
 
-                      {["ENTWURF", "VERSENDET", "ANGENOMMEN"].includes(offer.status) && (
+                      <button
+                        type="button"
+                        className="wm-offer-decision wm-offer-decision-reject"
+                        title="Als abgelehnt markieren"
+                        aria-label={`${offer.title || "Angebot"} als abgelehnt markieren`}
+                        disabled={
+                          pendingDecision !== null
+                          || !["ENTWURF", "VERSENDET", "ANGENOMMEN"].includes(offer.status)
+                        }
+                        onClick={() => openDecisionDialog(offer, "ABGELEHNT")}
+                      >
+                        <X size={17} aria-hidden="true" />
+                      </button>
+                      {offer.status === "ENTWURF" && (
                         <button
                           type="button"
                           className="wm-offer-decision wm-offer-decision-reject"
-                          title="Als abgelehnt markieren"
-                          aria-label={`${offer.title || "Angebot"} als abgelehnt markieren`}
-                          disabled={pendingDecision !== null}
-                          onClick={() => openDecisionDialog(offer, "ABGELEHNT")}
+                          title="Entwurf löschen"
+                          aria-label={`${offer.title || "Angebot"} löschen`}
+                          disabled={deletingOffer}
+                          onClick={() => {
+                            setDeleteError("");
+                            setOfferToDelete(offer);
+                          }}
                         >
-                          <X size={17} aria-hidden="true" />
+                          <Trash2 size={16} aria-hidden="true" />
                         </button>
+                      )}
+                      {offer.status !== "ENTWURF" && (
+                        <span className="wm-offer-decision" aria-hidden="true" style={{ visibility: "hidden" }} />
                       )}
                     </span>
                   </span>
@@ -550,6 +598,22 @@ export function DocumentListView() {
           </ul>
         )}
       </section>
+
+      {deleteError && (
+        <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
+          {deleteError}
+        </p>
+      )}
+
+      {offerToDelete && (
+        <ConfirmationDialog
+          title="Angebotsentwurf löschen?"
+          description={`„${offerToDelete.title || "Angebot"}“ wird endgültig gelöscht.`}
+          confirmLabel="Löschen"
+          onCancel={() => setOfferToDelete(null)}
+          onConfirm={() => void removeOfferDraft(offerToDelete)}
+        />
+      )}
 
       <dialog
         ref={decisionDialogRef}

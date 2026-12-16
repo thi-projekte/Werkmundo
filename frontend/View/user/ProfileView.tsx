@@ -16,7 +16,7 @@ import {
 
 import { useCatalogUploadViewModel } from "../../ViewModel/catalog/useCatalogUploadViewModel";
 
-type ProfileTab = "unternehmen" | "rechnungen" | "abo";
+type ProfileTab = "unternehmen" | "rechnungen" | "produktkatalog" | "abo";
 
 function readStoredForm<T>(key: string, initialValue: T): { value: T; error: string } {
   try {
@@ -64,7 +64,7 @@ export function ProfileView() {
   const [initialPlan] = useState(readStoredPlan);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabValue = searchParams.get("tab");
-  const tab: ProfileTab = tabValue === "rechnungen" || tabValue === "abo" ? tabValue : "unternehmen";
+  const tab: ProfileTab = tabValue === "rechnungen" || tabValue === "produktkatalog" || tabValue === "abo" ? tabValue : "unternehmen";
   const [company, setCompany] = useState<CompanySetupForm>(initialCompany.value);
   const [invoice, setInvoice] = useState<InvoiceSetupForm>(initialInvoice.value);
   const [editingCompany, setEditingCompany] = useState(false);
@@ -276,6 +276,7 @@ export function ProfileView() {
         <div className="wm-profile-tabs" role="tablist" aria-label="Profileinstellungen">
           <button type="button" role="tab" aria-selected={tab === "unternehmen"} className={tab === "unternehmen" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "unternehmen" })}>Unternehmen</button>
           <button type="button" role="tab" aria-selected={tab === "rechnungen"} className={tab === "rechnungen" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "rechnungen" })}>Rechnungen</button>
+          <button type="button" role="tab" aria-selected={tab === "produktkatalog"} className={tab === "produktkatalog" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "produktkatalog" })}>Produktkatalog</button>
           <button type="button" role="tab" aria-selected={tab === "abo"} className={tab === "abo" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "abo" })}>Abo-Modell</button>
         </div>
 
@@ -309,11 +310,12 @@ export function ProfileView() {
 
             {!photoMode && photoError && <p className="wm-photo-feedback wm-dashboard-error" role="alert">{photoError}</p>}
             {photoNotice && <p className="wm-photo-feedback wm-dashboard-success" role="status">{photoNotice}</p>}
-            {photoMode && <dialog ref={photoDialog} className="wm-photo-dialog" aria-label="Profilbild" onCancel={event => { event.preventDefault(); if (!photoBusy) closePhoto(); }}>
+            {photoMode && <dialog ref={photoDialog} className="wm-photo-dialog" aria-labelledby="wm-photo-dialog-title" onCancel={event => { event.preventDefault(); if (!photoBusy) closePhoto(); }}>
               <div className="wm-photo-modal">
                 <input ref={photoInput} hidden type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={selectPhoto} />
-                <div className="wm-section-heading"><h2>{photoMode === "edit" ? "Profilbild bearbeiten" : "Profilbild"}</h2><button type="button" className="wm-add-button" disabled={photoBusy} onClick={closePhoto} aria-label="Schließen"><X size={19}/></button></div>
+                <div className="wm-section-heading"><h2 id="wm-photo-dialog-title">{photoMode === "edit" ? "Profilbild bearbeiten" : "Profilbild"}</h2><button type="button" className="wm-add-button" disabled={photoBusy} onClick={closePhoto} aria-label="Schließen"><X size={19}/></button></div>
                 {photoMode === "view" ? <img className="wm-photo-large" src={companyPhoto} alt="Profilbild in Großansicht" /> : source ? <>
+                  <p className="wm-photo-instruction">Verschiebe das Bild und passe den Ausschnitt mit den Reglern an.</p>
                   <div className="wm-photo-crop" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); dragStart.current = { x: event.clientX, y: event.clientY, ox: offsetX, oy: offsetY }; }} onPointerUp={() => { dragStart.current = null; }} onPointerCancel={() => { dragStart.current = null; }} onPointerMove={event => { const start = dragStart.current; if (!start) return; const size = event.currentTarget.clientWidth; const clamp = (n: number) => Math.max(-1, Math.min(1, n)); if (cropWidth > 1) setOffsetX(clamp(start.ox + 2*(event.clientX-start.x)/(size*(cropWidth-1)))); if (cropHeight > 1) setOffsetY(clamp(start.oy + 2*(event.clientY-start.y)/(size*(cropHeight-1)))); }}>
                     {source && <img draggable={false} src={source} alt="Bildausschnitt" onLoad={event => setPhotoSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} onError={() => setPhotoError("Diese Bilddatei konnte nicht gelesen werden.")} style={{width: `${cropWidth*100}%`, height: `${cropHeight*100}%`, left: `${(1-cropWidth)*50 + offsetX*(cropWidth-1)*50}%`, top: `${(1-cropHeight)*50 + offsetY*(cropHeight-1)*50}%`}} />}
                   </div>
@@ -327,7 +329,7 @@ export function ProfileView() {
                 </div>}
                 {photoError && <p className="wm-photo-feedback wm-dashboard-error" role="alert">{photoError}</p>}
                 <div className="wm-photo-actions wm-photo-modal-footer">
-                  {photoMode === "view" ? <button type="button" className="wm-photo-select" onClick={() => { resetCrop(); setPhotoMode("edit"); }}><Brush size={18}/> Bearbeiten</button> : <>
+                  {photoMode === "view" ? <button type="button" className="wm-button wm-button-primary" onClick={() => { resetCrop(); setPhotoMode("edit"); }}><Brush size={18}/> Bearbeiten</button> : <>
                     <button type="button" className="wm-button wm-button-secondary" disabled={photoBusy} onClick={closePhoto}>Abbrechen</button>
                     <button type="button" className="wm-button wm-button-primary" disabled={photoBusy || !source} onClick={() => void changeCompanyPhoto()}>{photoBusy ? "Speichert …" : "Bild speichern"}</button>
                   </>}
@@ -432,6 +434,15 @@ export function ProfileView() {
                 <label>IBAN<input value={invoice.iban} onChange={(event) => updateInvoice("iban", event.target.value)} autoComplete="off" /></label>
               </div>
             </section>
+            <div className="wm-profile-actions">
+              <button className="wm-button wm-button-secondary" type="button" onClick={cancelInvoiceEdit}>Abbrechen</button>
+              <button className="wm-button wm-button-primary" type="submit">Speichern</button>
+            </div>
+          </form>
+        )}
+
+        {tab === "produktkatalog" && (
+          <div className="wm-profile-content wm-catalog-content">
             <section className="wm-profile-section wm-catalog-upload" aria-labelledby="catalog-upload-heading" aria-busy={catalogUpload.busy}>
               <div className="wm-section-heading"><h2 id="catalog-upload-heading">Produktkatalog (CSV)</h2></div>
               <p className="wm-profile-hint">{catalogUpload.articleCount === null ? "Katalogstatus noch nicht verfügbar."
@@ -454,14 +465,14 @@ export function ProfileView() {
               </label>
               <label>
                 Preisbasis der CSV
-                <select value={catalogUpload.priceBasis} disabled={catalogUpload.busy} onChange={(event) => {
-                  const value = event.target.value;
-                  catalogUpload.setPriceBasis(value === "NET" || value === "GROSS" ? value : "");
-                }}>
-                  <option value="">Bitte auswählen</option>
-                  <option value="NET">Netto</option>
-                  <option value="GROSS">Brutto</option>
-                </select>
+                <ProfileSelect
+                  value={catalogUpload.priceBasis}
+                  onChange={value => catalogUpload.setPriceBasis(value === "NET" || value === "GROSS" ? value : "")}
+                  options={[["NET", "Netto"], ["GROSS", "Brutto"]]}
+                  label="Preisbasisauswahl"
+                  placeholder="Bitte auswählen"
+                  disabled={catalogUpload.busy}
+                />
               </label>
               {catalogUpload.priceBasis === "GROSS" && (
                 <label>
@@ -480,11 +491,7 @@ export function ProfileView() {
               {catalogUpload.notice && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{catalogUpload.notice}</p>}
               {catalogUpload.error && <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{catalogUpload.error}</p>}
             </section>
-            <div className="wm-profile-actions">
-              <button className="wm-button wm-button-secondary" type="button" onClick={cancelInvoiceEdit}>Abbrechen</button>
-              <button className="wm-button wm-button-primary" type="submit">Speichern</button>
-            </div>
-          </form>
+          </div>
         )}
 
         {tab === "abo" && (

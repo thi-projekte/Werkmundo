@@ -16,6 +16,7 @@ import jakarta.inject.Inject;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import de.werkmundo.offer.offer.dto.CreateOfferRequest;
 import de.werkmundo.offer.offer.dto.SaveOfferDraftRequest;
+import de.werkmundo.offer.offer.dto.UpdateOfferTitleRequest;
 import de.werkmundo.offer.offer.dto.OfferChangesRequest;
 import de.werkmundo.offer.offer.dto.StructuredOfferPositionDTO;
 import de.werkmundo.offer.offer.dto.OfferAcceptanceRequest;
@@ -463,7 +464,8 @@ public class OfferService {
         for (OfferPosition originalPosition : original.positions) {
             OfferPosition position = new OfferPosition();
             position.offer = duplicate;
-            position.type = OfferPositionType.OTHER;
+            position.type = originalPosition.type;
+            position.katalogProduktId = originalPosition.katalogProduktId;
             position.hersteller = originalPosition.hersteller;
             position.bezeichnung = originalPosition.bezeichnung;
             position.beschreibung = originalPosition.beschreibung;
@@ -479,9 +481,11 @@ public class OfferService {
             }
             position.positionsPreis = originalPosition.positionsPreis;
             position.reihenfolge = originalPosition.reihenfolge;
+            position.discountRate = originalPosition.discountRate;
             duplicate.positions.add(position);
         }
 
+        duplicate.setDiscount(original.discount());
         berechneGesamtpreis(duplicate);
         OfferStatusHistory history = new OfferStatusHistory();
         history.offer = duplicate;
@@ -494,18 +498,18 @@ public class OfferService {
     }
 
     private String duplicateTitle(Offer original, String handwerkerId) {
-        String baseTitle = original.title == null || original.title.isBlank()
-                ? "Angebot"
-                : original.title.trim();
-        String copyTitle = baseTitle + " - Kopie";
-        if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, copyTitle).count() == 0) {
-            return copyTitle;
+        String baseTitle = original.title == null ? "" : original.title.trim();
+        baseTitle = baseTitle.replaceFirst(
+                "(?:\\s+-\\s+Kopie(?:\\s*\\(\\d+\\))?|\\s+\\(Variante \\d+\\))+$", "");
+
+        if (baseTitle.isBlank()) {
+            baseTitle = "Angebot";
         }
 
-        for (int copyNumber = 2; ; copyNumber++) {
-            copyTitle = baseTitle + " - Kopie (" + copyNumber + ")";
-            if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, copyTitle).count() == 0) {
-                return copyTitle;
+        for (int version = 2; ; version++) {
+            String title = baseTitle + " (Variante " + version + ")";
+            if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, title).count() == 0) {
+                return title;
             }
         }
     }
@@ -525,17 +529,9 @@ public class OfferService {
                     409);
         }
 
-        boolean containsSpecialPositions = offer.positions.stream()
-                .anyMatch(position ->
-                        position.type != OfferPositionType.OTHER
-                        || position.katalogProduktId != null);
-
-        if (containsSpecialPositions) {
-            throw new jakarta.ws.rs.WebApplicationException(
-                    "Dieser Bearbeitungsweg unterst├╝tzt bisher "
-                            + "ausschlie├ƒlich manuelle Positionen",
-                    409);
-        }
+        var existing = new java.util.HashMap<Long, OfferPosition>();
+        for (var position : offer.positions) existing.put(position.id, position);
+        var usedIds = new java.util.HashSet<Long>();
 
         var updatedPositions = new java.util.ArrayList<OfferPosition>();
         BigDecimal total = new BigDecimal("0.00");
@@ -555,15 +551,25 @@ public class OfferService {
                         "Der Betrag einer Position ist zu gro├ƒ");
             }
 
-            OfferPosition position = new OfferPosition();
-            position.offer = offer;
+            OfferPosition position;
+            if (input.id() == null) {
+                position = new OfferPosition();
+                position.offer = offer;
+            } else {
+                position = existing.get(input.id());
+                if (position == null || !usedIds.add(input.id())) {
+                    throw new jakarta.ws.rs.BadRequestException("Unbekannte oder doppelte Positions-ID.");
+                }
+            }
             position.bezeichnung = input.bezeichnung().strip();
             position.menge = input.menge();
             position.einheit = input.einheit().strip();
             position.einzelPreis = unitPrice;
             position.positionsPreis = positionPrice;
+            position.discountRate = input.discountRate();
             position.reihenfolge = index + 1;
-            position.type = OfferPositionType.OTHER;
+            position.type = input.type() != null ? input.type()
+                    : position.type != null ? position.type : OfferPositionType.OTHER;
 
             updatedPositions.add(position);
             total = total.add(positionPrice);
@@ -576,9 +582,36 @@ public class OfferService {
 
         offer.positions.clear();
         offer.positions.addAll(updatedPositions);
-        offer.gesamtPreis = total;
+        if (request.discount() != null
+                && updatedPositions.stream().anyMatch(position -> position.discountRate != null)) {
+            throw new jakarta.ws.rs.BadRequestException(
+                    "Bitte entweder einen Kategorienrabatt oder Positionsrabatte verwenden.");
+        }
+        offer.setDiscount(request.discount());
+        if (offer.discount() != null && offer.positions.stream().noneMatch(p -> p.type == offer.discountTarget)) {
+            throw new jakarta.ws.rs.BadRequestException("Für die gewählte Rabattkategorie ist keine Position vorhanden.");
+        }
+        berechneGesamtpreis(offer);
 
         offer.snapshot = null;
+        return OfferResponse.fromEntity(offer);
+    }
+
+    @Transactional
+    public OfferResponse updateDraftTitle(
+            String businessKey,
+            String handwerkerId,
+            UpdateOfferTitleRequest request) {
+
+        Offer offer = findOwnOfferOrThrow(businessKey, handwerkerId, LockModeType.PESSIMISTIC_WRITE);
+        if (!Offer.STATUS_ENTWURF.equals(offer.status)) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    "Der Projektname kann nur im Entwurfsstatus geändert werden",
+                    409);
+        }
+
+        String title = request.title().trim();
+        offer.title = title.isEmpty() ? null : title;
         return OfferResponse.fromEntity(offer);
     }
 
@@ -1276,7 +1309,7 @@ public class OfferService {
         offer.gesamtPreis = offer.positions.stream()
                 .map(p -> p.positionsPreis)
                 .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, BigDecimal::add).subtract(offer.discountAmount());
     }
 
     /**
