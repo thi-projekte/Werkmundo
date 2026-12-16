@@ -63,7 +63,8 @@ export function ProfileView() {
   const [initialInvoice] = useState(() => readStoredForm(INVOICE_SETUP_STORAGE_KEY, initialInvoiceSetup));
   const [initialPlan] = useState(readStoredPlan);
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabValue = searchParams.get("tab");
+  const requestedTab = searchParams.get("tab");
+  const tabValue = requestedTab === "katalogupload" ? "produktkatalog" : requestedTab;
   const tab: ProfileTab = tabValue === "rechnungen" || tabValue === "produktkatalog" || tabValue === "abo" ? tabValue : "unternehmen";
   const [company, setCompany] = useState<CompanySetupForm>(initialCompany.value);
   const [invoice, setInvoice] = useState<InvoiceSetupForm>(initialInvoice.value);

@@ -4,6 +4,7 @@ import ConfirmationDialog from "./ConfirmationDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Check, Copy, Search, Trash2, X } from "lucide-react";
+import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import {
   getDocumentOffers,
   getInvoices,
@@ -351,18 +352,23 @@ export function DocumentListView() {
           </label>
 
           {tab === "angebote" && (
-            <label className="wm-filter-select">
-              <span className="wm-sr-only">Angebote filtern</span>
-              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                <option value="alle">Filter: Alle</option>
-                <option value="ENTWURF">Entwürfe</option>
-                <option value="VERSENDET">Versendet</option>
-                <option value="ERSETZT">Ersetzt</option>
-                <option value="ANGENOMMEN">Angenommen</option>
-                <option value="ABGELEHNT">Abgelehnt</option>
-                <option value="AENDERUNG_GEWUENSCHT">Änderung gewünscht</option>
-              </select>
-            </label>
+            <div className="wm-filter-select">
+              <ProfileSelect
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  ["alle", "Filter: Alle"],
+                  ["ENTWURF", "Entwürfe"],
+                  ["VERSENDET", "Versendet"],
+                  ["ERSETZT", "Ersetzt"],
+                  ["ANGENOMMEN", "Angenommen"],
+                  ["ABGELEHNT", "Abgelehnt"],
+                  ["AENDERUNG_GEWUENSCHT", "Änderung gewünscht"],
+                ]}
+                label="Angebote filtern"
+                typeahead
+              />
+            </div>
           )}
         </div>
 
@@ -402,7 +408,7 @@ export function DocumentListView() {
         ) : tab === "angebote" ? (
           <ul className="wm-document-items">
             {filteredOffers.map((offer) => (
-              <li key={offer.businessKey}>
+              <li key={offer.businessKey} className={offer.status === "ABGELEHNT" ? "is-rejected" : undefined}>
                 <div className="wm-offer-document-row">
                   <div className="wm-offer-document-name">
                     <Link
@@ -513,24 +519,19 @@ export function DocumentListView() {
                       >
                         <X size={17} aria-hidden="true" />
                       </button>
-                      {offer.status === "ENTWURF" && (
-                        <button
-                          type="button"
-                          className="wm-offer-decision wm-offer-decision-reject"
-                          title="Entwurf löschen"
-                          aria-label={`${offer.title || "Angebot"} löschen`}
-                          disabled={deletingOffer}
-                          onClick={() => {
-                            setDeleteError("");
-                            setOfferToDelete(offer);
-                          }}
-                        >
-                          <Trash2 size={16} aria-hidden="true" />
-                        </button>
-                      )}
-                      {offer.status !== "ENTWURF" && (
-                        <span className="wm-offer-decision" aria-hidden="true" style={{ visibility: "hidden" }} />
-                      )}
+                      <button
+                        type="button"
+                        className="wm-offer-decision wm-offer-decision-reject"
+                        title={offer.status === "ENTWURF" ? "Entwurf löschen" : "Nur Entwürfe können gelöscht werden"}
+                        aria-label={`${offer.title || "Angebot"} löschen`}
+                        disabled={deletingOffer || offer.status !== "ENTWURF"}
+                        onClick={() => {
+                          setDeleteError("");
+                          setOfferToDelete(offer);
+                        }}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
                     </span>
                   </span>
                 </div>
@@ -585,7 +586,7 @@ export function DocumentListView() {
                       </span>
                     </span>
 
-                    <span className="wm-offer-document-meta" style={{ textAlign: "right" }}>
+                    <span className="wm-offer-document-meta wm-offer-document-amount">
                       <small>Betrag</small>
                       <strong className="wm-document-amount">
                         {formatGrossPrice(invoice.gesamtPreis)}
