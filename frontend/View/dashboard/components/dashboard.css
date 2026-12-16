@@ -2694,6 +2694,8 @@
 .wm-doc-table {
   display: grid;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .wm-doc-grid-offer,
@@ -2705,16 +2707,19 @@
 
 .wm-doc-grid-offer {
   grid-template-columns:
-    minmax(12rem, 1fr) 7.5rem 7rem 6.5rem 9.5rem 7rem max-content;
+    minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr)
+    minmax(0, 1.1fr) minmax(0, 1fr) max-content;
 }
 
 .wm-doc-grid-invoice {
   grid-template-columns:
-    minmax(12rem, 1fr) 7.5rem 8rem 6.5rem 9.5rem 7rem;
+    minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr)
+    minmax(0, 1.1fr) minmax(0, 1fr);
 }
 
 .wm-doc-head {
   padding: 0 14px;
+  min-width: 0;
   color: #77777a;
   font-size: 11px;
   font-weight: 650;
@@ -2728,6 +2733,7 @@
 
 .wm-doc-grid-offer.wm-doc-head > span:last-child {
   width: calc(4 * 30px + 3 * 6px);
+  overflow: visible;
 }
 
 .wm-doc-list {
@@ -2738,7 +2744,14 @@
   list-style: none;
 }
 
+.wm-doc-head > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .wm-doc-row {
+  min-width: 0;
   min-height: 54px;
   padding: 8px 14px;
   border: 1px solid #d5d4d8;
@@ -2807,6 +2820,10 @@
 
 .wm-doc-cell .wm-document-status {
   display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
   margin-left: 0;
   padding: 4px 9px;
   font-size: 11px;
@@ -2840,13 +2857,17 @@
 }
 
 /* Medium screens: drop customer number column. */
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
   .wm-doc-grid-offer {
-    grid-template-columns: minmax(10rem, 1fr) 7rem 6.5rem 9rem 6.5rem max-content;
+    grid-template-columns:
+      minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr)
+      minmax(0, 1.1fr) minmax(0, 1fr) max-content;
   }
 
   .wm-doc-grid-invoice {
-    grid-template-columns: minmax(10rem, 1fr) 8rem 6.5rem 9rem 6.5rem;
+    grid-template-columns:
+      minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr)
+      minmax(0, 1.1fr) minmax(0, 1fr);
   }
 
   .wm-doc-head > span:nth-child(2),
