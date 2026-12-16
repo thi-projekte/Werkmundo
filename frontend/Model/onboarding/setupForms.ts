@@ -44,6 +44,23 @@ export type InvoiceSetupForm = {
   iban: string;
 };
 
+export function formatStreetAddress(street?: string | null, houseNumber?: string | null): string {
+  const streetValue = street?.trim() ?? "";
+  const houseNumberValue = houseNumber?.trim() ?? "";
+  if (!streetValue || !houseNumberValue || streetValue.endsWith(houseNumberValue)) {
+    return streetValue || houseNumberValue;
+  }
+  return `${streetValue} ${houseNumberValue}`;
+}
+
+export function splitStreetAddress(value: string): { street: string; houseNumber: string } {
+  const normalized = value.trim();
+  const match = normalized.match(/^(.+?)\s+(\d+[a-zA-Z]?(?:[-/]\d+[a-zA-Z]?)?)$/);
+  return match
+    ? { street: match[1].trim(), houseNumber: match[2].trim() }
+    : { street: normalized, houseNumber: "" };
+}
+
 export const COMPANY_SETUP_STORAGE_KEY = "werkmundo-company-setup";
 export const INVOICE_SETUP_STORAGE_KEY = "werkmundo-invoice-setup";
 

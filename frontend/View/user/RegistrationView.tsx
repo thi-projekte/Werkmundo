@@ -8,7 +8,7 @@ export function RegistrationView() {
   const { error, isLoading, isSubmitting, register } = useAuthViewModel();
 
   return (
-    <AuthLayout title="Registrieren">
+    <AuthLayout title="Registrieren" backTo="/">
       <h1 className="wm-auth-title">
         Weniger tippen.
         <span>Mehr schaffen.</span>
@@ -23,7 +23,6 @@ export function RegistrationView() {
             void register(acceptedPrivacy);
           }}
         >
-          <p>Das Konto wird bei Keycloak angelegt.</p>
           <label className="wm-consent">
             <input
               type="checkbox"

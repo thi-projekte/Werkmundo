@@ -11,9 +11,9 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import ConfirmationDialog from "../document/ConfirmationDialog";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../infrastructure/http/apiClient";
+import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import {
   ArrowDownToLine,
-  ArrowLeft,
   FileText,
   Plus,
   Send,
@@ -72,6 +72,24 @@ type OfferDocumentParties = {
   customer: InvoiceIssuer;
   recipientEmail: string;
 };
+
+const POSITION_UNITS: [string, string][] = [
+  ["Stk.", "Stk."],
+  ["Std.", "Std."],
+  ["m", "m"],
+  ["m²", "m²"],
+];
+
+function positionUnitValue(unit: string): string {
+  return !unit || unit === "Stück" ? "Stk." : unit;
+}
+
+function positionUnitOptions(unit: string): [string, string][] {
+  const value = positionUnitValue(unit);
+  return POSITION_UNITS.some(([option]) => option === value)
+    ? POSITION_UNITS
+    : [[value, value], ...POSITION_UNITS];
+}
 
 function toEditablePosition(position: OfferPosition, index: number): EditablePosition {
   return {
@@ -1007,15 +1025,8 @@ const downloadPdf = async () => {
       )}
       <header className="wm-dashboard-heading">
         <div>
-          <p className="wm-dashboard-kicker">
-            Dashboard / Angebot {sentOffer ? "ansehen" : "bearbeiten"}
-          </p>
           <h1>Angebot <span>{sentOffer ? "ansehen" : "bearbeiten"}</span></h1>
         </div>
-        <Link className="wm-back-link" to="/dokumente?tab=angebote" onClick={(event) => requestNavigation(event, "/dokumente?tab=angebote")}>
-          <ArrowLeft size={15} aria-hidden="true" />
-          Zurück zu Dokumenten
-        </Link>
       </header>
 
       {notice && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{notice}</p>}
@@ -1147,20 +1158,13 @@ const downloadPdf = async () => {
                           </td>
                           <td><input aria-label="Menge" inputMode="decimal" value={position.menge} disabled={!editable} onChange={(event) => updatePosition(position.key, "menge", event.target.value)} /></td>
                           <td>
-                            <select
-                              aria-label="Einheit"
-                              value={position.einheit === "Stück" ? "Stk." : position.einheit}
+                            <ProfileSelect
+                              label={`Einheit für Position ${index + 1}`}
+                              value={positionUnitValue(position.einheit)}
+                              onChange={(value) => updatePosition(position.key, "einheit", value)}
+                              options={positionUnitOptions(position.einheit)}
                               disabled={!editable}
-                              onChange={(event) => updatePosition(position.key, "einheit", event.target.value)}
-                            >
-                              {!["Stück", "Stk.", "Std.", "m", "m²"].includes(position.einheit) && (
-                                <option value={position.einheit}>{position.einheit}</option>
-                              )}
-                              <option>Stk.</option>
-                              <option>Std.</option>
-                              <option>m</option>
-                              <option>m²</option>
-                            </select>
+                            />
                           </td>
                           <td><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis.replace(".", ",")} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
                           <td className="wm-offer-line-total">
@@ -1175,35 +1179,13 @@ const downloadPdf = async () => {
                         </tr>
                       );
                     })}
-                    {!positions.length && <tr><td className="wm-empty-cell" colSpan={6}>Noch keine Positionen vorhanden. Füge eine Position hinzu.</td></tr>}
+                    {!positions.length && <tr><td className="wm-empty-cell" colSpan={7}>Noch keine Positionen vorhanden. Füge eine Position hinzu.</td></tr>}
                   </tbody>
                 </table>
               </div>
               <button className="wm-add-position-link" type="button" onClick={addPosition} disabled={!editable}>
                 <Plus size={14} aria-hidden="true" />Position hinzufügen
               </button>
-            </div>
-
-            <aside className="wm-offer-preview-panel">
-              <h2>
-                <FileText size={17} aria-hidden="true" />
-                {sentOffer ? "Versendetes PDF" : "Angebotsvorschau"}
-              </h2>
-              <div className={`wm-offer-preview${pdfUrl ? " wm-offer-preview-pdf" : ""}`}>
-                {pdfUrl ? (
-                  <iframe
-                    title="Angebotsvorschau"
-                    src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
-                  />
-                ) : (
-                  <>
-                    <FileText size={30} aria-hidden="true" />
-                    <span>{previewLoading ? "PDF-Vorschau wird aktualisiert …" : "Die PDF-Vorschau erscheint hier."}</span>
-                  </>
-                )}
-              </div>
-              {!positions.length && <p className="wm-dashboard-feedback" role="note">Leeres PDF ist möglich; ein Versand ohne Positionen bleibt gesperrt.</p>}
-              <p className="wm-preview-pagination">‹ Seite 1 von 1 ›</p>
               {editable && positions.length > 0 && (
                 <details className="wm-offer-position-discounts">
                   <summary>Rabatt hinzufügen</summary>
@@ -1242,7 +1224,7 @@ const downloadPdf = async () => {
                       </tbody>
                     </table>
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.75rem" }}>
+                  <div className="wm-offer-position-discount-actions">
                     <button
                       className="wm-button wm-button-primary"
                       type="button"
@@ -1293,6 +1275,28 @@ const downloadPdf = async () => {
                   </div>
                 </details>
               )}
+            </div>
+
+            <aside className="wm-offer-preview-panel">
+              <h2>
+                <FileText size={17} aria-hidden="true" />
+                {sentOffer ? "Versendetes PDF" : "Angebotsvorschau"}
+              </h2>
+              <div className={`wm-offer-preview${pdfUrl ? " wm-offer-preview-pdf" : ""}`}>
+                {pdfUrl ? (
+                  <iframe
+                    title="Angebotsvorschau"
+                    src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
+                  />
+                ) : (
+                  <>
+                    <FileText size={30} aria-hidden="true" />
+                    <span>{previewLoading ? "PDF-Vorschau wird aktualisiert …" : "Die PDF-Vorschau erscheint hier."}</span>
+                  </>
+                )}
+              </div>
+              {!positions.length && <p className="wm-dashboard-feedback" role="note">Leeres PDF ist möglich; ein Versand ohne Positionen bleibt gesperrt.</p>}
+              <p className="wm-preview-pagination">‹ Seite 1 von 1 ›</p>
               <div className="wm-offer-summary">
                 <h3>Zusammenfassung</h3>
                 <p><span>Zwischensumme</span><strong>{money(subtotal)}</strong></p>

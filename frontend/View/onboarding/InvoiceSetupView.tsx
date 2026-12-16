@@ -8,7 +8,7 @@ import { useNavigate } from "react-router-dom";
 
 export function InvoiceSetupView() {
   const navigate = useNavigate();
-  const { error, finishSetup, form, skipSetup, updateField } = useInvoiceSetupViewModel();
+  const { error, finishSetup, form, isSaving, skipSetup, updateField } = useInvoiceSetupViewModel();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -65,6 +65,7 @@ export function InvoiceSetupView() {
             className="wm-button wm-button-secondary"
             type="button"
             onClick={skipSetup}
+            disabled={isSaving}
           >
             Überspringen
           </button>
@@ -72,8 +73,9 @@ export function InvoiceSetupView() {
           <button
             className="wm-button wm-button-primary"
             type="submit"
+            disabled={isSaving}
           >
-            Einrichtung abschließen
+            {isSaving ? "Speichert …" : "Einrichtung abschließen"}
           </button>
         </div>
       </form>

@@ -108,7 +108,7 @@ export function LegalLayout({
   return (
     <div className="werkmundo wm-legal-layout">
       <BrandBar />
-      <PageHeading title={title} />
+      <PageHeading title={title} backTo="/" />
       <main className="wm-legal-content">{children}</main>
       <WerkmundoFooter />
     </div>

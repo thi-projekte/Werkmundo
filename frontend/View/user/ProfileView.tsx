@@ -3,12 +3,15 @@ import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import { useEffect, useState, useRef, type Dispatch, type FormEvent, type ChangeEvent, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BriefcaseBusiness, Check, ImagePlus, Minus, Plus, ReceiptText, Pencil, Trash2, UsersRound, Brush, X } from "lucide-react";
-import { getCurrentUser, getLaborRates, getProfilePicturePreview, saveContactName, saveLaborRates, uploadProfilePicture } from "../../infrastructure/api/userApi";
+import { getCurrentUser, getLaborRates, getProfilePicturePreview, saveCompanyData, saveContactName, saveLaborRates, uploadProfilePicture } from "../../infrastructure/api/userApi";
+import { ApiError } from "../../infrastructure/http/apiClient";
 import {
   COMPANY_SETUP_STORAGE_KEY,
   INVOICE_SETUP_STORAGE_KEY,
   initialCompanySetup,
   initialInvoiceSetup,
+  formatStreetAddress,
+  splitStreetAddress,
   type Employee,
   type CompanySetupForm,
   type InvoiceSetupForm,
@@ -69,6 +72,7 @@ export function ProfileView() {
   const [invoice, setInvoice] = useState<InvoiceSetupForm>(initialInvoice.value);
   const [editingCompany, setEditingCompany] = useState(false);
   const [editingEmployees, setEditingEmployees] = useState(false);
+  const [savingEmployees, setSavingEmployees] = useState(false);
   const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
   const [selectedPlan, setSelectedPlan] = useState<PlanId>(initialPlan.value);
@@ -98,13 +102,60 @@ export function ProfileView() {
   useEffect(() => {
     let cancelled = false;
     void getCurrentUser().then(async (user) => {
+      const companyData = {
+        companyName: user.companyName ?? initialCompany.value.companyName,
+        legalForm: user.legalForm ?? initialCompany.value.legalForm,
+        trade: user.industry ?? initialCompany.value.trade,
+        email: user.companyEmail ?? initialCompany.value.email,
+        contact: [user.firstName, user.lastName].filter(Boolean).join(" ") || initialCompany.value.contact,
+        phone: user.companyPhoneNumber ?? initialCompany.value.phone,
+        street: formatStreetAddress(user.street, user.houseNumber) || initialCompany.value.street,
+        postalCode: user.zipCode ?? initialCompany.value.postalCode,
+        city: user.city ?? initialCompany.value.city,
+        country: user.country ?? initialCompany.value.country,
+      };
+      const taxId = user.taxIdType
+        ?? (user.vatId ? "Umsatzsteuer-ID" : user.taxNumber ? "Steuernummer" : initialInvoice.value.taxId);
+      const invoiceData = {
+        vatTreatment: user.vatTreatment ?? initialInvoice.value.vatTreatment,
+        taxId,
+        taxNumber: taxId === "Umsatzsteuer-ID"
+          ? user.vatId ?? initialInvoice.value.taxNumber
+          : user.taxNumber ?? initialInvoice.value.taxNumber,
+        invoicePrefix: user.invoicePrefix ?? initialInvoiceSetup.invoicePrefix,
+        paymentTerm: user.paymentTerms ?? initialInvoiceSetup.paymentTerm,
+        invoiceEmail: user.invoiceEmail ?? initialInvoice.value.invoiceEmail,
+        accountHolder: user.accountHolder ?? initialInvoice.value.accountHolder,
+        iban: user.iban ?? initialInvoice.value.iban,
+      };
+      if (!cancelled) {
+        setCompany(current => ({ ...current, ...companyData }));
+        setInvoice(invoiceData);
+        try {
+          const savedCompany = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
+          sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...savedCompany, ...companyData }));
+          sessionStorage.setItem(INVOICE_SETUP_STORAGE_KEY, JSON.stringify(invoiceData));
+        } catch (storageError) {
+          console.error("Profilangaben konnten nicht lokal zwischengespeichert werden:", storageError);
+        }
+      }
       if (user.profilePictureUrl) {
-        const preview = await getProfilePicturePreview(user.profilePictureUrl);
-        if (!cancelled) setCompanyPhoto(preview);
-        else URL.revokeObjectURL(preview);
+        try {
+          const preview = await getProfilePicturePreview(user.profilePictureUrl);
+          if (!cancelled) setCompanyPhoto(preview);
+          else URL.revokeObjectURL(preview);
+        } catch (photoLoadError) {
+          console.error("Unternehmensfoto konnte nicht geladen werden:", photoLoadError);
+          if (!cancelled) setPhotoError("Profilbild konnte nicht geladen werden.");
+        }
       }
     }).catch((loadError: unknown) => {
-      console.error("Unternehmensfoto konnte nicht geladen werden:", loadError);
+      console.error("Profilangaben konnten nicht geladen werden:", loadError);
+      if (!cancelled) {
+        setError(loadError instanceof ApiError
+          ? `Profilangaben konnten nicht geladen werden (HTTP ${loadError.status}).`
+          : "Profilangaben konnten nicht geladen werden. Bitte lade die Seite erneut.");
+      }
     });
     return () => { cancelled = true; };
   }, []);
@@ -122,7 +173,7 @@ export function ProfileView() {
   useEffect(() => {
     let cancelled = false;
     void getLaborRates().then((employees) => {
-      if (cancelled || employees.length === 0) return;
+      if (cancelled || editingEmployees) return;
       setCompany(current => ({ ...current, employees }));
       const saved = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
       sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees }));
@@ -130,22 +181,51 @@ export function ProfileView() {
       console.error("Verrechnungssätze konnten nicht geladen werden:", loadError);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [editingEmployees]);
 
   const saveEmployees = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+    const enteredEmployees = company.employees.filter(
+      employee => employee.group.trim() || employee.hourlyRate.trim(),
+    );
+    if (enteredEmployees.some(employee => !employee.group.trim() || !employee.hourlyRate.trim())) {
+      setError("Bitte fülle bei jedem begonnenen Eintrag Mitarbeitergruppe und Verrechnungssatz aus oder entferne ihn.");
+      return;
+    }
+    const employees = enteredEmployees.map(employee => ({
+      group: employee.group.trim(),
+      hourlyRate: employee.hourlyRate.trim(),
+    }));
+    setSavingEmployees(true);
+    let draftSaved = false;
     try {
-      await saveLaborRates(company.employees);
       const saved = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees: company.employees }));
+      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees }));
+      draftSaved = true;
+      await saveLaborRates(employees);
+      setCompany(current => ({ ...current, employees }));
       setEditingEmployees(false);
       setNotice("Mitarbeiter gespeichert.");
     } catch (saveError) {
       console.error("Mitarbeiter konnten nicht gespeichert werden:", saveError);
-      setError(saveError instanceof Error && saveError.message.startsWith("Bitte")
-        ? saveError.message
-        : "Mitarbeiter konnten nicht gespeichert werden.");
+      let failure: string;
+      if (saveError instanceof ApiError && saveError.status === 403) {
+        failure = `Zugriff verweigert. Prüfe, ob du als aktiver Inhaber angemeldet bist. ${saveError.message}`;
+      } else if (saveError instanceof ApiError && saveError.status === 401) {
+        failure = "Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an.";
+      } else if (saveError instanceof ApiError) {
+        failure = `${saveError.message} (HTTP ${saveError.status}).`;
+      } else if (saveError instanceof Error && saveError.message.startsWith("Bitte")) {
+        failure = saveError.message;
+      } else if (saveError instanceof Error) {
+        failure = saveError.message;
+      } else {
+        failure = "Bitte versuche es erneut.";
+      }
+      setError(`${draftSaved ? "Lokal zwischengespeichert, aber nicht in der Datenbank. " : "Lokales Zwischenspeichern fehlgeschlagen. "}${failure}`);
+    } finally {
+      setSavingEmployees(false);
     }
   };
 
@@ -156,31 +236,74 @@ export function ProfileView() {
     setNotice("");
   };
 
-  const saveCompany = (event: FormEvent<HTMLFormElement>) => {
+  const startEditingEmployees = () => {
+    setCompany(current => {
+      const lastEmployee = current.employees[current.employees.length - 1];
+      if (lastEmployee && !lastEmployee.group.trim() && !lastEmployee.hourlyRate.trim()) return current;
+      return { ...current, employees: [...current.employees, { group: "", hourlyRate: "" }] };
+    });
+    setEditingEmployees(true);
+  };
+
+  const saveCompany = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
     try {
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...company, employees: readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value.employees }));
-      void saveContactName(company.contact).catch((nameError: unknown) => {
-        console.warn("Ansprechpartner konnte nicht als Name gespeichert werden:", nameError);
+      const address = splitStreetAddress(company.street);
+      await saveCompanyData({
+        companyName: company.companyName,
+        legalForm: company.legalForm,
+        industry: company.trade,
+        companyEmail: company.email,
+        companyPhoneNumber: company.phone,
+        street: address.street,
+        houseNumber: address.houseNumber,
+        zipCode: company.postalCode,
+        city: company.city,
+        country: company.country,
       });
+      await saveContactName(company.contact);
+      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...company, employees: readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value.employees }));
       setEditingCompany(false);
-      setNotice("Unternehmensangaben für diese Sitzung gespeichert.");
+      setNotice("Unternehmensangaben gespeichert.");
     } catch (saveError) {
       console.error("Unternehmensangaben konnten nicht gespeichert werden:", saveError);
-      setError("Unternehmensangaben konnten nicht gespeichert werden.");
+      setError(saveError instanceof ApiError && saveError.status === 403
+        ? "Unternehmensangaben können nur mit Inhaberrechten gespeichert werden."
+        : saveError instanceof ApiError
+          ? `Unternehmensangaben konnten nicht gespeichert werden (HTTP ${saveError.status}).`
+          : saveError instanceof Error
+            ? `Unternehmensangaben konnten nicht gespeichert werden: ${saveError.message}`
+            : "Unternehmensangaben konnten nicht gespeichert werden.");
     }
   };
 
-  const saveInvoice = (event: FormEvent<HTMLFormElement>) => {
+  const saveInvoice = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
     try {
+      await saveCompanyData({
+        vatTreatment: invoice.vatTreatment,
+        taxIdType: invoice.taxId,
+        taxNumber: invoice.taxId === "Steuernummer" ? invoice.taxNumber : "",
+        vatId: invoice.taxId === "Umsatzsteuer-ID" ? invoice.taxNumber : "",
+        invoicePrefix: invoice.invoicePrefix,
+        paymentTerms: invoice.paymentTerm,
+        invoiceEmail: invoice.invoiceEmail,
+        accountHolder: invoice.accountHolder,
+        iban: invoice.iban,
+      });
       sessionStorage.setItem(INVOICE_SETUP_STORAGE_KEY, JSON.stringify(invoice));
-      setNotice("Rechnungsangaben für diese Sitzung gespeichert.");
+      setNotice("Rechnungsangaben gespeichert.");
     } catch (saveError) {
       console.error("Rechnungsangaben konnten nicht gespeichert werden:", saveError);
-      setError("Rechnungsangaben konnten nicht gespeichert werden.");
+      setError(saveError instanceof ApiError && saveError.status === 403
+        ? "Rechnungsangaben können nur mit Inhaberrechten gespeichert werden."
+        : saveError instanceof ApiError
+          ? `Rechnungsangaben konnten nicht gespeichert werden (HTTP ${saveError.status}).`
+          : saveError instanceof Error
+            ? `Rechnungsangaben konnten nicht gespeichert werden: ${saveError.message}`
+            : "Rechnungsangaben konnten nicht gespeichert werden.");
     }
   };
 
@@ -365,7 +488,7 @@ export function ProfileView() {
                   <div className="wm-section-heading">
                     <h2><BriefcaseBusiness size={17} aria-hidden="true" />Dein Unternehmen</h2>
                     <div className="wm-profile-heading-actions">
-                      <button className="wm-add-button" type="button" onClick={() => setEditingCompany(true)} aria-expanded={false} aria-label="Unternehmen bearbeiten"><Plus size={19} /></button>
+                      <button className="wm-add-button" type="button" onClick={() => setEditingCompany(true)} aria-expanded={false} aria-label="Unternehmen bearbeiten"><Pencil size={16} aria-hidden="true" /></button>
                     </div>
                   </div>
                   <dl className="wm-profile-data-grid">
@@ -387,15 +510,15 @@ export function ProfileView() {
               <form className="wm-profile-form" onSubmit={saveEmployees}>
                 <EmployeeEditor company={company} setCompany={setCompany} onClose={cancelEmployees} />
                 <div className="wm-profile-actions">
-                  <button className="wm-button wm-button-secondary" type="button" onClick={cancelEmployees}>Abbrechen</button>
-                  <button className="wm-button wm-button-primary" type="submit">Speichern</button>
+                  <button className="wm-button wm-button-secondary" type="button" onClick={cancelEmployees} disabled={savingEmployees}>Abbrechen</button>
+                  <button className="wm-button wm-button-primary" type="submit" disabled={savingEmployees}>{savingEmployees ? "Speichert …" : "Speichern"}</button>
                 </div>
               </form>
             ) : (
                 <section className="wm-profile-section">
                   <div className="wm-section-heading">
                     <h2><UsersRound size={17} aria-hidden="true" />Deine Mitarbeiter</h2>
-                    <div className="wm-profile-heading-actions"><button className="wm-add-button" type="button" onClick={() => setEditingEmployees(true)} aria-expanded={false} aria-label="Mitarbeiter bearbeiten"><Plus size={19} /></button></div>
+                    <div className="wm-profile-heading-actions"><button className="wm-add-button" type="button" onClick={startEditingEmployees} aria-expanded={false} aria-label="Mitarbeiter hinzufügen"><Plus size={19} /></button></div>
                   </div>
                   {company.employees.length ? (
                     <ul className="wm-employee-list">
@@ -536,26 +659,31 @@ function EmployeeEditor({
   onClose: () => void;
 }) {
   const updateEmployee = (index: number, update: Partial<Employee>) => {
-    setCompany((current) => ({
-      ...current,
-      employees: current.employees.map((employee, employeeIndex) =>
+    setCompany((current) => {
+      const employees = current.employees.map((employee, employeeIndex) =>
         employeeIndex === index ? { ...employee, ...update } : employee,
-      ),
-    }));
+      );
+      const changedEmployee = employees[index];
+      if (
+        index === employees.length - 1 &&
+        changedEmployee.group.trim() &&
+        changedEmployee.hourlyRate.trim()
+      ) {
+        employees.push({ group: "", hourlyRate: "" });
+      }
+      return { ...current, employees };
+    });
   };
 
   const removeEmployee = (index: number) => {
-    setCompany((current) => ({
-      ...current,
-      employees: current.employees.filter((_, employeeIndex) => employeeIndex !== index),
-    }));
-  };
-
-  const addEmployee = () => {
-    setCompany((current) => ({
-      ...current,
-      employees: [...current.employees, { group: "", hourlyRate: "" }],
-    }));
+    setCompany((current) => {
+      const employees = current.employees.filter((_, employeeIndex) => employeeIndex !== index);
+      const lastEmployee = employees[employees.length - 1];
+      if (!lastEmployee || lastEmployee.group.trim() || lastEmployee.hourlyRate.trim()) {
+        employees.push({ group: "", hourlyRate: "" });
+      }
+      return { ...current, employees };
+    });
   };
 
   return (
@@ -565,34 +693,37 @@ function EmployeeEditor({
         <button className="wm-add-button" type="button" onClick={onClose} aria-expanded={true} aria-label="Mitarbeiterbearbeitung schließen" title="Ungespeicherte Änderungen verwerfen und schließen"><Minus size={19} /></button>
       </div>
       <div className="wm-profile-data-grid">
-        {company.employees.map((employee, index) => (
-          <div className="wm-employee-edit-row" key={`employee-${index}`}>
-            <label>
-              Mitarbeitergruppe
-              <ProfileSelect required value={employee.group} onChange={value => updateEmployee(index, { group: value })} label="Mitarbeitergruppe" options={[["", "Gruppe auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Helfer", "Helfer"], ["Auszubildende", "Auszubildende"]]} />
-            </label>
-            <label>
-              Verrechnungssatz netto
-              <input
-                required
-                inputMode="decimal"
-                placeholder="z. B. 75,00"
-                value={employee.hourlyRate}
-                onChange={(event) => updateEmployee(index, { hourlyRate: event.target.value })}
-              />
-            </label>
-            <button
-              className="wm-employee-remove"
-              type="button"
-              onClick={() => removeEmployee(index)}
-              aria-label={`Mitarbeitergruppe ${employee.group || index + 1} entfernen`}
-            >
-              <Trash2 size={16} aria-hidden="true" />
-            </button>
-          </div>
-        ))}
+        {company.employees.map((employee, index) => {
+          const hasEmployeeData = Boolean(employee.group.trim() || employee.hourlyRate.trim());
+          return (
+            <div className="wm-employee-edit-row" key={`employee-${index}`}>
+              <label>
+                Mitarbeitergruppe
+                <ProfileSelect value={employee.group} onChange={value => updateEmployee(index, { group: value })} label="Mitarbeitergruppe" options={[["", "Gruppe auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Helfer", "Helfer"], ["Auszubildende", "Auszubildende"]]} />
+              </label>
+              <label>
+                Verrechnungssatz netto
+                <input
+                  inputMode="decimal"
+                  placeholder="z. B. 75,00"
+                  value={employee.hourlyRate}
+                  onChange={(event) => updateEmployee(index, { hourlyRate: event.target.value })}
+                />
+              </label>
+              {hasEmployeeData ? (
+                <button
+                  className="wm-employee-remove"
+                  type="button"
+                  onClick={() => removeEmployee(index)}
+                  aria-label={`Mitarbeitergruppe ${employee.group || index + 1} entfernen`}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              ) : <span aria-hidden="true" />}
+            </div>
+          );
+        })}
       </div>
-      <button className="wm-add-button" type="button" onClick={addEmployee} aria-label="Mitarbeiter hinzufügen" title="Mitarbeiter hinzufügen"><Plus size={19} /></button>
     </section>
   );
 }

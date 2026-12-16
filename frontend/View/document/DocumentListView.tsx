@@ -357,7 +357,7 @@ export function DocumentListView() {
                 value={statusFilter}
                 onChange={setStatusFilter}
                 options={[
-                  ["alle", "Filter: Alle"],
+                  ["alle", "Alle Angebote"],
                   ["ENTWURF", "Entwürfe"],
                   ["VERSENDET", "Versendet"],
                   ["ERSETZT", "Ersetzt"],
@@ -366,6 +366,7 @@ export function DocumentListView() {
                   ["AENDERUNG_GEWUENSCHT", "Änderung gewünscht"],
                 ]}
                 label="Angebote filtern"
+                triggerLabel="Filter"
                 typeahead
               />
             </div>

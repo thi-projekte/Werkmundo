@@ -40,6 +40,10 @@ public class UserResponse {
 
     public String taxNumber;
     public String legalForm;
+    public String vatTreatment;
+    public String taxIdType;
+    public String invoicePrefix;
+    public String invoiceEmail;
 
     public Integer employeeCount;
     public Integer customerCount;

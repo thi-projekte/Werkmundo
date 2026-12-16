@@ -99,6 +99,11 @@ public class RegistrationService {
         user.bankName = null;
         user.accountHolder = null;
         user.taxNumber = null;
+        user.vatTreatment = null;
+        user.taxIdType = null;
+        user.invoicePrefix = null;
+        user.invoiceEmail = null;
+        user.paymentTerms = null;
         user.priceListUrl = null;
 
         auditLogger.log(

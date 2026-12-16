@@ -211,7 +211,7 @@ export function CustomerDetailView() {
           </section>
 
           <section className="wm-list-panel wm-customer-document-panel">
-            <div className="wm-customer-tabs" role="tablist" aria-label="Kundendokumente">
+            <div className="wm-document-tabs wm-customer-tabs" role="tablist" aria-label="Kundendokumente">
               <button type="button" role="tab" aria-selected={tab === "angebote"} className={tab === "angebote" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "angebote" })}>Angebote</button>
               <button type="button" role="tab" aria-selected={tab === "rechnungen"} className={tab === "rechnungen" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "rechnungen" })}>Rechnungen</button>
             </div>

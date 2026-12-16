@@ -229,7 +229,10 @@ public class UserResourceTest {
                 .body("{\"id\":99,\"keycloakId\":\"attacker-keycloak-id\","
                         + "\"ownerId\":999,\"status\":\"DELETED\","
                         + "\"roles\":[\"OWNER\"],\"companyName\":\"Example GmbH\","
-                        + "\"iban\":\"DE123\",\"taxNumber\":\"123/456\"}")
+                        + "\"iban\":\"DE123\",\"taxNumber\":\"123/456\","
+                        + "\"vatTreatment\":\"Umsatzsteuerpflichtig\","
+                        + "\"taxIdType\":\"Umsatzsteuer-ID\",\"invoicePrefix\":\"RE-2026-\","
+                        + "\"invoiceEmail\":\"rechnung@example.com\",\"paymentTerms\":\"14 Tage\"}")
                 .when().put("/api/users/company")
                 .then()
                 .statusCode(200);
@@ -238,7 +241,12 @@ public class UserResourceTest {
                 Mockito.eq(17L),
                 Mockito.argThat(data -> "Example GmbH".equals(data.companyName)
                         && "DE123".equals(data.iban)
-                        && "123/456".equals(data.taxNumber))
+                        && "123/456".equals(data.taxNumber)
+                        && "Umsatzsteuerpflichtig".equals(data.vatTreatment)
+                        && "Umsatzsteuer-ID".equals(data.taxIdType)
+                        && "RE-2026-".equals(data.invoicePrefix)
+                        && "rechnung@example.com".equals(data.invoiceEmail)
+                        && "14 Tage".equals(data.paymentTerms))
         );
     }
 

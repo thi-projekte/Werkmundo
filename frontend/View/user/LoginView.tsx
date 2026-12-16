@@ -15,13 +15,12 @@ export function LoginView() {
         <p className="wm-dashboard-feedback">Anmeldung wird geprüft …</p>
       ) : (
         <form
-          className="wm-auth-actions"
+          className="wm-auth-actions wm-login-actions"
           onSubmit={(event) => {
             event.preventDefault();
             void login();
           }}
         >
-          <p>Die Anmeldung erfolgt über Keycloak.</p>
           {error && <p className="wm-error" role="alert">{error}</p>}
           <div className="wm-button-row">
             <button className="wm-button wm-button-primary" type="submit" disabled={isSubmitting}>
