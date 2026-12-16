@@ -1100,7 +1100,7 @@ const downloadPdf = async () => {
                       return (
                         <tr key={position.key}>
                           <td data-label="Pos."><span className="wm-offer-position-index">{index + 1}</span></td>
-                              <td className="wm-offer-description-cell" data-label="Bezeichnung">
+                          <td className="wm-offer-description-cell" data-label="Bezeichnung">
                             <div
                               onBlur={(event) => {
                                 if (!event.currentTarget.contains(event.relatedTarget)) {

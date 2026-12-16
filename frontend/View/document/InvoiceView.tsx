@@ -647,7 +647,7 @@ export function InvoiceView() {
                       return (
                         <tr key={position.id ?? `new-${index}`}>
                           <td data-label="Pos."><span className="wm-offer-position-index">{index + 1}</span></td>
-                          <td data-label="Bezeichnung">
+                          <td className="wm-offer-description-cell" data-label="Bezeichnung">
                             <div
                               onBlur={(event) => {
                                 if (!event.currentTarget.contains(event.relatedTarget)) {
