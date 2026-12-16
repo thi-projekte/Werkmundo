@@ -39,7 +39,7 @@
 
 .wm-offer-table-wrap {
   width: 100%;
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .wm-offer-edit-table {
@@ -60,25 +60,28 @@
 }
 
 .wm-offer-edit-table th:first-child {
-  width: 2.75rem;
+  width: 2.25rem;
   text-align: left;
 }
 
 .wm-offer-edit-table th:nth-child(3) {
-  width: 4.5rem;
+  width: 3.5rem;
 }
 
-.wm-offer-edit-table th:nth-child(4),
+.wm-offer-edit-table th:nth-child(4) {
+  width: 4rem;
+}
+
 .wm-offer-edit-table th:nth-child(5) {
-  width: 6rem;
+  width: 5rem;
 }
 
 .wm-offer-edit-table th:nth-child(6) {
-  width: 8.5rem;
+  width: 6.5rem;
 }
 
 .wm-offer-edit-table th:nth-child(7) {
-  width: 2.5rem;
+  width: 2.25rem;
 }
 
 .wm-offer-edit-table td {
@@ -220,7 +223,7 @@
   display: block;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
   .wm-offer-edit-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -619,10 +622,10 @@
 .wm-position-type select { min-width: 0; font-size: 12px; }
 
 
-/* Keep offer positions in rows and let the table scroll on narrow screens. */
+/* Keep the position table fluid so narrow inputs do not force horizontal scrolling. */
 .wm-offer-lines-panel .wm-offer-edit-table {
   display: table;
-  min-width: 39rem;
+  min-width: 0;
   font-size: 0.8125rem;
 }
 
@@ -630,39 +633,78 @@
   font-size: 0.6875rem;
 }
 
-.wm-offer-lines-panel .wm-offer-edit-table th:nth-child(3),
+.wm-offer-lines-panel .wm-offer-edit-table th:first-child {
+  width: 2.25rem;
+}
+
+.wm-offer-lines-panel .wm-offer-edit-table th:nth-child(3) {
+  width: 3.5rem;
+}
+
 .wm-offer-lines-panel .wm-offer-edit-table th:nth-child(4) {
-  width: 4.25rem;
+  width: 4rem;
 }
 
 .wm-offer-lines-panel .wm-offer-edit-table th:nth-child(5) {
-  width: 5.5rem;
+  width: 5rem;
 }
 
 .wm-offer-lines-panel .wm-offer-edit-table th:nth-child(6) {
-  width: 7rem;
+  width: 6.5rem;
+}
+
+.wm-offer-lines-panel .wm-offer-edit-table th:nth-child(7) {
+  width: 2.25rem;
 }
 
 @media (max-width: 850px) {
-  .wm-offer-lines-panel .wm-offer-edit-table thead {
-    position: static;
-    display: table-header-group;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
+  .wm-offer-lines-panel .wm-offer-edit-table,
+  .wm-offer-lines-panel .wm-offer-edit-table tbody {
+    display: block;
+    min-width: 0;
   }
 
-  .wm-offer-lines-panel .wm-offer-edit-table tbody {
-    display: table-row-group;
+  .wm-offer-lines-panel .wm-offer-edit-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .wm-offer-lines-panel .wm-offer-edit-table tbody tr {
-    display: table-row;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    padding: 0.625rem;
+    border: 1px solid #d5d4d8;
+    border-radius: 0.5rem;
   }
 
   .wm-offer-lines-panel .wm-offer-edit-table td {
-    padding: 0 3px;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0;
+  }
+
+  .wm-offer-lines-panel .wm-offer-edit-table td::before {
+    content: attr(data-label);
+    color: #77777a;
+    font-size: 0.6875rem;
+    font-weight: 550;
+  }
+
+  .wm-offer-lines-panel .wm-offer-description-cell,
+  .wm-offer-lines-panel .wm-offer-edit-table td:last-child,
+  .wm-offer-lines-panel .wm-offer-edit-table .wm-empty-cell {
+    grid-column: 1 / -1;
+  }
+
+  .wm-offer-lines-panel .wm-offer-edit-table td:last-child {
+    align-items: flex-start;
   }
 }
 

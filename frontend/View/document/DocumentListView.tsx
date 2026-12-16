@@ -561,6 +561,7 @@ export function DocumentListView() {
             <ul className="wm-doc-list">
               {filteredInvoices.map((invoice) => {
                 const offer = offersByKey.get(invoice.offerBusinessKey);
+                const status = invoiceStatus(invoice);
                 const customer = offer
                   ? customersById.get(String(offer.customerId))
                   : undefined;
@@ -587,8 +588,8 @@ export function DocumentListView() {
                       {formatDate(invoice.createdAt)}
                     </span>
                     <span className="wm-doc-cell" data-label="Status">
-                      <span className="wm-document-status">
-                        {statusLabel(invoiceStatus(invoice))}
+                      <span className={`wm-document-status wm-status-${status.toLowerCase()}`}>
+                        {statusLabel(status)}
                       </span>
                     </span>
                     <span className="wm-doc-cell wm-doc-amount" data-label="Betrag">
