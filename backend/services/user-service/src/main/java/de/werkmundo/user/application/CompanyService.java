@@ -53,6 +53,11 @@ public class CompanyService {
         if (data.accountHolder != null) user.accountHolder = data.accountHolder;
 
         if (data.taxNumber != null) user.taxNumber = data.taxNumber;
+        if (data.vatTreatment != null) user.vatTreatment = data.vatTreatment;
+        if (data.taxIdType != null) user.taxIdType = data.taxIdType;
+        if (data.invoicePrefix != null) user.invoicePrefix = data.invoicePrefix;
+        if (data.invoiceEmail != null) user.invoiceEmail = data.invoiceEmail;
+        if (data.paymentTerms != null) user.paymentTerms = data.paymentTerms;
         if (data.legalForm != null) user.legalForm = data.legalForm;
 
         if (data.employeeCount != null) user.employeeCount = data.employeeCount;

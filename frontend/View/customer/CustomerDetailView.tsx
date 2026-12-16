@@ -1,7 +1,7 @@
 import "../dashboard/components/dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, FileText, Plus, UserRound } from "lucide-react";
+import { FileText, Plus, UserRound } from "lucide-react";
 import {
   getCustomer,
   getCurrentUser,
@@ -211,7 +211,7 @@ export function CustomerDetailView() {
           </section>
 
           <section className="wm-list-panel wm-customer-document-panel">
-            <div className="wm-customer-tabs" role="tablist" aria-label="Kundendokumente">
+            <div className="wm-document-tabs wm-customer-tabs" role="tablist" aria-label="Kundendokumente">
               <button type="button" role="tab" aria-selected={tab === "angebote"} className={tab === "angebote" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "angebote" })}>Angebote</button>
               <button type="button" role="tab" aria-selected={tab === "rechnungen"} className={tab === "rechnungen" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "rechnungen" })}>Rechnungen</button>
             </div>
@@ -277,7 +277,6 @@ export function CustomerDetailView() {
               <p className="wm-profile-hint">Eine Rechnung kann erst aus einem angenommenen Angebot erstellt werden.</p>
             )}
           </section>
-          <Link className="wm-back-link" to="/kunden"><ArrowLeft size={15} aria-hidden="true" />Zurück zu deinen Kunden</Link>
         </>
       )}
     </div>

@@ -381,7 +381,7 @@ html:has(.wm-landing)::-webkit-scrollbar-thumb:hover { background: #a4e85d; }
 .wml-socials { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .wml-socials span { width: 24px; height: 24px; display: grid; place-items: center; }
 .wml-socials img { width: 11px; height: 11px; opacity: .7; }
-.wml-back-to-top { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 0; padding: 0; border: 1px solid #dcd8e0; border-radius: 50%; color: var(--wml-purple); background: #fff; cursor: pointer; transition: background-color .18s ease, color .18s ease, transform .18s ease; }
+.wml-back-to-top { width: 34px; height: 34px; position: fixed; right: 24px; bottom: 24px; z-index: 30; display: inline-flex; align-items: center; justify-content: center; gap: 0; padding: 0; border: 1px solid #dcd8e0; border-radius: 50%; color: var(--wml-purple); background: #fff; box-shadow: 0 2px 8px rgb(41 23 65 / 14%); cursor: pointer; transition: background-color .18s ease, color .18s ease, transform .18s ease; }
 .wml-back-to-top span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .wml-back-to-top:hover { color: #fff; background: var(--wml-purple); transform: translateY(-2px); }
 

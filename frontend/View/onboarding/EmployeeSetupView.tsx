@@ -13,6 +13,8 @@ export function EmployeeSetupView() {
     skipEmployeeSetup,
     error,
     form,
+    isSaving,
+    loadWarning,
     removeEmployee,
     updateEmployee,
   } = useCompanySetupViewModel();
@@ -42,18 +44,19 @@ export function EmployeeSetupView() {
           <div className="wm-employee-grid">
             {form.employees.map((employee, index) => (
               <div className="wm-employee-row" key={`employee-${index}`}>
-                <label>Mitarbeitergruppe*<ProfileSelect onboarding required value={employee.group} onChange={(value) => updateEmployee(index, "group", value)} label="Mitarbeitergruppe" options={[["", "Bitte auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Auszubildende", "Auszubildende"], ["Helfer", "Helfer"]]} /></label>
-                <label>Verrechnungssatz netto*<span className="wm-rate-input"><input inputMode="decimal" required value={employee.hourlyRate} onChange={(event) => updateEmployee(index, "hourlyRate", event.target.value)} /><span>€/Std.</span></span></label>
+                <label>Mitarbeitergruppe*<ProfileSelect onboarding value={employee.group} onChange={(value) => updateEmployee(index, "group", value)} label="Mitarbeitergruppe" options={[["", "Bitte auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Auszubildende", "Auszubildende"], ["Helfer", "Helfer"]]} /></label>
+                <label>Verrechnungssatz netto*<span className="wm-rate-input"><input inputMode="decimal" value={employee.hourlyRate} onChange={(event) => updateEmployee(index, "hourlyRate", event.target.value)} /><span>€/Std.</span></span></label>
                 <button className="wm-employee-remove" type="button" onClick={() => removeEmployee(index)} aria-label={`Mitarbeitergruppe ${index + 1} entfernen`}><Trash2 size={16} /></button>
               </div>
             ))}
           </div>
         </section>
+        {loadWarning && <p className="wm-setup-warning" role="status">{loadWarning}</p>}
         {error && <p className="wm-error" role="alert">{error}</p>}
         <div className="wm-setup-actions">
           <button className="wm-button wm-button-secondary" type="button" onClick={() => navigate("/einrichtung/unternehmen")}>Zurück</button>
-          <button className="wm-button wm-button-secondary" type="button" onClick={skipEmployeeSetup}>Überspringen</button>
-          <button className="wm-button wm-button-primary" type="submit">Nächster Schritt</button>
+          <button className="wm-button wm-button-secondary" type="button" onClick={skipEmployeeSetup} disabled={isSaving}>Überspringen</button>
+          <button className="wm-button wm-button-primary" type="submit" disabled={isSaving}>{isSaving ? "Speichert …" : "Nächster Schritt"}</button>
         </div>
       </form>
     </SetupLayout>

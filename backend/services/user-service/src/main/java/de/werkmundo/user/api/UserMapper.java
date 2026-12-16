@@ -46,6 +46,10 @@ public final class UserMapper {
 
         response.taxNumber = user.taxNumber;
         response.legalForm = user.legalForm;
+        response.vatTreatment = user.vatTreatment;
+        response.taxIdType = user.taxIdType;
+        response.invoicePrefix = user.invoicePrefix;
+        response.invoiceEmail = user.invoiceEmail;
 
         response.employeeCount = user.employeeCount;
         response.customerCount = user.customerCount;

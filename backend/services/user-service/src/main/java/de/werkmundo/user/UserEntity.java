@@ -73,6 +73,10 @@ public class UserEntity extends BaseEntity {
     // Tax Info
     public String taxNumber;
     public String legalForm;
+    public String vatTreatment;
+    public String taxIdType;
+    public String invoicePrefix;
+    public String invoiceEmail;
 
     // Business Details
     public Integer employeeCount;

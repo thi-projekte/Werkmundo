@@ -30,6 +30,11 @@ public class CompanyUpdateRequest {
 
     public String taxNumber;
     public String legalForm;
+    public String vatTreatment;
+    public String taxIdType;
+    public String invoicePrefix;
+    public String invoiceEmail;
+    public String paymentTerms;
 
     public Integer employeeCount;
     public Integer customerCount;

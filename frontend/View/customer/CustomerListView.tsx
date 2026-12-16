@@ -194,11 +194,10 @@ export function CustomerListView() {
             <p className="wm-dashboard-feedback">Kundendaten werden geladen …</p>
           ) : (
             <>
-              <fieldset className="wm-customer-type-choice">
-                <legend>Kundentyp</legend>
-                <label><input type="radio" name="customerType" checked={formType === "privat"} onChange={() => setFormType("privat")} /> Privatkunde</label>
-                <label><input type="radio" name="customerType" checked={formType === "unternehmen"} onChange={() => setFormType("unternehmen")} /> Unternehmenskunde</label>
-              </fieldset>
+              <div className="wm-document-tabs wm-customer-type-toggle" role="group" aria-label="Kundentyp">
+                <button type="button" className={formType === "privat" ? "is-active" : ""} aria-pressed={formType === "privat"} onClick={() => setFormType("privat")}>Privatkunde</button>
+                <button type="button" className={formType === "unternehmen" ? "is-active" : ""} aria-pressed={formType === "unternehmen"} onClick={() => setFormType("unternehmen")}>Unternehmenskunde</button>
+              </div>
               <div className="wm-crm-form-grid">
                 {formType === "unternehmen" && <label className="wm-customer-company-field">Firmenname*<input required value={form.companyName ?? ""} onChange={(event) => updateField("companyName", event.target.value)} autoComplete="organization" placeholder="z. B. Musterbau" /></label>}
                 {formType === "unternehmen" && <>
