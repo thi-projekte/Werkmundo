@@ -54,6 +54,7 @@ import {
   COMPANY_SETUP_STORAGE_KEY,
   type CompanySetupForm,
 } from "../../Model/onboarding/setupForms";
+import { getUserScopedStorageKey } from "../../infrastructure/storage/userStorage";
 
 type EditablePosition = {
   id?: number;
@@ -151,7 +152,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function storedCompanyDetails(): Partial<CompanySetupForm> {
-  const stored = sessionStorage.getItem(COMPANY_SETUP_STORAGE_KEY);
+  const stored = sessionStorage.getItem(getUserScopedStorageKey(COMPANY_SETUP_STORAGE_KEY));
   if (!stored) return {};
 
   let value: unknown;

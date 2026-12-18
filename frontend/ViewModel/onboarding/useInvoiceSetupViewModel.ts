@@ -8,9 +8,10 @@ import {
 import { updateOnboardingStatus } from "../../Model/onboarding/onboardingStatus";
 import { getCurrentUser, saveCompanyData } from "../../infrastructure/api/userApi";
 import { ApiError } from "../../infrastructure/http/apiClient";
+import { getUserScopedStorageKey } from "../../infrastructure/storage/userStorage";
 
 function readInvoiceSetup(): InvoiceSetupForm {
-  const saved = sessionStorage.getItem(INVOICE_SETUP_STORAGE_KEY);
+  const saved = sessionStorage.getItem(getUserScopedStorageKey(INVOICE_SETUP_STORAGE_KEY));
   if (!saved) return initialInvoiceSetup;
 
   try {
@@ -75,7 +76,7 @@ export function useInvoiceSetupViewModel() {
         accountHolder: form.accountHolder,
         iban: form.iban,
       });
-      sessionStorage.setItem(INVOICE_SETUP_STORAGE_KEY, JSON.stringify(form));
+      sessionStorage.setItem(getUserScopedStorageKey(INVOICE_SETUP_STORAGE_KEY), JSON.stringify(form));
       updateOnboardingStatus({ invoices: true });
       navigate("/dashboard");
     } catch (storageError) {

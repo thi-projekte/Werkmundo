@@ -1,3 +1,5 @@
+import { getUserScopedStorageKey } from "../../infrastructure/storage/userStorage";
+
 export const ONBOARDING_STATUS_KEY = "werkmundo-onboarding-status";
 
 export type OnboardingStatus = {
@@ -14,7 +16,7 @@ const initialOnboardingStatus: OnboardingStatus = {
 
 export function readOnboardingStatus(): OnboardingStatus {
   try {
-    const stored = localStorage.getItem(ONBOARDING_STATUS_KEY);
+    const stored = localStorage.getItem(getUserScopedStorageKey(ONBOARDING_STATUS_KEY));
     if (!stored) return initialOnboardingStatus;
     const parsed = JSON.parse(stored) as Partial<OnboardingStatus>;
     return {
@@ -32,7 +34,7 @@ export function updateOnboardingStatus(
   update: Partial<OnboardingStatus>,
 ): OnboardingStatus {
   const next = { ...readOnboardingStatus(), ...update };
-  localStorage.setItem(ONBOARDING_STATUS_KEY, JSON.stringify(next));
+  localStorage.setItem(getUserScopedStorageKey(ONBOARDING_STATUS_KEY), JSON.stringify(next));
   return next;
 }
 

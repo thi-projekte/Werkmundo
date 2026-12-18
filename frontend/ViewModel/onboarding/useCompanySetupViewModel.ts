@@ -10,9 +10,10 @@ import {
 import { updateOnboardingStatus } from "../../Model/onboarding/onboardingStatus";
 import { getCurrentUser, getLaborRates, saveCompanyData, saveContactName, saveLaborRates } from "../../infrastructure/api/userApi";
 import { ApiError } from "../../infrastructure/http/apiClient";
+import { getUserScopedStorageKey } from "../../infrastructure/storage/userStorage";
 
 function readCompanySetup(): CompanySetupForm {
-  const saved = sessionStorage.getItem(COMPANY_SETUP_STORAGE_KEY);
+  const saved = sessionStorage.getItem(getUserScopedStorageKey(COMPANY_SETUP_STORAGE_KEY));
   if (!saved) return initialCompanySetup;
 
   try {
@@ -133,7 +134,7 @@ export function useCompanySetupViewModel() {
         country: form.country,
       });
       await saveContactName(form.contact);
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify(form));
+      sessionStorage.setItem(getUserScopedStorageKey(COMPANY_SETUP_STORAGE_KEY), JSON.stringify(form));
       updateOnboardingStatus({ company: true });
       navigate("/einrichtung/mitarbeiter");
     } catch (storageError) {
@@ -178,7 +179,7 @@ export function useCompanySetupViewModel() {
     setIsSaving(true);
     let draftSaved = false;
     try {
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...form, employees }));
+      sessionStorage.setItem(getUserScopedStorageKey(COMPANY_SETUP_STORAGE_KEY), JSON.stringify({ ...form, employees }));
       draftSaved = true;
       // Im Profil speichern: die KI-Angebotserstellung bepreist damit z. B. "7 Meisterstunden".
       await saveLaborRates(employees);

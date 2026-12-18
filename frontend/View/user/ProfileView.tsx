@@ -16,8 +16,10 @@ import {
   type CompanySetupForm,
   type InvoiceSetupForm,
 } from "../../Model/onboarding/setupForms";
+import { PLAN_STORAGE_KEY } from "../../Model/subscription/plans";
 
 import { useCatalogUploadViewModel } from "../../ViewModel/catalog/useCatalogUploadViewModel";
+import { getUserScopedStorageKey } from "../../infrastructure/storage/userStorage";
 
 type ProfileTab = "unternehmen" | "rechnungen" | "produktkatalog" | "abo";
 
@@ -45,11 +47,9 @@ const plans = [
 
 type PlanId = (typeof plans)[number]["id"];
 
-const PLAN_STORAGE_KEY = "werkmundo-selected-plan";
-
 function readStoredPlan(): { value: PlanId; error: string } {
   try {
-    const stored = sessionStorage.getItem(PLAN_STORAGE_KEY);
+    const stored = sessionStorage.getItem(getUserScopedStorageKey(PLAN_STORAGE_KEY));
     return {
       value: plans.find((plan) => plan.id === stored)?.id ?? "alltag",
       error: "",
@@ -62,8 +62,11 @@ function readStoredPlan(): { value: PlanId; error: string } {
 
 export function ProfileView() {
   const catalogUpload = useCatalogUploadViewModel();
-  const [initialCompany] = useState(() => readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup));
-  const [initialInvoice] = useState(() => readStoredForm(INVOICE_SETUP_STORAGE_KEY, initialInvoiceSetup));
+  const companySetupStorageKey = getUserScopedStorageKey(COMPANY_SETUP_STORAGE_KEY);
+  const invoiceSetupStorageKey = getUserScopedStorageKey(INVOICE_SETUP_STORAGE_KEY);
+  const planStorageKey = getUserScopedStorageKey(PLAN_STORAGE_KEY);
+  const [initialCompany] = useState(() => readStoredForm(companySetupStorageKey, initialCompanySetup));
+  const [initialInvoice] = useState(() => readStoredForm(invoiceSetupStorageKey, initialInvoiceSetup));
   const [initialPlan] = useState(readStoredPlan);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabValue = searchParams.get("tab");
@@ -132,9 +135,9 @@ export function ProfileView() {
         setCompany(current => ({ ...current, ...companyData }));
         setInvoice(invoiceData);
         try {
-          const savedCompany = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
-          sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...savedCompany, ...companyData }));
-          sessionStorage.setItem(INVOICE_SETUP_STORAGE_KEY, JSON.stringify(invoiceData));
+          const savedCompany = readStoredForm(companySetupStorageKey, initialCompanySetup).value;
+          sessionStorage.setItem(companySetupStorageKey, JSON.stringify({ ...savedCompany, ...companyData }));
+          sessionStorage.setItem(invoiceSetupStorageKey, JSON.stringify(invoiceData));
         } catch (storageError) {
           console.error("Profilangaben konnten nicht lokal zwischengespeichert werden:", storageError);
         }
@@ -175,8 +178,8 @@ export function ProfileView() {
     void getLaborRates().then((employees) => {
       if (cancelled || editingEmployees) return;
       setCompany(current => ({ ...current, employees }));
-      const saved = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees }));
+      const saved = readStoredForm(companySetupStorageKey, initialCompanySetup).value;
+      sessionStorage.setItem(companySetupStorageKey, JSON.stringify({ ...saved, employees }));
     }).catch((loadError: unknown) => {
       console.error("Verrechnungssätze konnten nicht geladen werden:", loadError);
     });
@@ -200,8 +203,8 @@ export function ProfileView() {
     setSavingEmployees(true);
     let draftSaved = false;
     try {
-      const saved = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees }));
+      const saved = readStoredForm(companySetupStorageKey, initialCompanySetup).value;
+      sessionStorage.setItem(companySetupStorageKey, JSON.stringify({ ...saved, employees }));
       draftSaved = true;
       await saveLaborRates(employees);
       setCompany(current => ({ ...current, employees }));
@@ -230,7 +233,7 @@ export function ProfileView() {
   };
 
   const cancelEmployees = () => {
-    setCompany(current => ({ ...current, employees: readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value.employees }));
+    setCompany(current => ({ ...current, employees: readStoredForm(companySetupStorageKey, initialCompanySetup).value.employees }));
     setEditingEmployees(false);
     setError("");
     setNotice("");
@@ -263,7 +266,7 @@ export function ProfileView() {
         country: company.country,
       });
       await saveContactName(company.contact);
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...company, employees: readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value.employees }));
+      sessionStorage.setItem(companySetupStorageKey, JSON.stringify({ ...company, employees: readStoredForm(companySetupStorageKey, initialCompanySetup).value.employees }));
       setEditingCompany(false);
       setNotice("Unternehmensangaben gespeichert.");
     } catch (saveError) {
@@ -293,7 +296,7 @@ export function ProfileView() {
         accountHolder: invoice.accountHolder,
         iban: invoice.iban,
       });
-      sessionStorage.setItem(INVOICE_SETUP_STORAGE_KEY, JSON.stringify(invoice));
+      sessionStorage.setItem(invoiceSetupStorageKey, JSON.stringify(invoice));
       setNotice("Rechnungsangaben gespeichert.");
     } catch (saveError) {
       console.error("Rechnungsangaben konnten nicht gespeichert werden:", saveError);
@@ -310,7 +313,7 @@ export function ProfileView() {
   const savePlan = () => {
     setError("");
     try {
-      sessionStorage.setItem(PLAN_STORAGE_KEY, selectedPlan);
+      sessionStorage.setItem(planStorageKey, selectedPlan);
       setNotice("Deine Tarifauswahl wurde für diese Sitzung gespeichert.");
     } catch (saveError) {
       console.error("Tarifauswahl konnte nicht gespeichert werden:", saveError);
@@ -319,7 +322,7 @@ export function ProfileView() {
   };
 
   const cancelCompanyEdit = () => {
-    setCompany(current => ({ ...readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value, employees: current.employees }));
+    setCompany(current => ({ ...readStoredForm(companySetupStorageKey, initialCompanySetup).value, employees: current.employees }));
     setEditingCompany(false);
     setError("");
     setNotice("");
