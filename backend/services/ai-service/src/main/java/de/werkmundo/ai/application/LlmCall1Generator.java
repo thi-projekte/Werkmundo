@@ -53,10 +53,19 @@ public class LlmCall1Generator {
         }
 
         try {
-            String raw = llm.complete(
-                    promptBuilder.systemPrompt(auftrag.typ()),
-                    promptBuilder.userContent(auftrag));
-            ErgebnisKi ergebnis = parser.parse(raw);
+            String systemPrompt = promptBuilder.systemPrompt(auftrag.typ());
+            String userContent = promptBuilder.userContent(auftrag);
+            ErgebnisKi ergebnis;
+            try {
+                ergebnis = parser.parse(llm.complete(systemPrompt, userContent));
+            } catch (UnlesbareAntwortException e) {
+                // Das Modell hat geantwortet, aber kein brauchbares JSON geliefert (abgeschnitten,
+                // Freitext ...). Ein zweiter Versuch klappt meist; Netzwerk-/Modellfehler werden
+                // nicht wiederholt, dort hat der LlmPort schon Retry und Modell-Fallback gemacht.
+                LOG.warnf("LLM-Call 1 lieferte keine lesbare Antwort (%s, businessKey=%s) - neuer Versuch.",
+                        auftrag.typ(), auftrag.businessKey());
+                ergebnis = parser.parse(llm.complete(systemPrompt, userContent));
+            }
             LOG.infof("LLM-Call 1 erfolgreich (%s, businessKey=%s).", auftrag.typ(), auftrag.businessKey());
             return ergebnis;
         } catch (RuntimeException e) {

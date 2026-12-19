@@ -98,4 +98,13 @@ class ErgebnisKiParserTest {
         org.junit.jupiter.api.Assertions.assertNull(ergebnis.arbeitszeiten().get(1).gruppe());
         org.junit.jupiter.api.Assertions.assertEquals(9.0, ergebnis.geschaetzteArbeitsdauerStunden());
     }
+
+    @Test
+    void mengeAlsTextWirdGelesen() {
+        ErgebnisKi result = parser.parse("""
+                {"strukturierteAngebotspositionen":{"leistungen":[],
+                  "material":[{"bezeichnung":"Kabel","menge":"2,5","einheit":"m"}],"notizen":[]}}
+                """);
+        assertEquals(2.5, result.strukturierteAngebotspositionen().material().get(0).menge());
+    }
 }

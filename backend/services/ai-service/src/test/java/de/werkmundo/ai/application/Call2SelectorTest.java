@@ -157,4 +157,20 @@ class Call2SelectorTest {
         assertEquals(gewaehlt, Call2Selector.ergebnisOderOriginal(
                 java.util.concurrent.CompletableFuture.completedFuture(gewaehlt), original, System.nanoTime() + 1_000_000_000L));
     }
+
+    @Test
+    void katalognummerWirdNichtGekuerzt() {
+        List<ProduktKandidat> k = List.of(
+                new ProduktKandidat("1", "AD-1", "Blende", null, "Stk", null),
+                new ProduktKandidat("2", "LD01-02AD-1", "Leitungsdose", null, "Stk", null));
+        String pick = new Call2AnswerParser(new ObjectMapper()).parsePick("{\"articleNumber\":\"LD01-02AD-1\"}");
+        assertEquals("2", Call2Selector.findeKandidat(pick, "", k).id());
+    }
+
+    @Test
+    void nummerMitTextDrumherumWirdGefunden() {
+        List<ProduktKandidat> k = List.of(new ProduktKandidat("7", "MBN116", "LS-Schalter", null, "Stk", null));
+        assertEquals("7", Call2Selector.findeKandidat("ART.-NR. MBN116", "", k).id());
+        assertEquals(null, Call2Selector.findeKandidat("MBN1160", "", k));
+    }
 }

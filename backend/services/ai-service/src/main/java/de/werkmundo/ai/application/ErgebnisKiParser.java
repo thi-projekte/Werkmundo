@@ -47,11 +47,11 @@ public class ErgebnisKiParser {
             // Manche Modelle (z.B. Fallbacks anderer Anbieter) schreiben Text vor/nach das JSON.
             root = readEmbeddedObject(text);
             if (root == null) {
-                throw new LlmException("LLM-Antwort ist kein gueltiges JSON.", e);
+                throw new UnlesbareAntwortException("LLM-Antwort ist kein gueltiges JSON.", e);
             }
         }
         if (root == null || !root.isObject()) {
-            throw new LlmException("LLM-Antwort ist kein JSON-Objekt.");
+            throw new UnlesbareAntwortException("LLM-Antwort ist kein JSON-Objekt.");
         }
 
         JsonNode sap = root.get("strukturierteAngebotspositionen");
@@ -136,8 +136,21 @@ public class ErgebnisKiParser {
         return v == null || v.isNull() ? null : v.asText();
     }
 
+    /** Zahl oder Zahl als Text ({@code "2"}, {@code "2,5"}); manche Fallback-Modelle quoten Zahlen. */
     private static Double readNumber(JsonNode node, String field) {
         JsonNode v = node.get(field);
-        return v == null || v.isNull() || !v.isNumber() ? null : v.asDouble();
+        if (v == null || v.isNull()) {
+            return null;
+        }
+        if (v.isNumber()) {
+            return v.asDouble();
+        }
+        if (v.isTextual()) {
+            String t = v.asText().strip().replace(',', '.');
+            if (t.matches("-?\\d+(\\.\\d+)?")) {
+                return Double.valueOf(t);
+            }
+        }
+        return null;
     }
 }

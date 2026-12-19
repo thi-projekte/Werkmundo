@@ -53,11 +53,18 @@ public class TechnicalTokenFilter implements ClientRequestFilter {
         request.getHeaders().putSingle(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken());
     }
 
-    /** Eingehender Header oder {@code null}, z. B. im Hintergrund-Thread ohne aktiven Request. */
+    /**
+     * Eingehender Header oder {@code null}. Im Hintergrund-Thread kommt er aus der Kopie, die
+     * {@link AuthorizationContextProvider} beim Abgeben der Aufgabe mitgegeben hat.
+     */
     private String incomingHeader() {
+        String header = IncomingAuthorization.aktuellerHeader();
+        if (header != null) {
+            return header;
+        }
         try {
             return incoming.get().header();
-        } catch (ContextNotActiveException e) {
+        } catch (ContextNotActiveException | IllegalStateException e) {
             return null;
         }
     }
