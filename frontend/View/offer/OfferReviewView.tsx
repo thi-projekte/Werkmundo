@@ -588,7 +588,7 @@ export function OfferReviewView() {
       setCatalogField(null);
       setNotice(netPrice === "" ? "Bitte trage den Nettoeinzelpreis in Euro ein." : "");
     } catch {
-      setError("Der ausgew├ñhlte Artikel konnte nicht geladen werden.");
+      setError("Der ausgewählte Artikel konnte nicht geladen werden.");
     } finally {
       setCatalogAdding(false);
     }
@@ -1143,7 +1143,7 @@ const downloadPdf = async () => {
                                       {catalogSearch.results.length > 0 && (
                                         <ul
                                           className="wm-offer-catalog-results"
-                                          aria-label="Katalogvorschl├ñge"
+                                          aria-label="Katalogvorschläge"
                                         >
                                           {catalogSearch.results.map((item) => (
                                             <li key={item.id}>
@@ -1161,11 +1161,11 @@ const downloadPdf = async () => {
                                       )}
                                       {(catalogAdding || catalogSearch.message) && (
                                         <small role="status">
-                                          {catalogAdding ? "Artikel wird geladen ÔÇª" : catalogSearch.message}
+                                          {catalogAdding ? "Artikel wird geladen …" : catalogSearch.message}
                                         </small>
                                       )}
                                     </>
-                                  ) : <small role="status">Katalog wird durchsucht ÔÇª</small>
+                                  ) : <small role="status">Katalog wird durchsucht …</small>
                                 )}
                             </div>
                           </td>

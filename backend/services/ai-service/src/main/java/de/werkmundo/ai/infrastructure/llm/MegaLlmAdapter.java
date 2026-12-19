@@ -8,7 +8,10 @@ import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import jakarta.inject.Inject;
+
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.eclipse.microprofile.context.ManagedExecutor;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.logging.Logger;
 
@@ -16,6 +19,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.Optional;
 
 /**
@@ -27,6 +35,9 @@ import java.util.Optional;
  *       Gemini-Familie), wird das naechste aus {@code megallm.model.fallback} (kommagetrennt) versucht.
  *       Mit mehreren Modellen kein Retry je Modell; kuerzlich ausgefallene Modelle kommen
  *       {@value #MODEL_COOLDOWN_MS} ms lang zuletzt dran; 401/403 (Key ungueltig) bricht sofort ab.</li>
+ *   <li><b>Paralleler Fallback:</b> Antwortet ein Modell nach {@code megallm.hedge-after-ms} noch nicht,
+ *       startet das naechste Modell zusaetzlich; die erste gueltige Antwort gewinnt. Vorher hing ein Modell
+ *       bis zum Lese-Timeout (25 s) und danach war keine Zeit mehr fuer einen Fallback.</li>
  *   <li>Leere Antwort → {@link LlmException}.</li>
  * </ul>
  *
@@ -56,18 +67,39 @@ public class MegaLlmAdapter implements LlmPort {
     private final long backoffBaseMs;
     /** Modell -> System.nanoTime(), bis zu dem es nach hinten sortiert wird. */
     private final Map<String, Long> cooldownUntil = new ConcurrentHashMap<>();
+    private final Executor executor;
+    private final long hedgeAfterMs;
 
+    /** Fuer Tests: synchron, ohne parallelen Fallback. */
+    public MegaLlmAdapter(MegaLlmClient client, Optional<String> apiKey, String model,
+                          Optional<String> fallbackModel, long backoffBaseMs) {
+        this(client, apiKey, model, fallbackModel, backoffBaseMs, Runnable::run, Long.MAX_VALUE);
+    }
+
+    @Inject
     public MegaLlmAdapter(@RestClient MegaLlmClient client,
                           @ConfigProperty(name = "megallm.api.key") Optional<String> apiKey,
                           @ConfigProperty(name = "megallm.model.default") String model,
                           @ConfigProperty(name = "megallm.model.fallback") Optional<String> fallbackModel,
-                          @ConfigProperty(name = "megallm.retry.backoff-ms", defaultValue = "1000") long backoffBaseMs) {
+                          @ConfigProperty(name = "megallm.retry.backoff-ms", defaultValue = "1000") long backoffBaseMs,
+                          ManagedExecutor managedExecutor,
+                          @ConfigProperty(name = "megallm.hedge-after-ms", defaultValue = "10000") long hedgeAfterMs) {
+        this(client, apiKey, model, fallbackModel, backoffBaseMs, (Executor) managedExecutor, hedgeAfterMs);
+    }
+
+    MegaLlmAdapter(MegaLlmClient client, Optional<String> apiKey, String model, Optional<String> fallbackModel,
+                   long backoffBaseMs, Executor executor, long hedgeAfterMs) {
         this.client = client;
         this.apiKey = apiKey;
         this.model = model;
         this.fallbackModel = fallbackModel;
         this.backoffBaseMs = backoffBaseMs;
+        this.executor = executor;
+        this.hedgeAfterMs = hedgeAfterMs <= 0 ? Long.MAX_VALUE : hedgeAfterMs;
     }
+
+    /** Ergebnis eines Versuchs mit einem Modell: Antwort oder Fehler. */
+    private record Versuch(String modelId, String content, RuntimeException fehler) {}
 
     @Override
     public boolean isConfigured() {
@@ -84,29 +116,85 @@ public class MegaLlmAdapter implements LlmPort {
         int retriesPerModel = models.size() > 1 ? 0 : MAX_RETRIES;
         long start = System.nanoTime();
 
+        ExecutorCompletionService<Versuch> laufend = new ExecutorCompletionService<>(executor);
+        int naechstes = 0;
+        int aktiv = 0;
         RuntimeException last = null;
-        for (int i = 0; i < models.size(); i++) {
-            String modelId = models.get(i);
-            if (i > 0 && elapsedMs(start) > MODEL_SWITCH_BUDGET_MS) {
-                LOG.warnf("Kein weiteres Modell mehr versucht, bereits %d ms vergangen.", elapsedMs(start));
-                break;
-            }
+        starte(laufend, models.get(naechstes++), systemPrompt, userContent, retriesPerModel);
+        aktiv++;
+
+        while (aktiv > 0) {
+            Future<Versuch> fertig;
             try {
-                String content = completeWith(modelId, systemPrompt, userContent, retriesPerModel);
-                cooldownUntil.remove(modelId);
-                return content;
-            } catch (KeyRejectedException e) {
-                throw e;
-            } catch (RuntimeException e) {
-                last = e;
-                cooldownUntil.put(modelId, System.nanoTime() + MODEL_COOLDOWN_MS * 1_000_000);
-                if (i + 1 < models.size()) {
-                    LOG.warnf("Modell %s fehlgeschlagen (%s) - weiter mit %s.",
-                            modelId, e.getMessage(), models.get(i + 1));
+                fertig = laufend.poll(hedgeAfterMs, TimeUnit.MILLISECONDS);
+                if (fertig == null) {
+                    if (naechstes < models.size() && elapsedMs(start) <= MODEL_SWITCH_BUDGET_MS) {
+                        // Modell haengt: naechstes zusaetzlich starten, das schnellere gewinnt. Das
+                        // haengende kommt in die Sperrzeit, damit Folgeaufrufe (Call 2) es nicht zuerst fragen.
+                        String haengt = models.get(naechstes - 1);
+                        cooldownUntil.put(haengt, System.nanoTime() + MODEL_COOLDOWN_MS * 1_000_000);
+                        LOG.warnf("Modell %s antwortet nach %d ms noch nicht - starte parallel %s.",
+                                haengt, elapsedMs(start), models.get(naechstes));
+                        starte(laufend, models.get(naechstes++), systemPrompt, userContent, retriesPerModel);
+                        aktiv++;
+                        continue;
+                    }
+                    fertig = laufend.take();
                 }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new LlmException("MegaLLM-Aufruf unterbrochen.", e);
+            }
+            aktiv--;
+            Versuch v = ergebnis(fertig);
+            if (v.content() != null) {
+                cooldownUntil.remove(v.modelId());
+                return v.content();
+            }
+            if (v.fehler() instanceof KeyRejectedException) {
+                throw v.fehler();
+            }
+            last = v.fehler();
+            cooldownUntil.put(v.modelId(), System.nanoTime() + MODEL_COOLDOWN_MS * 1_000_000);
+            if (aktiv == 0 && naechstes < models.size()) {
+                if (elapsedMs(start) > MODEL_SWITCH_BUDGET_MS) {
+                    LOG.warnf("Kein weiteres Modell mehr versucht, bereits %d ms vergangen.", elapsedMs(start));
+                    break;
+                }
+                LOG.warnf("Modell %s fehlgeschlagen (%s) - weiter mit %s.",
+                        v.modelId(), last.getMessage(), models.get(naechstes));
+                starte(laufend, models.get(naechstes++), systemPrompt, userContent, retriesPerModel);
+                aktiv++;
+            } else if (aktiv > 0) {
+                LOG.warnf("Modell %s fehlgeschlagen (%s) - warte auf das parallel laufende Modell.",
+                        v.modelId(), last.getMessage());
             }
         }
         throw last != null ? last : new LlmException("Kein MegaLLM-Modell konfiguriert.");
+    }
+
+    private void starte(ExecutorCompletionService<Versuch> laufend, String modelId, String systemPrompt,
+                        String userContent, int retries) {
+        laufend.submit(() -> {
+            try {
+                return new Versuch(modelId, completeWith(modelId, systemPrompt, userContent, retries), null);
+            } catch (RuntimeException e) {
+                return new Versuch(modelId, null, e);
+            }
+        });
+    }
+
+    private static Versuch ergebnis(Future<Versuch> fertig) {
+        try {
+            return fertig.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new LlmException("MegaLLM-Aufruf unterbrochen.", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            return new Versuch("?", null, cause instanceof RuntimeException re ? re
+                    : new LlmException(cause.getMessage(), cause));
+        }
     }
 
     /** Primaermodell, dann die Fallbacks (kommagetrennt), ohne Duplikate. */
