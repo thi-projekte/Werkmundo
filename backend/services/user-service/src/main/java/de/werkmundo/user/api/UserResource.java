@@ -1,10 +1,13 @@
-package de.werkmundo.user;
+package de.werkmundo.user.api;
+
+import de.werkmundo.user.domain.UserEntity;
+import de.werkmundo.user.application.UserService;
+import de.werkmundo.user.application.CurrentUserService;
 
 import io.quarkus.security.Authenticated;
 import de.werkmundo.user.application.CompanyService;
 import de.werkmundo.user.application.ProfileService;
 import de.werkmundo.user.application.RegistrationService;
-import de.werkmundo.user.api.UserMapper;
 import de.werkmundo.user.api.dto.CompanyUpdateRequest;
 import de.werkmundo.user.api.dto.CustomerCreateRequest;
 import de.werkmundo.user.api.dto.CustomerResponse;

@@ -1,4 +1,4 @@
-package de.werkmundo.user;
+package de.werkmundo.user.domain;
 
 public enum UserRole {
     OWNER,

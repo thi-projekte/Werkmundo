@@ -1,6 +1,6 @@
 package de.werkmundo.user.api;
 
-import de.werkmundo.user.UserEntity;
+import de.werkmundo.user.domain.UserEntity;
 import de.werkmundo.user.api.dto.CustomerResponse;
 import de.werkmundo.user.api.dto.ProfileUpdateRequest;
 import de.werkmundo.user.api.dto.UserResponse;

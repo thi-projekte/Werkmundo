@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * Payload für {@code POST /ai/analyze} (Erstangebot), siehe
- * {@code backend/services/ai-service/contracts/ai/AiAnalysisRequest.json}.
+ * {@code contracts/ai/AiAnalysisRequest.json}.
  * Enthält bewusst keine Kundendaten und keine Preise.
  */
 public record AiAnalyzeRequest(String businessKey, Vorlage vorlage, String sprachschnipsel) {

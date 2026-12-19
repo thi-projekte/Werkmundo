@@ -1,4 +1,9 @@
-package de.werkmundo.user;
+package de.werkmundo.user.application;
+
+import de.werkmundo.user.domain.UserRole;
+import de.werkmundo.user.domain.UserStatus;
+
+import de.werkmundo.user.domain.UserEntity;
 
 import de.werkmundo.user.infrastructure.AuditLogEntity;
 import de.werkmundo.user.api.dto.CustomerCreateRequest;

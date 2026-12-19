@@ -1,4 +1,4 @@
-package de.werkmundo.user;
+package de.werkmundo.user.api;
 
 import io.quarkus.test.Mock;
 import jakarta.enterprise.context.ApplicationScoped;

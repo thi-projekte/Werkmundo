@@ -1,4 +1,10 @@
-package de.werkmundo.user;
+package de.werkmundo.user.api;
+
+import de.werkmundo.user.domain.UserEntity;
+import de.werkmundo.user.domain.UserRole;
+import de.werkmundo.user.domain.UserStatus;
+import de.werkmundo.user.application.UserService;
+import de.werkmundo.user.application.CurrentUserService;
 
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
