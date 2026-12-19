@@ -114,6 +114,32 @@ public class ProcessEngineClient {
                 }
         }
 
+        /** Längste Zeichenkette, die die Engine als Typ {@code String} speichert (Spalte TEXT_). */
+        static final int MAX_STRING_VARIABLE_LENGTH = 4000;
+
+        /**
+         * Text als Prozessvariable. Bis {@value #MAX_STRING_VARIABLE_LENGTH} Zeichen als {@code String};
+         * längere Texte (z. B. Aufnahmen ab etwa 4–5 Minuten) lehnt die Engine als {@code String} ab.
+         * Sie gehen deshalb als {@code Object} vom Typ {@code java.lang.String} (JSON) an die Engine und
+         * liegen dort ohne Längengrenze; {@code execution.getVariable(...)} liefert im BPMN denselben String.
+         */
+        static Map<String, Object> textVariable(String text) {
+                if (text == null || text.length() <= MAX_STRING_VARIABLE_LENGTH) {
+                        Map<String, Object> variable = new java.util.HashMap<>();
+                        variable.put("value", text);
+                        variable.put("type", "String");
+                        return variable;
+                }
+                String serialisiert = "\"" + new String(
+                                com.fasterxml.jackson.core.io.JsonStringEncoder.getInstance().quoteAsString(text)) + "\"";
+                return Map.of(
+                                "value", serialisiert,
+                                "type", "Object",
+                                "valueInfo", Map.of(
+                                                "objectTypeName", "java.lang.String",
+                                                "serializationDataFormat", "application/json"));
+        }
+
         /**
          * Übermittelt die Angebotsdaten sowie den Business Key an die Process Engine.
          *
@@ -133,9 +159,7 @@ public class ProcessEngineClient {
                                 "value", handwerkerId,
                                 "type", "String");
 
-                Map<String, Object> sprachschnipselMap = Map.of(
-                                "value", sprachschnipsel,
-                                "type", "String");
+                Map<String, Object> sprachschnipselMap = textVariable(sprachschnipsel);
 
                 Map<String, Object> vorlageMap = new java.util.HashMap<>();
                 vorlageMap.put("value", vorlage);

@@ -23,8 +23,12 @@ public class SpeechTranscriber {
 
     private static final Logger LOG = Logger.getLogger(SpeechTranscriber.class);
 
-    /** Danach wird kein weiterer Anbieter mehr gestartet (Proxy-Timeout 60 s, MegaLLM braucht bis ~25 s). */
-    static final long NEXT_PROVIDER_BUDGET_MS = 25_000;
+    /**
+     * Danach wird kein weiterer Anbieter mehr gestartet. MegaLLM darf bis zu 50 s brauchen, darum nur,
+     * wenn Deepgram schnell gescheitert ist (nicht konfiguriert, Fehler) - sonst Proxy-Timeout 60 s.
+     * Ein langsamer Deepgram-Lauf (lange Aufnahme, bis 40 s) bekommt dafuer die ganze Zeit.
+     */
+    static final long NEXT_PROVIDER_BUDGET_MS = 10_000;
 
     @ConfigProperty(name = "speech.providers", defaultValue = "deepgram,megallm")
     String providers;

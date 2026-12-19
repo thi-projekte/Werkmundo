@@ -4,6 +4,7 @@ import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import "../dashboard/components/dashboard.css";
 import { SetupLayout } from "../shared/WerkmundoShell";
 import { useCompanySetupViewModel } from "../../ViewModel/onboarding/useCompanySetupViewModel";
+import { employeePlaceholder } from "../../Model/onboarding/setupForms";
 
 export function EmployeeSetupView() {
   const navigate = useNavigate();
@@ -44,8 +45,8 @@ export function EmployeeSetupView() {
           <div className="wm-employee-grid">
             {form.employees.map((employee, index) => (
               <div className="wm-employee-row" key={`employee-${index}`}>
-                <label>Mitarbeitergruppe*<ProfileSelect onboarding value={employee.group} onChange={(value) => updateEmployee(index, "group", value)} label="Mitarbeitergruppe" options={[["", "Bitte auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Auszubildende", "Auszubildende"], ["Helfer", "Helfer"]]} /></label>
-                <label>Verrechnungssatz netto*<span className="wm-rate-input"><input inputMode="decimal" value={employee.hourlyRate} onChange={(event) => updateEmployee(index, "hourlyRate", event.target.value)} /><span>€/Std.</span></span></label>
+                <label>Mitarbeitergruppe*<ProfileSelect onboarding placeholder={employeePlaceholder(index).group} value={employee.group} onChange={(value) => updateEmployee(index, "group", value)} label="Mitarbeitergruppe" options={[["", "Bitte auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Auszubildende", "Auszubildende"], ["Helfer", "Helfer"]]} /></label>
+                <label>Verrechnungssatz netto*<span className="wm-rate-input"><input inputMode="decimal" placeholder={employeePlaceholder(index).hourlyRate} value={employee.hourlyRate} onChange={(event) => updateEmployee(index, "hourlyRate", event.target.value)} /><span>€/Std.</span></span></label>
                 <button className="wm-employee-remove" type="button" onClick={() => removeEmployee(index)} aria-label={`Mitarbeitergruppe ${index + 1} entfernen`}><Trash2 size={16} /></button>
               </div>
             ))}

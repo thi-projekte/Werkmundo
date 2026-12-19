@@ -25,8 +25,12 @@ public class DeepgramClient {
     @ConfigProperty(name = "deepgram.language", defaultValue = "de")
     String language;
 
-    /** Kurz halten: Deepgram ist der erste Anbieter, danach muss MegaLLM noch ins 60-s-Proxy-Timeout passen. */
-    @ConfigProperty(name = "deepgram.timeout-seconds", defaultValue = "10")
+    /**
+     * Deepgram braucht fuer lange Aufnahmen (6,5 min) gemessen 6-28 s; mit 10 s brachen lange Aufnahmen ab.
+     * MegaLLM startet danach nur noch, wenn Deepgram schnell gescheitert ist
+     * ({@link SpeechTranscriber#NEXT_PROVIDER_BUDGET_MS}), damit alles ins 60-s-Proxy-Timeout passt.
+     */
+    @ConfigProperty(name = "deepgram.timeout-seconds", defaultValue = "40")
     int timeoutSeconds;
 
     @Inject

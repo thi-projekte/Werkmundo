@@ -74,19 +74,31 @@ export const initialCompanySetup: CompanySetupForm = {
   street: "",
   postalCode: "",
   city: "",
-  country: "Deutschland",
+  country: "",
+  // Leere Zeilen: Beispielwerte erscheinen nur als Platzhalter (siehe EMPLOYEE_PLACEHOLDERS),
+  // damit neue Konten nicht ungewollt mit Demo-Stundensaetzen gespeichert werden.
   employees: [
-    { group: "Geselle", hourlyRate: "75,00" },
-    { group: "Meister", hourlyRate: "115,00" },
+    { group: "", hourlyRate: "" },
+    { group: "", hourlyRate: "" },
   ],
 };
+
+/** Beispielwerte je Zeile, nur als Platzhalter angezeigt. */
+export const EMPLOYEE_PLACEHOLDERS: { group: string; hourlyRate: string }[] = [
+  { group: "z. B. Geselle", hourlyRate: "z. B. 75,00" },
+  { group: "z. B. Meister", hourlyRate: "z. B. 115,00" },
+];
+
+export function employeePlaceholder(index: number): { group: string; hourlyRate: string } {
+  return EMPLOYEE_PLACEHOLDERS[index] ?? { group: "Bitte auswählen", hourlyRate: "z. B. 75,00" };
+}
 
 export const initialInvoiceSetup: InvoiceSetupForm = {
   vatTreatment: "",
   taxNumber: "",
   taxId: "",
-  invoicePrefix: "RE-2026-",
-  paymentTerm: "14 Tage",
+  invoicePrefix: "",
+  paymentTerm: "",
   invoiceEmail: "",
   accountHolder: "",
   iban: "",

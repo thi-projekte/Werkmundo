@@ -60,8 +60,15 @@ public class Call2AnswerParser {
         if (art == null || KEIN_TREFFER_WERT.matcher(art.trim()).matches()) {
             return KEIN_TREFFER;
         }
-        Matcher norm = ARTICLE.matcher(art.trim().toUpperCase());
-        return norm.find() ? norm.group() : art.trim();
+        String wert = art.trim().toUpperCase();
+        // Eine einzelne Nummer unveraendert lassen: Katalognummern wie "LD01-02AD-1" oder "ABC-12.5"
+        // wuerde das Muster sonst auf "AD-1" bzw. "ABC-12" kuerzen. Nur bei Text drumherum
+        // ("ELE-3001 (Steckdose)") die Nummer herausziehen.
+        if (!wert.matches(".*\\s.*")) {
+            return wert;
+        }
+        Matcher norm = ARTICLE.matcher(wert);
+        return norm.find() ? norm.group() : wert;
     }
 
     /** Liest {@code {"suchbegriffe": [...]}}; bei unlesbarer Antwort eine leere Liste. */

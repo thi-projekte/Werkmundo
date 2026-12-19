@@ -477,7 +477,7 @@ export function ProfileView() {
                     <label>Straße und Hausnummer<input value={company.street} onChange={(event) => updateCompany("street", event.target.value)} /></label>
                     <label>Postleitzahl<input value={company.postalCode} onChange={(event) => updateCompany("postalCode", event.target.value)} /></label>
                     <label>Ort<input value={company.city} onChange={(event) => updateCompany("city", event.target.value)} /></label>
-                    <label>Land<input value={company.country} onChange={(event) => updateCompany("country", event.target.value)} /></label>
+                    <label>Land<input value={company.country} onChange={(event) => updateCompany("country", event.target.value)} placeholder="z. B. Deutschland" /></label>
                   </div>
                 </section>
                 <div className="wm-profile-actions">
@@ -547,8 +547,8 @@ export function ProfileView() {
                 <label>Umsatzsteuerliche Behandlung<ProfileSelect value={invoice.vatTreatment} onChange={value => updateInvoice("vatTreatment", value)} options={[["Regelbesteuerung", "Regelbesteuerung"], ["Kleinunternehmerregelung", "Kleinunternehmerregelung"]]} label="Umsatzsteuerliche Behandlung" /></label>
                 <label>Steuerliche Kennung<input value={invoice.taxId} onChange={(event) => updateInvoice("taxId", event.target.value)} /></label>
                 <label>Steuernummer<input value={invoice.taxNumber} onChange={(event) => updateInvoice("taxNumber", event.target.value)} /></label>
-                <label>Rechnungsnummer-Präfix<input value={invoice.invoicePrefix} onChange={(event) => updateInvoice("invoicePrefix", event.target.value)} /></label>
-                <label>Zahlungsziel<ProfileSelect value={invoice.paymentTerm} onChange={value => updateInvoice("paymentTerm", value)} options={[["14 Tage", "14 Tage"], ["7 Tage", "7 Tage"], ["30 Tage", "30 Tage"]]} label="Zahlungsziel" /></label>
+                <label>Rechnungsnummer-Präfix<input value={invoice.invoicePrefix} onChange={(event) => updateInvoice("invoicePrefix", event.target.value)} placeholder="z. B. RE-2026-" /></label>
+                <label>Zahlungsziel<ProfileSelect placeholder="z. B. 14 Tage" value={invoice.paymentTerm} onChange={value => updateInvoice("paymentTerm", value)} options={[["14 Tage", "14 Tage"], ["7 Tage", "7 Tage"], ["30 Tage", "30 Tage"]]} label="Zahlungsziel" /></label>
                 <label>Rechnungs-E-Mail<input type="email" value={invoice.invoiceEmail} onChange={(event) => updateInvoice("invoiceEmail", event.target.value)} /></label>
               </div>
               <p className="wm-profile-hint">Deine Angaben werden für die Erstellung von Rechnungsdokumenten verwendet.</p>

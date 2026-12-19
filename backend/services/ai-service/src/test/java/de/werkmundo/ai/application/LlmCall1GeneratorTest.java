@@ -109,4 +109,26 @@ class LlmCall1GeneratorTest {
         assertEquals("Doppelsteckdose", generator.generate(ERSTANGEBOT, false)
                 .strukturierteAngebotspositionen().material().get(0).bezeichnung());
     }
+
+    @Test
+    void unlesbareAntwort_wirdEinmalNeuVersucht() {
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.complete(anyString(), anyString())).thenReturn("{abgeschnitten", """
+                {"strukturierteAngebotspositionen":{"leistungen":[],
+                  "material":[{"bezeichnung":"Doppelsteckdose","menge":3,"einheit":"Stk"}],"notizen":[]}}
+                """);
+
+        assertEquals("Doppelsteckdose", generator.generate(ERSTANGEBOT, false)
+                .strukturierteAngebotspositionen().material().get(0).bezeichnung());
+        verify(llm, Mockito.times(2)).complete(anyString(), anyString());
+    }
+
+    @Test
+    void llmFehler_wirdNichtNochmalVersucht() {
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.complete(anyString(), anyString())).thenThrow(new LlmException("503"));
+
+        assertThrows(LlmException.class, () -> generator.generate(ERSTANGEBOT, false));
+        verify(llm, Mockito.times(1)).complete(anyString(), anyString());
+    }
 }
