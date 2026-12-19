@@ -1,3 +1,4 @@
+import { discountAmount, discountLabel, roundMoney, type Discount } from "../../Model/document/discount";
 import {
   getCatalogItem,
   searchCatalogItems,
@@ -6,12 +7,14 @@ import {
 import "../dashboard/components/dashboard.css";
 import "./offerReview.css";
 import  OfferSendDialog from "./OfferSendDialog";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import ConfirmationDialog from "../document/ConfirmationDialog";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../infrastructure/http/apiClient";
+import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import {
   ArrowDownToLine,
-  ArrowLeft,
+  ChevronDown,
   FileText,
   Plus,
   Send,
@@ -22,6 +25,7 @@ import {
   getOffer,
   confirmOfferMailDispatch,
   updateDraftPositions,
+  updateOfferTitle,
   reserveOfferMailDispatchNumber,
   type DraftPositionInput,
   type OfferPosition,
@@ -50,8 +54,12 @@ import {
   COMPANY_SETUP_STORAGE_KEY,
   type CompanySetupForm,
 } from "../../Model/onboarding/setupForms";
+import { getUserScopedStorageKey } from "../../infrastructure/storage/userStorage";
 
 type EditablePosition = {
+  id?: number;
+  discountRate?: number | null;
+  type: string;
   key: string;
   bezeichnung: string;
   menge: string;
@@ -67,14 +75,40 @@ type OfferDocumentParties = {
   recipientEmail: string;
 };
 
+const POSITION_UNITS: [string, string][] = [
+  ["Stk.", "Stk."],
+  ["Std.", "Std."],
+  ["m", "m"],
+  ["m²", "m²"],
+];
+
+function positionUnitValue(unit: string): string {
+  return !unit || unit === "Stück" ? "Stk." : unit;
+}
+
+function positionUnitOptions(unit: string): [string, string][] {
+  const value = positionUnitValue(unit);
+  return POSITION_UNITS.some(([option]) => option === value)
+    ? POSITION_UNITS
+    : [[value, value], ...POSITION_UNITS];
+}
+
 function toEditablePosition(position: OfferPosition, index: number): EditablePosition {
   return {
+    id: position.id,
+    discountRate: position.discountRate ?? null,
+    type: position.type || "OTHER",
     key: String(position.id ?? index),
     bezeichnung: position.bezeichnung ?? "",
     menge: String(position.menge ?? 1),
     einheit: position.einheit ?? "Stk.",
     einzelPreis: String(position.einzelPreis ?? ""),
   };
+}
+
+function positionDiscount(position: EditablePosition): number {
+  const net = roundMoney(parseAmount(position.menge) * parseAmount(position.einzelPreis));
+  return roundMoney(net * (position.discountRate ?? 0) / 100);
 }
 
 function parseAmount(value: string): number {
@@ -109,6 +143,7 @@ function partyDetails(profile: CustomerProfile | UserProfile): InvoiceIssuer {
       profile.country,
     ].filter(Boolean).join(", "),
     email: companyEmail || profile.email,
+    customerNumber: "customerNumber" in profile ? profile.customerNumber : undefined,
   };
 }
 
@@ -117,7 +152,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function storedCompanyDetails(): Partial<CompanySetupForm> {
-  const stored = sessionStorage.getItem(COMPANY_SETUP_STORAGE_KEY);
+  const stored = sessionStorage.getItem(getUserScopedStorageKey(COMPANY_SETUP_STORAGE_KEY));
   if (!stored) return {};
 
   let value: unknown;
@@ -164,6 +199,8 @@ function createOfferSnapshot(
   if (!offer.createdAt) throw new Error("Das Angebotsdatum fehlt.");
 
   const items = positions.map((position) => ({
+    type: position.type,
+    discountRate: position.discountRate ?? null,
     description: position.bezeichnung.trim(),
     quantity: Number(position.menge.trim().replace(",", ".")),
     unit: position.einheit.trim(),
@@ -184,22 +221,28 @@ function createOfferSnapshot(
 
   const documentItems = items.map((item) => ({
     ...item,
-    lineTotal: Number((item.quantity * item.unitPrice).toFixed(2)),
+    lineTotal: roundMoney(item.quantity * item.unitPrice),
   }));
-  const netAmount = Number(
-    documentItems.reduce((sum, item) => sum + item.lineTotal, 0).toFixed(2),
-  );
-  const taxAmount = Number((netAmount * 0.19).toFixed(2));
+  const deduction = offer.discount
+    ? discountAmount(offer.discount, documentItems.map((item) => ({
+        type: item.type,
+        positionsPreis: item.lineTotal,
+      })))
+    : roundMoney(positions.reduce((sum, position) => sum + positionDiscount(position), 0));
+  const netAmount = roundMoney(documentItems.reduce((sum, item) => sum + item.lineTotal, 0) - deduction);
+  const taxAmount = roundMoney(netAmount * 0.19);
 
   return {
+    discount: offer.discount,
     documentDate: offer.createdAt.slice(0, 10),
     referenceNumber: offer.offerNumber || "ENTWURF",
+    projectName: offer.title?.trim() || undefined,
     issuer: parties.issuer,
     customer: parties.customer,
     items: documentItems,
     netAmount,
     taxLines: [{ label: "MwSt.", rate: 19, amount: taxAmount }],
-    totalAmount: Number((netAmount + taxAmount).toFixed(2)),
+    totalAmount: roundMoney(netAmount + taxAmount),
     currency: "EUR",
     notes: [
       !offer.offerNumber
@@ -233,7 +276,16 @@ async function loadSentOfferPdf(
 export function OfferReviewView() {
   const { businessKey = "" } = useParams();
   const navigate = useNavigate();
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [offer, setOffer] = useState<OfferRecord | null>(null);
+  const [discount, setDiscount] = useState<Discount | null>(null);
+  const [pendingDiscounts, setPendingDiscounts] = useState<Record<string, string>>({});
+  const [projectName, setProjectName] = useState("");
   const [positions, setPositions] = useState<EditablePosition[]>([]);
   const [originalPositions, setOriginalPositions] = useState<EditablePosition[]>([]);
   const [documentParties, setDocumentParties] = useState<OfferDocumentParties | null>(null);
@@ -244,6 +296,9 @@ export function OfferReviewView() {
   const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
   const [sendHistoryError, setSendHistoryError] = useState("");
   const attemptIdRef = useRef<string | null>(null);
+  const pendingNewPositionFocusRef = useRef(false);
+  const lastPositionDescriptionRef = useRef<HTMLInputElement>(null);
+  const nextNewPositionIdRef = useRef(0);
   const [creatingInvoice, setCreatingInvoice] = useState(false);
   const [invoiceFeedback, setInvoiceFeedback] = useState("");
   const [saving, setSaving] = useState(false);
@@ -275,6 +330,7 @@ export function OfferReviewView() {
     let active = true;
     setLoading(true);
     setOffer(null);
+    setProjectName("");
     setPositions([]);
     setOriginalPositions([]);
     setDocumentParties(null);
@@ -291,6 +347,8 @@ export function OfferReviewView() {
         if (!active) return;
         const loadedPositions = (loadedOffer.positions ?? []).map(toEditablePosition);
         setOffer(loadedOffer);
+        setDiscount(loadedOffer.discount ?? null);
+        setProjectName(loadedOffer.title ?? "");
         setPositions(loadedPositions);
         setOriginalPositions(loadedPositions);
         try {
@@ -321,6 +379,16 @@ export function OfferReviewView() {
       active = false;
     };
   }, [businessKey]);
+
+  useEffect(() => {
+    if (!pendingNewPositionFocusRef.current) return;
+    pendingNewPositionFocusRef.current = false;
+    const frame = window.requestAnimationFrame(() => {
+      lastPositionDescriptionRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      lastPositionDescriptionRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [positions.length]);
 
   const customerId = offer?.customerId;
 
@@ -387,7 +455,7 @@ export function OfferReviewView() {
           }
           pdf = await previewOfferDocument(
             businessKey,
-            createOfferSnapshot(currentOffer, positions, parties),
+            createOfferSnapshot({...currentOffer, discount}, positions, parties),
           );
         }
         if (active) {
@@ -423,18 +491,25 @@ export function OfferReviewView() {
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [businessKey, documentParties, loading, offer, positions, sendAttempts, sentOffer]);
+  }, [businessKey, documentParties, loading, offer, positions, discount, sendAttempts, sentOffer]);
 
-  const total = useMemo(
+  const subtotal = useMemo(
     () => positions.reduce(
-      (sum, position) => sum + parseAmount(position.menge) * parseAmount(position.einzelPreis),
+      (sum, position) => sum + roundMoney(parseAmount(position.menge) * parseAmount(position.einzelPreis)),
       0,
     ),
     [positions],
   );
+  const deduction = discount
+    ? discountAmount(discount, positions.map((position) => ({
+        type: position.type,
+        positionsPreis: roundMoney(parseAmount(position.menge) * parseAmount(position.einzelPreis)),
+      })))
+    : roundMoney(positions.reduce((sum, position) => sum + positionDiscount(position), 0));
+  const total = roundMoney(subtotal - deduction);
   const hasUnsavedChanges = useMemo(
-    () => JSON.stringify(positions) !== JSON.stringify(originalPositions),
-    [positions, originalPositions],
+    () => JSON.stringify(positions) !== JSON.stringify(originalPositions) || JSON.stringify(discount) !== JSON.stringify(offer?.discount ?? null),
+    [positions, originalPositions, discount, offer?.discount],
   );
   const busy = saving || sending || generatingPdf;
   const editable = offer?.status === "ENTWURF" && !sentOffer && !busy;
@@ -502,6 +577,7 @@ export function OfferReviewView() {
           position.key === positionKey
             ? {
                 ...position,
+                type: "MATERIAL",
                 bezeichnung: item.name,
                 einheit: item.unit,
                 einzelPreis: netPrice,
@@ -512,7 +588,7 @@ export function OfferReviewView() {
       setCatalogField(null);
       setNotice(netPrice === "" ? "Bitte trage den Nettoeinzelpreis in Euro ein." : "");
     } catch {
-      setError("Der ausgew├ñhlte Artikel konnte nicht geladen werden.");
+      setError("Der ausgewählte Artikel konnte nicht geladen werden.");
     } finally {
       setCatalogAdding(false);
     }
@@ -528,16 +604,17 @@ export function OfferReviewView() {
   };
 
   const addPosition = () => {
-    setPositions((current) => [
-      ...current,
-      {
-        key: `new-${crypto.randomUUID()}`,
-        bezeichnung: "",
-        menge: "1",
-        einheit: "Stk.",
-        einzelPreis: "0,00",
-      },
-    ]);
+    if (!editable) return;
+    pendingNewPositionFocusRef.current = true;
+    const newPosition: EditablePosition = {
+      type: "OTHER",
+      key: `new-${nextNewPositionIdRef.current++}`,
+      bezeichnung: "",
+      menge: "1",
+      einheit: "Stk.",
+      einzelPreis: "0,00",
+    };
+    setPositions((current) => [...current, newPosition]);
     setNotice("");
   };
 
@@ -545,6 +622,59 @@ export function OfferReviewView() {
     setPositions((current) => current.filter((position) => position.key !== key));
     setNotice("");
   };
+
+
+  function requestRemovePosition(key: string) {
+    if (!editable) return;
+    const position = positions.find((item) => item.key === key);
+    if (!position) return;
+    const isEmptyNewPosition = position.key.startsWith("new-")
+      && !originalPositions.some((item) => item.key === key)
+      && !position.bezeichnung.trim()
+      && position.menge === "1"
+      && position.einheit === "Stk."
+      && position.einzelPreis === "0,00";
+    if (isEmptyNewPosition) {
+      removePosition(key);
+      return;
+    }
+    setConfirmation({
+      title: "Position entfernen?",
+      description: "Die Position wird aus dem Angebotsentwurf entfernt.",
+      confirmLabel: "Entfernen",
+      onConfirm: () => removePosition(key),
+    });
+  }
+
+  function requestNavigation(event: MouseEvent<HTMLAnchorElement>, destination: string) {
+    if (!hasUnsavedChanges || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setConfirmation({
+      title: "Änderungen verwerfen?",
+      description: "Nicht gespeicherte Änderungen gehen verloren, wenn du diese Seite verlässt.",
+      confirmLabel: "Verwerfen",
+      onConfirm: () => navigate(destination),
+    });
+  }
+
+  const persistProjectName = async (): Promise<OfferRecord | null> => {
+    if (!offer || offer.status !== "ENTWURF") return offer;
+    const title = projectName.trim();
+    if (title === (offer.title ?? "")) return offer;
+
+    try {
+      const updatedOffer = await updateOfferTitle(businessKey, title);
+      setOffer(updatedOffer);
+      setProjectName(updatedOffer.title ?? "");
+      setNotice("Projekt/Betreff gespeichert.");
+      setError("");
+      return updatedOffer;
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : "Projekt/Betreff konnte nicht gespeichert werden.");
+      return null;
+    }
+  };
+
 
   const saveDraft = async () => {
     if (busy) return;
@@ -554,8 +684,12 @@ export function OfferReviewView() {
       setError("Positionen können nur im Entwurfsstatus gespeichert werden.");
       return;
     }
+    if (!await persistProjectName()) return;
 
     const inputs: DraftPositionInput[] = positions.map((position) => ({
+      id: position.id,
+      discountRate: position.discountRate ?? null,
+      type: position.type,
       bezeichnung: position.bezeichnung.trim(),
       menge: Number(position.menge.trim().replace(",", ".")),
       einheit: position.einheit.trim(),
@@ -579,7 +713,7 @@ export function OfferReviewView() {
 
     setSaving(true);
     try {
-      const updatedOffer = await updateDraftPositions(businessKey, inputs);
+      const updatedOffer = await updateDraftPositions(businessKey, inputs, discount);
       const savedPositions = (updatedOffer.positions ?? []).map(toEditablePosition);
       setOffer(updatedOffer);
       setPositions(savedPositions);
@@ -625,7 +759,9 @@ export function OfferReviewView() {
     setNotice("");
 
     try {
-      let numberedOffer = offer;
+      const titledOffer = await persistProjectName();
+      if (!titledOffer) return;
+      let numberedOffer = titledOffer;
       let documentId: string;
 
       let snapshotReference: string | undefined;
@@ -659,10 +795,11 @@ export function OfferReviewView() {
         snapshotReference = prepared.snapshot.reference;
 
         numberedOffer = {
-          ...offer,
+          ...titledOffer,
           offerNumber: prepared.offerNumber,
           annahmeToken: prepared.annahmeToken,
           customerId: prepared.snapshot.customerId,
+          discount: prepared.snapshot.discount,
         };
 
         const preparedPositions = prepared.snapshot.positions.map(toEditablePosition);
@@ -675,11 +812,13 @@ export function OfferReviewView() {
               .filter(Boolean)
               .join(", "),
             email: customer.email || "",
+            customerNumber: customer.kundennummer,
           },
           recipientEmail: customer.email || "",
         };
 
         setOffer(numberedOffer);
+        setDiscount(prepared.snapshot.discount ?? null);
         setPositions(preparedPositions);
         setOriginalPositions(preparedPositions);
         setDocumentParties(preparedParties);
@@ -803,7 +942,7 @@ export function OfferReviewView() {
       } else if (documentParties) {
         pdf = await previewOfferDocument(
           businessKey,
-          createOfferSnapshot(offer, positions, documentParties),
+          createOfferSnapshot({...offer, discount}, positions, documentParties),
         );
       } else {
         throw new Error("Kunden- oder Absenderdaten sind noch nicht geladen.");
@@ -887,17 +1026,22 @@ const downloadPdf = async () => {
 
   return (
     <div className="dashboard-page wm-dashboard wm-offer-edit-page">
+      {confirmation && (
+        <ConfirmationDialog
+          title={confirmation.title}
+          description={confirmation.description}
+          confirmLabel={confirmation.confirmLabel}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => {
+            setConfirmation(null);
+            confirmation.onConfirm();
+          }}
+        />
+      )}
       <header className="wm-dashboard-heading">
         <div>
-          <p className="wm-dashboard-kicker">
-            Dashboard / Angebot {sentOffer ? "ansehen" : "bearbeiten"}
-          </p>
           <h1>Angebot <span>{sentOffer ? "ansehen" : "bearbeiten"}</span></h1>
         </div>
-        <Link className="wm-back-link" to="/dokumente?tab=angebote">
-          <ArrowLeft size={15} aria-hidden="true" />
-          Zurück zu Dokumenten
-        </Link>
       </header>
 
       {notice && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{notice}</p>}
@@ -912,36 +1056,43 @@ const downloadPdf = async () => {
           <section className="wm-offer-meta-card">
             <span className="wm-customer-summary-icon"><UserRound size={20} aria-hidden="true" /></span>
             <span><small>Kunde</small><strong>{documentParties?.customer.name || (offer.customerId ? "Kundendaten nicht verfügbar" : "Kein Kunde zugeordnet")}</strong></span>
-            <span><small>Projekt/Betreff</small><strong>{offer.title || offer.offerNumber || "Noch nicht vergeben"}</strong></span>
+            <span>
+              <small>Projekt/Betreff</small>
+              <input
+                aria-label="Projekt/Betreff"
+                maxLength={255}
+                value={projectName}
+                disabled={!editable}
+                onChange={(event) => {
+                  setProjectName(event.target.value);
+                  setNotice("");
+                }}
+                onBlur={() => void persistProjectName()}
+              />
+            </span>
             <span><small>Angebotsnummer</small><strong>{offer.offerNumber || "Noch nicht vergeben"}</strong></span>
+            <span>
+              <small>Kundennummer</small>
+              <strong>
+                {documentParties?.customer.customerNumber
+                  ?.replace(/^KD-(\d+)-(\d+)$/, "$1$2") || "–"}
+              </strong>
+            </span>
             <span><small>Datum</small><strong>{offer.createdAt ? new Date(offer.createdAt).toLocaleDateString("de-DE") : "—"}</strong></span>
             <span><small>Gültig bis</small><strong>{formatOfferValidUntil(offer.createdAt)}</strong></span>
-            {offer.sourceOfferBusinessKey && (
-              <span>
-                <Link
-                  className="wm-button wm-button-primary wm-offer-source-link"
-                  to={`/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey)}/bearbeiten`}
-                >
-                  Ursprungsangebot öffnen
-                </Link>
-              </span>
-            )}
           </section>
 
           <section className="wm-offer-edit-grid">
             <div className="wm-offer-lines-panel">
               <div className="wm-section-heading">
                 <h2><FileText size={17} aria-hidden="true" />Positionen</h2>
-                <button className="wm-add-button" type="button" onClick={addPosition} disabled={!editable} aria-label="Position hinzufügen">
-                  <Plus size={19} />
-                </button>
               </div>
               <div className="wm-offer-table-wrap">
                 <table className="wm-offer-edit-table">
                   <thead>
                     <tr>
                       <th scope="col">Pos.</th><th>Bezeichnung</th><th>Menge</th><th>Einheit</th>
-                      <th>Einzelpreis</th><th>Gesamt</th><th><span className="wm-sr-only">Aktionen</span></th>
+                      <th>Einzelpreis (€)</th><th>Gesamt</th><th><span className="wm-sr-only">Aktionen</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -949,8 +1100,8 @@ const downloadPdf = async () => {
                       const lineTotal = parseAmount(position.menge) * parseAmount(position.einzelPreis);
                       return (
                         <tr key={position.key}>
-                          <td>{index + 1}</td>
-                          <td className="wm-offer-description-cell">
+                          <td data-label="Pos."><span className="wm-offer-position-index">{index + 1}</span></td>
+                          <td className="wm-offer-description-cell" data-label="Bezeichnung">
                             <div
                               onBlur={(event) => {
                                 if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -969,6 +1120,7 @@ const downloadPdf = async () => {
                               <input
                                 aria-label="Bezeichnung"
                                 autoComplete="off"
+                                ref={index === positions.length - 1 ? lastPositionDescriptionRef : undefined}
                                 value={position.bezeichnung}
                                 disabled={!editable}
                                 readOnly={catalogAdding}
@@ -991,7 +1143,7 @@ const downloadPdf = async () => {
                                       {catalogSearch.results.length > 0 && (
                                         <ul
                                           className="wm-offer-catalog-results"
-                                          aria-label="Katalogvorschl├ñge"
+                                          aria-label="Katalogvorschläge"
                                         >
                                           {catalogSearch.results.map((item) => (
                                             <li key={item.id}>
@@ -1009,34 +1161,139 @@ const downloadPdf = async () => {
                                       )}
                                       {(catalogAdding || catalogSearch.message) && (
                                         <small role="status">
-                                          {catalogAdding ? "Artikel wird geladen ÔÇª" : catalogSearch.message}
+                                          {catalogAdding ? "Artikel wird geladen …" : catalogSearch.message}
                                         </small>
                                       )}
                                     </>
-                                  ) : <small role="status">Katalog wird durchsucht ÔÇª</small>
+                                  ) : <small role="status">Katalog wird durchsucht …</small>
                                 )}
                             </div>
                           </td>
-                          <td><input aria-label="Menge" inputMode="decimal" value={position.menge} disabled={!editable} onChange={(event) => updatePosition(position.key, "menge", event.target.value)} /></td>
-                          <td>
-                            <select aria-label="Einheit" value={position.einheit} disabled={!editable} onChange={(event) => updatePosition(position.key, "einheit", event.target.value)}>
-                              {!["Stk.", "Std.", "m", "m²"].includes(position.einheit) && <option value={position.einheit}>{position.einheit}</option>}
-                              <option>Stk.</option><option>Std.</option><option>m</option><option>m²</option>
-                            </select>
+                          <td data-label="Menge"><input aria-label="Menge" inputMode="decimal" value={position.menge} disabled={!editable} onChange={(event) => updatePosition(position.key, "menge", event.target.value)} /></td>
+                          <td data-label="Einheit">
+                            <ProfileSelect
+                              label={`Einheit für Position ${index + 1}`}
+                              value={positionUnitValue(position.einheit)}
+                              onChange={(value) => updatePosition(position.key, "einheit", value)}
+                              options={positionUnitOptions(position.einheit)}
+                              disabled={!editable}
+                            />
                           </td>
-                          <td><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
-                          <td className="wm-offer-line-total">{money(lineTotal)}</td>
-                          <td><button className="wm-icon-button wm-delete-position" type="button" disabled={!editable} onClick={() => removePosition(position.key)} aria-label="Position entfernen"><Trash2 size={15} /></button></td>
+                          <td data-label="Einzelpreis (€)"><input aria-label="Nettoeinzelpreis in Euro" inputMode="decimal" value={position.einzelPreis.replace(".", ",")} disabled={!editable} onChange={(event) => updatePosition(position.key, "einzelPreis", event.target.value)} /></td>
+                          <td className="wm-offer-line-total" data-label="Gesamt">
+                            <span className="wm-offer-total-box">
+                              <span>{money(roundMoney(lineTotal - positionDiscount(position)))}</span>
+                              {position.discountRate != null && (
+                                <small>
+                                  −{money(positionDiscount(position))} ({position.discountRate} %)
+                                </small>
+                              )}
+                            </span>
+                          </td>
+                          <td data-label="Aktionen"><button className="wm-icon-button wm-delete-position" type="button" disabled={!editable} onClick={() => requestRemovePosition(position.key)} aria-label="Position entfernen"><Trash2 size={15} /></button></td>
                         </tr>
                       );
                     })}
-                    {!positions.length && <tr><td className="wm-empty-cell" colSpan={6}>Noch keine Positionen vorhanden. Füge eine Position hinzu.</td></tr>}
+                    {!positions.length && <tr><td className="wm-empty-cell" colSpan={7}>Noch keine Positionen vorhanden. Füge eine Position hinzu.</td></tr>}
                   </tbody>
                 </table>
               </div>
-              <button className="wm-add-position-link" type="button" onClick={addPosition} disabled={!editable}>
+              <button className="wm-add-position-link" type="button" onClick={addPosition} disabled={!editable}
+                title={!editable ? "Nur Angebotsentwürfe können bearbeitet werden." : undefined}>
                 <Plus size={14} aria-hidden="true" />Position hinzufügen
               </button>
+              {editable && positions.length > 0 && (
+                <details className="wm-offer-position-discounts">
+                  <summary>
+                    <span>Rabatt hinzufügen</span>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </summary>
+                  {discount && (
+                    <p>Ein Positionsrabatt ersetzt den bisherigen Kategorienrabatt.</p>
+                  )}
+                  <div className="wm-offer-position-discounts-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Pos.</th>
+                          <th scope="col">Bezeichnung</th>
+                          <th scope="col">Rabatt (%)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {positions.map((position, index) => (
+                          <tr key={position.key}>
+                            <td>{index + 1}</td>
+                            <td>{position.bezeichnung || "Unbenannte Position"}</td>
+                            <td>
+                              <input
+                                aria-label={`Rabatt in Prozent für Position ${index + 1}`}
+                                inputMode="decimal"
+                                value={pendingDiscounts[position.key]
+                                  ?? String(position.discountRate ?? "").replace(".", ",")}
+                                placeholder="0"
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  setPendingDiscounts((current) => ({ ...current, [position.key]: value }));
+                                }}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="wm-offer-position-discount-actions">
+                    <button
+                      className="wm-button wm-button-primary"
+                      type="button"
+                      disabled={!positions.some((position) => pendingDiscounts[position.key] !== undefined)}
+                      onClick={() => {
+                        const updated = positions.map((position) => {
+                          const value = pendingDiscounts[position.key]?.trim();
+                          if (value === undefined) return position;
+
+                          const rate = value === "" ? 0 : parseAmount(value);
+                          if (value && (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(value) || rate > 100)) {
+                            return null;
+                          }
+                          return { ...position, discountRate: rate > 0 ? rate : null };
+                        });
+
+                        if (updated.some((position) => position === null)) {
+                          setError("Rabatt muss zwischen 0 und 100 % liegen und darf höchstens zwei Nachkommastellen haben.");
+                          return;
+                        }
+
+                        const validPositions = updated.filter((position) => position !== null);
+                        setPositions(validPositions);
+                        if (validPositions.some((position) => position.discountRate != null)) {
+                          setDiscount(null);
+                        }
+                        setPendingDiscounts({});
+                        setError("");
+                      }}
+                    >
+                      Rabatt anwenden
+                    </button>
+                    <button
+                      className="wm-button wm-button-secondary"
+                      type="button"
+                      onClick={() => {
+                        setPositions((current) => current.map((position) => ({
+                          ...position,
+                          discountRate: null,
+                        })));
+                        setDiscount(null);
+                        setPendingDiscounts({});
+                        setError("");
+                      }}
+                    >
+                      Alle Rabatte entfernen
+                    </button>
+                  </div>
+                </details>
+              )}
             </div>
 
             <aside className="wm-offer-preview-panel">
@@ -1061,11 +1318,16 @@ const downloadPdf = async () => {
               <p className="wm-preview-pagination">‹ Seite 1 von 1 ›</p>
               <div className="wm-offer-summary">
                 <h3>Zusammenfassung</h3>
-                <p><span>Zwischensumme</span><strong>{money(total)}</strong></p>
-                <p><span>Material</span><strong>{money(total)}</strong></p>
-                <p><span>Arbeitsleistung</span><strong>{money(0)}</strong></p>
-                <p><span>MwSt. (19 %)</span><strong>{money(total * 0.19)}</strong></p>
-                <p className="wm-offer-grand-total"><span>Gesamtbetrag</span><strong>{money(total * 1.19)}</strong></p>
+                <p><span>Zwischensumme</span><strong>{money(subtotal)}</strong></p>
+                {deduction > 0 && (
+                  <p>
+                    <span>{discount ? discountLabel(discount) : "Positionsrabatt"}</span>
+                    <strong>−{money(deduction)}</strong>
+                  </p>
+                )}
+
+                <p><span>MwSt. (19 %)</span><strong>{money(roundMoney(total * 0.19))}</strong></p>
+                <p className="wm-offer-grand-total"><span>Gesamtbetrag</span><strong>{money(roundMoney(total + roundMoney(total * 0.19)))}</strong></p>
               </div>
               <button className="wm-preview-download" type="button" onClick={() => void downloadPdf()} disabled={busy}>
                 <ArrowDownToLine size={14} aria-hidden="true" />
@@ -1077,7 +1339,16 @@ const downloadPdf = async () => {
           </section>
 
           <div className="wm-offer-edit-actions">
-            <Link className="wm-button wm-button-secondary" to="/dokumente?tab=angebote">Abbrechen</Link>
+            {offer.sourceOfferBusinessKey && (
+              <Link
+                className="wm-button wm-button-secondary wm-offer-source-link"
+                to={`/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey)}/bearbeiten`}
+                onClick={(event) => requestNavigation(event, `/angebote/${encodeURIComponent(offer.sourceOfferBusinessKey ?? "")}/bearbeiten`)}
+              >
+                Ursprungsangebot öffnen
+              </Link>
+            )}
+            <Link className="wm-button wm-button-secondary" to="/dokumente?tab=angebote" onClick={(event) => requestNavigation(event, "/dokumente?tab=angebote")}>Abbrechen</Link>
             <button className="wm-button wm-button-secondary" type="button" onClick={() => void saveDraft()} disabled={!editable}>
               {saving ? "Wird gespeichert …" : "Entwurf speichern"}
             </button>

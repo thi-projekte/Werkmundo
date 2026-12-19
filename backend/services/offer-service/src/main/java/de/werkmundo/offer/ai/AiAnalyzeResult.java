@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Antwort von {@code POST /ai/analyze} (das {@code ergebnisKI}), siehe
- * {@code backend/services/ai-service/contracts/ai/AiAnalysisResult.json}.
+ * {@code contracts/ai/AiAnalysisResult.json}.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record AiAnalyzeResult(

@@ -70,7 +70,7 @@ public class AnalyzeVoiceInputUseCase {
     /**
      * Fuehrt Call 1 und Call 2 synchron aus und liefert das Ergebnis (ohne Process Engine).
      *
-     * <p><b>Zeitbudget:</b> Das offer-service wartet nur {@code AI_SERVICE_TIMEOUT_MS} (50 s), der
+     * <p><b>Zeitbudget:</b> Das offer-service wartet nur {@code AI_SERVICE_TIMEOUT_MS} (55 s), der
      * Proxy 60 s. Ein einzelner haengender MegaLLM-Aufruf darf das Ergebnis nicht kosten: Call 1 hat
      * hoechstens {@code ai.call1.timeout-seconds}, Call 2 die Restzeit bis
      * {@code ai.analyze.budget-seconds}. Was Call 2 bis dahin nicht schafft, bleibt als Position

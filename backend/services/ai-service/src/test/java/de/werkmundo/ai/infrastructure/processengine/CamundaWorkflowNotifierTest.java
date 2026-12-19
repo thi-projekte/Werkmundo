@@ -127,4 +127,16 @@ class CamundaWorkflowNotifierTest {
         verify(client).correlate(captor.capture());
         assertEquals("ergebnisKI", captor.getValue().messageName());
     }
+
+    @Test
+    void engineKurzNichtErreichbar_wirdErneutVersucht() {
+        CamundaMessageClient client = Mockito.mock(CamundaMessageClient.class);
+        when(client.correlate(any()))
+                .thenThrow(new ProcessingException("Connection refused"))
+                .thenReturn(status(503))
+                .thenReturn(status(204));
+
+        new CamundaWorkflowNotifier(client, new ObjectMapper(), 5, 1).sendeErgebnis("BK-1", ergebnis);
+        verify(client, times(3)).correlate(any());
+    }
 }

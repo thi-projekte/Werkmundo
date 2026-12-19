@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Check, FileCheck2, Mic2 } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, FileCheck2, Mic2 } from "lucide-react";
 import darkWordmark from "../../shared/assets/schriftzug-dunkel.svg";
 import instagram from "../../shared/assets/werkmundo-instagram.svg";
 import linkedin from "../../shared/assets/werkmundo-linkedin.svg";
@@ -73,13 +73,14 @@ function scrollToSection(event: MouseEvent<HTMLAnchorElement | HTMLButtonElement
 
 export function LandingPage() {
   const [activeSection, setActiveSection] = useState("");
+  const [showBackToTop, setShowBackToTop] = useState(false);
 
   useEffect(() => {
     document.title = "Werkmundo | Dein Handwerk. Deine Stimme. Dein Angebot.";
   }, []);
 
   useEffect(() => {
-    const sectionIds = ["vorteile", "preise"];
+    const sectionIds = ["so-gehts", "vorteile", "preise"];
     let ticking = false;
     const updateActiveSection = () => {
       const marker = window.scrollY + window.innerHeight * 0.32;
@@ -89,6 +90,7 @@ export function LandingPage() {
         if (section && section.offsetTop <= marker) active = id;
       }
       setActiveSection(active);
+      setShowBackToTop(window.scrollY > 400);
       ticking = false;
     };
     const onScroll = () => {
@@ -109,6 +111,7 @@ export function LandingPage() {
           <img src={darkWordmark} alt="Werkmundo" />
         </a>
         <nav className="wml-nav" aria-label="Hauptnavigation">
+          <a className={activeSection === "so-gehts" ? "is-active" : ""} aria-current={activeSection === "so-gehts" ? "location" : undefined} href="#so-gehts" onClick={(event) => scrollToSection(event, "so-gehts")}>Wie funktioniert&apos;s?</a>
           <a className={activeSection === "vorteile" ? "is-active" : ""} aria-current={activeSection === "vorteile" ? "location" : undefined} href="#vorteile" onClick={(event) => scrollToSection(event, "vorteile")}>Warum unser Tool?</a>
           <a className={activeSection === "preise" ? "is-active" : ""} aria-current={activeSection === "preise" ? "location" : undefined} href="#preise" onClick={(event) => scrollToSection(event, "preise")}>Unsere Abo-Modelle</a>
         </nav>
@@ -217,6 +220,16 @@ export function LandingPage() {
           <span aria-label="TikTok"><img src={tiktok} alt="" /></span>
         </div>
       </footer>
+      {showBackToTop && (
+        <button
+          className="wml-back-to-top"
+          type="button"
+          aria-label="Zurück nach oben"
+          onClick={(event) => scrollToSection(event, "start")}
+        >
+          <ArrowUp size={17} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

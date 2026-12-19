@@ -38,6 +38,11 @@ class CompanyServiceTest {
         data.vatId = "DE123";
         data.hourlyRate = 85.0;
         data.travelFlatRate = new BigDecimal("12.50");
+        data.vatTreatment = "Umsatzsteuerpflichtig";
+        data.taxIdType = "Umsatzsteuer-ID";
+        data.invoicePrefix = "RE-2026-";
+        data.invoiceEmail = "rechnung@example.com";
+        data.paymentTerms = "14 Tage";
 
         service.updateCompanyData(17L, data);
 
@@ -47,6 +52,11 @@ class CompanyServiceTest {
         assertEquals("Berlin", storedUser.city);
         assertEquals(85.0, storedUser.hourlyRate);
         assertEquals(new BigDecimal("12.50"), storedUser.travelFlatRate);
+        assertEquals("Umsatzsteuerpflichtig", storedUser.vatTreatment);
+        assertEquals("Umsatzsteuer-ID", storedUser.taxIdType);
+        assertEquals("RE-2026-", storedUser.invoicePrefix);
+        assertEquals("rechnung@example.com", storedUser.invoiceEmail);
+        assertEquals("14 Tage", storedUser.paymentTerms);
         verify(userRepository).findById(17L);
         verify(auditLogger).log(17L, "COMPANY_DATA_UPDATE", "User updated company metadata");
     }

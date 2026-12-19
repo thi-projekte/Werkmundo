@@ -8,7 +8,7 @@ import { useNavigate } from "react-router-dom";
 
 export function InvoiceSetupView() {
   const navigate = useNavigate();
-  const { error, finishSetup, form, skipSetup, updateField } = useInvoiceSetupViewModel();
+  const { error, finishSetup, form, isSaving, skipSetup, updateField } = useInvoiceSetupViewModel();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -32,8 +32,8 @@ export function InvoiceSetupView() {
             <label>Umsatzsteuerliche Behandlung*<ProfileSelect onboarding required value={form.vatTreatment} onChange={(value) => updateField("vatTreatment", value)} label="Umsatzsteuerliche Behandlung" options={[["", "Bitte auswählen"], ["Umsatzsteuerpflichtig", "Umsatzsteuerpflichtig"], ["Kleinunternehmer (§ 19 UStG)", "Kleinunternehmer (§ 19 UStG)"], ["Steuerbefreit", "Steuerbefreit"]]} /></label>
             <label>Steuerliche Kennung*<ProfileSelect onboarding required value={form.taxId} onChange={(value) => updateField("taxId", value)} label="Steuerliche Kennung" options={[["", "Bitte auswählen"], ["Steuernummer", "Steuernummer"], ["Umsatzsteuer-ID", "Umsatzsteuer-ID"]]} /></label>
             <label>Steuernummer oder USt-IdNr.*<input required value={form.taxNumber} onChange={(event) => updateField("taxNumber", event.target.value)} placeholder="Entsprechend deiner Auswahl" /></label>
-            <label>Rechnungsnummer-Präfix*<input required value={form.invoicePrefix} onChange={(event) => updateField("invoicePrefix", event.target.value)} placeholder="RE-2026-" /></label>
-            <label>Zahlungsziel*<ProfileSelect onboarding required value={form.paymentTerm} onChange={(value) => updateField("paymentTerm", value)} label="Zahlungsziel" options={[["14 Tage", "14 Tage"], ["7 Tage", "7 Tage"], ["30 Tage", "30 Tage"], ["Sofort fällig", "Sofort fällig"]]} /></label>
+            <label>Rechnungsnummer-Präfix*<input required value={form.invoicePrefix} onChange={(event) => updateField("invoicePrefix", event.target.value)} placeholder="z. B. RE-2026-" /></label>
+            <label>Zahlungsziel*<ProfileSelect onboarding required placeholder="z. B. 14 Tage" value={form.paymentTerm} onChange={(value) => updateField("paymentTerm", value)} label="Zahlungsziel" options={[["14 Tage", "14 Tage"], ["7 Tage", "7 Tage"], ["30 Tage", "30 Tage"], ["Sofort fällig", "Sofort fällig"]]} /></label>
             <label>Rechnungs-E-Mail (optional)<input type="email" value={form.invoiceEmail} onChange={(event) => updateField("invoiceEmail", event.target.value)} placeholder="buchhaltung@deinefirma.de" /></label>
           </div>
           <p className="wm-form-note">Unser Tool wird dir fortlaufende, eindeutige Rechnungsnummern später automatisch vergeben. Du legst hier nur das Präfix fest.</p>
@@ -65,6 +65,7 @@ export function InvoiceSetupView() {
             className="wm-button wm-button-secondary"
             type="button"
             onClick={skipSetup}
+            disabled={isSaving}
           >
             Überspringen
           </button>
@@ -72,8 +73,9 @@ export function InvoiceSetupView() {
           <button
             className="wm-button wm-button-primary"
             type="submit"
+            disabled={isSaving}
           >
-            Einrichtung abschließen
+            {isSaving ? "Speichert …" : "Einrichtung abschließen"}
           </button>
         </div>
       </form>

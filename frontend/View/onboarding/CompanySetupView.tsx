@@ -6,7 +6,7 @@ import { SetupLayout } from "../shared/WerkmundoShell";
 import { useCompanySetupViewModel } from "../../ViewModel/onboarding/useCompanySetupViewModel";
 
 export function CompanySetupView() {
-  const { continueToEmployees, skipSetup, error, form, updateField } =
+  const { continueToEmployees, skipSetup, error, form, isSaving, loadWarning, updateField } =
     useCompanySetupViewModel();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -37,13 +37,14 @@ export function CompanySetupView() {
             <label className="wm-field-half">Straße und Hausnummer*<input required value={form.street} onChange={(event) => updateField("street", event.target.value)} placeholder="Musterstraße 12" /></label>
             <label className="wm-field-half">Postleitzahl*<input required value={form.postalCode} onChange={(event) => updateField("postalCode", event.target.value)} placeholder="80331" /></label>
             <label className="wm-field-half">Ort*<input required value={form.city} onChange={(event) => updateField("city", event.target.value)} placeholder="München" /></label>
-            <label className="wm-field-half">Land*<input required value={form.country} onChange={(event) => updateField("country", event.target.value)} /></label>
+            <label className="wm-field-half">Land*<input required value={form.country} onChange={(event) => updateField("country", event.target.value)} placeholder="z. B. Deutschland" /></label>
           </div>
         </section>
+        {loadWarning && <p className="wm-setup-warning" role="status">{loadWarning}</p>}
         {error && <p className="wm-error" role="alert">{error}</p>}
         <div className="wm-setup-actions">
-          <button className="wm-button wm-button-secondary" type="button" onClick={skipSetup}>Überspringen</button>
-          <button className="wm-button wm-button-primary" type="submit">Nächster Schritt</button>
+          <button className="wm-button wm-button-secondary" type="button" onClick={skipSetup} disabled={isSaving}>Überspringen</button>
+          <button className="wm-button wm-button-primary" type="submit" disabled={isSaving}>{isSaving ? "Speichert …" : "Nächster Schritt"}</button>
         </div>
       </form>
     </SetupLayout>

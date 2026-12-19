@@ -1,3 +1,5 @@
+import { getUserScopedStorageKey } from "../../infrastructure/storage/userStorage";
+
 export const OFFER_PLANS = [
   { id: "kompakt", label: "KOMPAKT", offers: 20, price: "39,99", description: "Für den Einstieg und gelegentliche Angebote." },
   { id: "alltag", label: "ALLTAG", offers: 40, price: "54,99", description: "Für Betriebe mit regelmäßigem Angebotsbedarf." },
@@ -10,7 +12,7 @@ export const PLAN_STORAGE_KEY = "werkmundo-selected-plan";
 
 export function getStoredPlan(): PlanId {
   try {
-    const stored = sessionStorage.getItem(PLAN_STORAGE_KEY);
+    const stored = sessionStorage.getItem(getUserScopedStorageKey(PLAN_STORAGE_KEY));
     return OFFER_PLANS.find((plan) => plan.id === stored)?.id ?? "alltag";
   } catch {
     return "alltag";

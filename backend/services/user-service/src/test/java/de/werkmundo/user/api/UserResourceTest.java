@@ -235,7 +235,10 @@ public class UserResourceTest {
                 .body("{\"id\":99,\"keycloakId\":\"attacker-keycloak-id\","
                         + "\"ownerId\":999,\"status\":\"DELETED\","
                         + "\"roles\":[\"OWNER\"],\"companyName\":\"Example GmbH\","
-                        + "\"iban\":\"DE123\",\"taxNumber\":\"123/456\"}")
+                        + "\"iban\":\"DE123\",\"taxNumber\":\"123/456\","
+                        + "\"vatTreatment\":\"Umsatzsteuerpflichtig\","
+                        + "\"taxIdType\":\"Umsatzsteuer-ID\",\"invoicePrefix\":\"RE-2026-\","
+                        + "\"invoiceEmail\":\"rechnung@example.com\",\"paymentTerms\":\"14 Tage\"}")
                 .when().put("/api/users/company")
                 .then()
                 .statusCode(200);
@@ -244,7 +247,12 @@ public class UserResourceTest {
                 Mockito.eq(17L),
                 Mockito.argThat(data -> "Example GmbH".equals(data.companyName)
                         && "DE123".equals(data.iban)
-                        && "123/456".equals(data.taxNumber))
+                        && "123/456".equals(data.taxNumber)
+                        && "Umsatzsteuerpflichtig".equals(data.vatTreatment)
+                        && "Umsatzsteuer-ID".equals(data.taxIdType)
+                        && "RE-2026-".equals(data.invoicePrefix)
+                        && "rechnung@example.com".equals(data.invoiceEmail)
+                        && "14 Tage".equals(data.paymentTerms))
         );
     }
 
@@ -342,6 +350,7 @@ public class UserResourceTest {
         customer.email = "customer@example.com";
         customer.firstName = "Kunde";
         customer.companyName = "Kunden GmbH";
+        customer.customerNumber = "KD-202612-0001";
         customer.roles.add(UserRole.CUSTOMER);
         customer.status = UserStatus.ACTIVE;
         customer.keycloakId = "internal-keycloak-id";
@@ -361,6 +370,7 @@ public class UserResourceTest {
                 .then()
                 .statusCode(201)
                 .body("id", is(23))
+                .body("customerNumber", is("KD-202612-0001"))
                 .body("email", is("customer@example.com"))
                 .body("companyName", is("Kunden GmbH"));
 
@@ -380,6 +390,7 @@ public class UserResourceTest {
         customer.email = "customer@example.com";
         customer.firstName = "Kunde";
         customer.companyName = "Kunden GmbH";
+        customer.customerNumber = "KD-202612-0001";
         customer.roles.add(UserRole.CUSTOMER);
         customer.status = UserStatus.ACTIVE;
         customer.keycloakId = "internal-keycloak-id";
@@ -395,6 +406,7 @@ public class UserResourceTest {
                 .then()
                 .statusCode(200)
                 .body("[0].id", is(23))
+                .body("[0].customerNumber", is("KD-202612-0001"))
                 .body("[0].email", is("customer@example.com"))
                 .extract().asString();
         String detailResponse = given()
@@ -402,6 +414,7 @@ public class UserResourceTest {
                 .then()
                 .statusCode(200)
                 .body("companyName", is("Kunden GmbH"))
+                .body("customerNumber", is("KD-202612-0001"))
                 .extract().asString();
 
         for (String response : java.util.List.of(listResponse, detailResponse)) {
@@ -419,6 +432,7 @@ public class UserResourceTest {
     public void testUpdateCustomerIgnoresInternalFieldsAndReturnsSafeResponse() {
         UserEntity updated = new UserEntity();
         updated.id = 23L;
+        updated.customerNumber = "KD-202612-0001";
         updated.email = "customer@example.com";
         updated.firstName = "Ada";
         updated.roles.add(UserRole.CUSTOMER);
@@ -435,11 +449,13 @@ public class UserResourceTest {
                 .contentType("application/json")
                 .body("{\"firstName\":\"Ada\",\"id\":88,\"keycloakId\":\"attacker-id\","
                         + "\"ownerId\":999,\"status\":\"DELETED\","
-                        + "\"roles\":[\"OWNER\"],\"iban\":\"attacker-iban\"}")
+                        + "\"customerNumber\":\"KD-199901-9999\",\"roles\":[\"OWNER\"],"
+                        + "\"iban\":\"attacker-iban\"}")
                 .when().put("/api/users/customers/23")
                 .then()
                 .statusCode(200)
                 .body("firstName", is("Ada"))
+                .body("customerNumber", is("KD-202612-0001"))
                 .extract().asString();
 
         assertFalse(response.contains("\"keycloakId\""));

@@ -12,6 +12,8 @@ import java.util.List;
  * Response-DTO representing an Offer sent to the frontend.
  */
 public class OfferResponse {
+    public de.werkmundo.offer.common.Discount discount;
+    public BigDecimal discountAmount;
     public Long id;
     public String businessKey;
     public String offerNumber;
@@ -66,6 +68,9 @@ public class OfferResponse {
         response.gesamtPreis = offer.snapshot == null || Offer.STATUS_ENTWURF.equals(offer.status) ? offer.gesamtPreis
                 : offer.snapshot.positions().stream().map(p -> p.positionsPreis())
                         .filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+        response.discount = offer.snapshot != null && !Offer.STATUS_ENTWURF.equals(offer.status) ? offer.snapshot.discount() : offer.discount();
+        response.discountAmount = offer.snapshot != null && !Offer.STATUS_ENTWURF.equals(offer.status) ? offer.snapshot.discountAmount() : offer.discountAmount();
+        if (offer.snapshot != null && !Offer.STATUS_ENTWURF.equals(offer.status)) response.gesamtPreis = response.gesamtPreis.subtract(response.discountAmount);
         response.geschaetzteArbeitsdauerStunden = offer.geschaetzteArbeitsdauerStunden;
         response.dispatchCompanyEmail = offer.dispatchCompanyEmail;
         response.dispatchCompanyPhone = offer.dispatchCompanyPhone;

@@ -3,20 +3,25 @@ import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import { useEffect, useState, useRef, type Dispatch, type FormEvent, type ChangeEvent, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BriefcaseBusiness, Check, ImagePlus, Minus, Plus, ReceiptText, Pencil, Trash2, UsersRound, Brush, X } from "lucide-react";
-import { getCurrentUser, getLaborRates, getProfilePicturePreview, saveContactName, saveLaborRates, uploadProfilePicture } from "../../infrastructure/api/userApi";
+import { getCurrentUser, getLaborRates, getProfilePicturePreview, saveCompanyData, saveContactName, saveLaborRates, uploadProfilePicture } from "../../infrastructure/api/userApi";
+import { ApiError } from "../../infrastructure/http/apiClient";
 import {
   COMPANY_SETUP_STORAGE_KEY,
   INVOICE_SETUP_STORAGE_KEY,
   initialCompanySetup,
   initialInvoiceSetup,
+  formatStreetAddress,
+  splitStreetAddress,
   type Employee,
   type CompanySetupForm,
   type InvoiceSetupForm,
 } from "../../Model/onboarding/setupForms";
+import { PLAN_STORAGE_KEY } from "../../Model/subscription/plans";
 
 import { useCatalogUploadViewModel } from "../../ViewModel/catalog/useCatalogUploadViewModel";
+import { getUserScopedStorageKey } from "../../infrastructure/storage/userStorage";
 
-type ProfileTab = "unternehmen" | "rechnungen" | "abo";
+type ProfileTab = "unternehmen" | "rechnungen" | "produktkatalog" | "abo";
 
 function readStoredForm<T>(key: string, initialValue: T): { value: T; error: string } {
   try {
@@ -42,11 +47,9 @@ const plans = [
 
 type PlanId = (typeof plans)[number]["id"];
 
-const PLAN_STORAGE_KEY = "werkmundo-selected-plan";
-
 function readStoredPlan(): { value: PlanId; error: string } {
   try {
-    const stored = sessionStorage.getItem(PLAN_STORAGE_KEY);
+    const stored = sessionStorage.getItem(getUserScopedStorageKey(PLAN_STORAGE_KEY));
     return {
       value: plans.find((plan) => plan.id === stored)?.id ?? "alltag",
       error: "",
@@ -59,16 +62,20 @@ function readStoredPlan(): { value: PlanId; error: string } {
 
 export function ProfileView() {
   const catalogUpload = useCatalogUploadViewModel();
-  const [initialCompany] = useState(() => readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup));
-  const [initialInvoice] = useState(() => readStoredForm(INVOICE_SETUP_STORAGE_KEY, initialInvoiceSetup));
+  const companySetupStorageKey = getUserScopedStorageKey(COMPANY_SETUP_STORAGE_KEY);
+  const invoiceSetupStorageKey = getUserScopedStorageKey(INVOICE_SETUP_STORAGE_KEY);
+  const planStorageKey = getUserScopedStorageKey(PLAN_STORAGE_KEY);
+  const [initialCompany] = useState(() => readStoredForm(companySetupStorageKey, initialCompanySetup));
+  const [initialInvoice] = useState(() => readStoredForm(invoiceSetupStorageKey, initialInvoiceSetup));
   const [initialPlan] = useState(readStoredPlan);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabValue = searchParams.get("tab");
-  const tab: ProfileTab = tabValue === "rechnungen" || tabValue === "abo" ? tabValue : "unternehmen";
+  const tab: ProfileTab = tabValue === "rechnungen" || tabValue === "produktkatalog" || tabValue === "abo" ? tabValue : "unternehmen";
   const [company, setCompany] = useState<CompanySetupForm>(initialCompany.value);
   const [invoice, setInvoice] = useState<InvoiceSetupForm>(initialInvoice.value);
   const [editingCompany, setEditingCompany] = useState(false);
   const [editingEmployees, setEditingEmployees] = useState(false);
+  const [savingEmployees, setSavingEmployees] = useState(false);
   const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
   const [selectedPlan, setSelectedPlan] = useState<PlanId>(initialPlan.value);
@@ -98,13 +105,60 @@ export function ProfileView() {
   useEffect(() => {
     let cancelled = false;
     void getCurrentUser().then(async (user) => {
+      const companyData = {
+        companyName: user.companyName ?? initialCompany.value.companyName,
+        legalForm: user.legalForm ?? initialCompany.value.legalForm,
+        trade: user.industry ?? initialCompany.value.trade,
+        email: user.companyEmail ?? initialCompany.value.email,
+        contact: [user.firstName, user.lastName].filter(Boolean).join(" ") || initialCompany.value.contact,
+        phone: user.companyPhoneNumber ?? initialCompany.value.phone,
+        street: formatStreetAddress(user.street, user.houseNumber) || initialCompany.value.street,
+        postalCode: user.zipCode ?? initialCompany.value.postalCode,
+        city: user.city ?? initialCompany.value.city,
+        country: user.country ?? initialCompany.value.country,
+      };
+      const taxId = user.taxIdType
+        ?? (user.vatId ? "Umsatzsteuer-ID" : user.taxNumber ? "Steuernummer" : initialInvoice.value.taxId);
+      const invoiceData = {
+        vatTreatment: user.vatTreatment ?? initialInvoice.value.vatTreatment,
+        taxId,
+        taxNumber: taxId === "Umsatzsteuer-ID"
+          ? user.vatId ?? initialInvoice.value.taxNumber
+          : user.taxNumber ?? initialInvoice.value.taxNumber,
+        invoicePrefix: user.invoicePrefix ?? initialInvoiceSetup.invoicePrefix,
+        paymentTerm: user.paymentTerms ?? initialInvoiceSetup.paymentTerm,
+        invoiceEmail: user.invoiceEmail ?? initialInvoice.value.invoiceEmail,
+        accountHolder: user.accountHolder ?? initialInvoice.value.accountHolder,
+        iban: user.iban ?? initialInvoice.value.iban,
+      };
+      if (!cancelled) {
+        setCompany(current => ({ ...current, ...companyData }));
+        setInvoice(invoiceData);
+        try {
+          const savedCompany = readStoredForm(companySetupStorageKey, initialCompanySetup).value;
+          sessionStorage.setItem(companySetupStorageKey, JSON.stringify({ ...savedCompany, ...companyData }));
+          sessionStorage.setItem(invoiceSetupStorageKey, JSON.stringify(invoiceData));
+        } catch (storageError) {
+          console.error("Profilangaben konnten nicht lokal zwischengespeichert werden:", storageError);
+        }
+      }
       if (user.profilePictureUrl) {
-        const preview = await getProfilePicturePreview(user.profilePictureUrl);
-        if (!cancelled) setCompanyPhoto(preview);
-        else URL.revokeObjectURL(preview);
+        try {
+          const preview = await getProfilePicturePreview(user.profilePictureUrl);
+          if (!cancelled) setCompanyPhoto(preview);
+          else URL.revokeObjectURL(preview);
+        } catch (photoLoadError) {
+          console.error("Unternehmensfoto konnte nicht geladen werden:", photoLoadError);
+          if (!cancelled) setPhotoError("Profilbild konnte nicht geladen werden.");
+        }
       }
     }).catch((loadError: unknown) => {
-      console.error("Unternehmensfoto konnte nicht geladen werden:", loadError);
+      console.error("Profilangaben konnten nicht geladen werden:", loadError);
+      if (!cancelled) {
+        setError(loadError instanceof ApiError
+          ? `Profilangaben konnten nicht geladen werden (HTTP ${loadError.status}).`
+          : "Profilangaben konnten nicht geladen werden. Bitte lade die Seite erneut.");
+      }
     });
     return () => { cancelled = true; };
   }, []);
@@ -122,72 +176,144 @@ export function ProfileView() {
   useEffect(() => {
     let cancelled = false;
     void getLaborRates().then((employees) => {
-      if (cancelled || employees.length === 0) return;
+      if (cancelled || editingEmployees) return;
       setCompany(current => ({ ...current, employees }));
-      const saved = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees }));
+      const saved = readStoredForm(companySetupStorageKey, initialCompanySetup).value;
+      sessionStorage.setItem(companySetupStorageKey, JSON.stringify({ ...saved, employees }));
     }).catch((loadError: unknown) => {
       console.error("Verrechnungssätze konnten nicht geladen werden:", loadError);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [editingEmployees]);
 
   const saveEmployees = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+    const enteredEmployees = company.employees.filter(
+      employee => employee.group.trim() || employee.hourlyRate.trim(),
+    );
+    if (enteredEmployees.some(employee => !employee.group.trim() || !employee.hourlyRate.trim())) {
+      setError("Bitte fülle bei jedem begonnenen Eintrag Mitarbeitergruppe und Verrechnungssatz aus oder entferne ihn.");
+      return;
+    }
+    const employees = enteredEmployees.map(employee => ({
+      group: employee.group.trim(),
+      hourlyRate: employee.hourlyRate.trim(),
+    }));
+    setSavingEmployees(true);
+    let draftSaved = false;
     try {
-      await saveLaborRates(company.employees);
-      const saved = readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value;
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...saved, employees: company.employees }));
+      const saved = readStoredForm(companySetupStorageKey, initialCompanySetup).value;
+      sessionStorage.setItem(companySetupStorageKey, JSON.stringify({ ...saved, employees }));
+      draftSaved = true;
+      await saveLaborRates(employees);
+      setCompany(current => ({ ...current, employees }));
       setEditingEmployees(false);
       setNotice("Mitarbeiter gespeichert.");
     } catch (saveError) {
       console.error("Mitarbeiter konnten nicht gespeichert werden:", saveError);
-      setError(saveError instanceof Error && saveError.message.startsWith("Bitte")
-        ? saveError.message
-        : "Mitarbeiter konnten nicht gespeichert werden.");
+      let failure: string;
+      if (saveError instanceof ApiError && saveError.status === 403) {
+        failure = `Zugriff verweigert. Prüfe, ob du als aktiver Inhaber angemeldet bist. ${saveError.message}`;
+      } else if (saveError instanceof ApiError && saveError.status === 401) {
+        failure = "Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an.";
+      } else if (saveError instanceof ApiError) {
+        failure = `${saveError.message} (HTTP ${saveError.status}).`;
+      } else if (saveError instanceof Error && saveError.message.startsWith("Bitte")) {
+        failure = saveError.message;
+      } else if (saveError instanceof Error) {
+        failure = saveError.message;
+      } else {
+        failure = "Bitte versuche es erneut.";
+      }
+      setError(`${draftSaved ? "Lokal zwischengespeichert, aber nicht in der Datenbank. " : "Lokales Zwischenspeichern fehlgeschlagen. "}${failure}`);
+    } finally {
+      setSavingEmployees(false);
     }
   };
 
   const cancelEmployees = () => {
-    setCompany(current => ({ ...current, employees: readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value.employees }));
+    setCompany(current => ({ ...current, employees: readStoredForm(companySetupStorageKey, initialCompanySetup).value.employees }));
     setEditingEmployees(false);
     setError("");
     setNotice("");
   };
 
-  const saveCompany = (event: FormEvent<HTMLFormElement>) => {
+  const startEditingEmployees = () => {
+    setCompany(current => {
+      const lastEmployee = current.employees[current.employees.length - 1];
+      if (lastEmployee && !lastEmployee.group.trim() && !lastEmployee.hourlyRate.trim()) return current;
+      return { ...current, employees: [...current.employees, { group: "", hourlyRate: "" }] };
+    });
+    setEditingEmployees(true);
+  };
+
+  const saveCompany = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
     try {
-      sessionStorage.setItem(COMPANY_SETUP_STORAGE_KEY, JSON.stringify({ ...company, employees: readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value.employees }));
-      void saveContactName(company.contact).catch((nameError: unknown) => {
-        console.warn("Ansprechpartner konnte nicht als Name gespeichert werden:", nameError);
+      const address = splitStreetAddress(company.street);
+      await saveCompanyData({
+        companyName: company.companyName,
+        legalForm: company.legalForm,
+        industry: company.trade,
+        companyEmail: company.email,
+        companyPhoneNumber: company.phone,
+        street: address.street,
+        houseNumber: address.houseNumber,
+        zipCode: company.postalCode,
+        city: company.city,
+        country: company.country,
       });
+      await saveContactName(company.contact);
+      sessionStorage.setItem(companySetupStorageKey, JSON.stringify({ ...company, employees: readStoredForm(companySetupStorageKey, initialCompanySetup).value.employees }));
       setEditingCompany(false);
-      setNotice("Unternehmensangaben für diese Sitzung gespeichert.");
+      setNotice("Unternehmensangaben gespeichert.");
     } catch (saveError) {
       console.error("Unternehmensangaben konnten nicht gespeichert werden:", saveError);
-      setError("Unternehmensangaben konnten nicht gespeichert werden.");
+      setError(saveError instanceof ApiError && saveError.status === 403
+        ? "Unternehmensangaben können nur mit Inhaberrechten gespeichert werden."
+        : saveError instanceof ApiError
+          ? `Unternehmensangaben konnten nicht gespeichert werden (HTTP ${saveError.status}).`
+          : saveError instanceof Error
+            ? `Unternehmensangaben konnten nicht gespeichert werden: ${saveError.message}`
+            : "Unternehmensangaben konnten nicht gespeichert werden.");
     }
   };
 
-  const saveInvoice = (event: FormEvent<HTMLFormElement>) => {
+  const saveInvoice = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
     try {
-      sessionStorage.setItem(INVOICE_SETUP_STORAGE_KEY, JSON.stringify(invoice));
-      setNotice("Rechnungsangaben für diese Sitzung gespeichert.");
+      await saveCompanyData({
+        vatTreatment: invoice.vatTreatment,
+        taxIdType: invoice.taxId,
+        taxNumber: invoice.taxId === "Steuernummer" ? invoice.taxNumber : "",
+        vatId: invoice.taxId === "Umsatzsteuer-ID" ? invoice.taxNumber : "",
+        invoicePrefix: invoice.invoicePrefix,
+        paymentTerms: invoice.paymentTerm,
+        invoiceEmail: invoice.invoiceEmail,
+        accountHolder: invoice.accountHolder,
+        iban: invoice.iban,
+      });
+      sessionStorage.setItem(invoiceSetupStorageKey, JSON.stringify(invoice));
+      setNotice("Rechnungsangaben gespeichert.");
     } catch (saveError) {
       console.error("Rechnungsangaben konnten nicht gespeichert werden:", saveError);
-      setError("Rechnungsangaben konnten nicht gespeichert werden.");
+      setError(saveError instanceof ApiError && saveError.status === 403
+        ? "Rechnungsangaben können nur mit Inhaberrechten gespeichert werden."
+        : saveError instanceof ApiError
+          ? `Rechnungsangaben konnten nicht gespeichert werden (HTTP ${saveError.status}).`
+          : saveError instanceof Error
+            ? `Rechnungsangaben konnten nicht gespeichert werden: ${saveError.message}`
+            : "Rechnungsangaben konnten nicht gespeichert werden.");
     }
   };
 
   const savePlan = () => {
     setError("");
     try {
-      sessionStorage.setItem(PLAN_STORAGE_KEY, selectedPlan);
+      sessionStorage.setItem(planStorageKey, selectedPlan);
       setNotice("Deine Tarifauswahl wurde für diese Sitzung gespeichert.");
     } catch (saveError) {
       console.error("Tarifauswahl konnte nicht gespeichert werden:", saveError);
@@ -196,7 +322,7 @@ export function ProfileView() {
   };
 
   const cancelCompanyEdit = () => {
-    setCompany(current => ({ ...readStoredForm(COMPANY_SETUP_STORAGE_KEY, initialCompanySetup).value, employees: current.employees }));
+    setCompany(current => ({ ...readStoredForm(companySetupStorageKey, initialCompanySetup).value, employees: current.employees }));
     setEditingCompany(false);
     setError("");
     setNotice("");
@@ -276,6 +402,7 @@ export function ProfileView() {
         <div className="wm-profile-tabs" role="tablist" aria-label="Profileinstellungen">
           <button type="button" role="tab" aria-selected={tab === "unternehmen"} className={tab === "unternehmen" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "unternehmen" })}>Unternehmen</button>
           <button type="button" role="tab" aria-selected={tab === "rechnungen"} className={tab === "rechnungen" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "rechnungen" })}>Rechnungen</button>
+          <button type="button" role="tab" aria-selected={tab === "produktkatalog"} className={tab === "produktkatalog" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "produktkatalog" })}>Produktkatalog</button>
           <button type="button" role="tab" aria-selected={tab === "abo"} className={tab === "abo" ? "is-active" : ""} onClick={() => setSearchParams({ tab: "abo" })}>Abo-Modell</button>
         </div>
 
@@ -309,11 +436,12 @@ export function ProfileView() {
 
             {!photoMode && photoError && <p className="wm-photo-feedback wm-dashboard-error" role="alert">{photoError}</p>}
             {photoNotice && <p className="wm-photo-feedback wm-dashboard-success" role="status">{photoNotice}</p>}
-            {photoMode && <dialog ref={photoDialog} className="wm-photo-dialog" aria-label="Profilbild" onCancel={event => { event.preventDefault(); if (!photoBusy) closePhoto(); }}>
+            {photoMode && <dialog ref={photoDialog} className="wm-photo-dialog" aria-labelledby="wm-photo-dialog-title" onCancel={event => { event.preventDefault(); if (!photoBusy) closePhoto(); }}>
               <div className="wm-photo-modal">
                 <input ref={photoInput} hidden type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={selectPhoto} />
-                <div className="wm-section-heading"><h2>{photoMode === "edit" ? "Profilbild bearbeiten" : "Profilbild"}</h2><button type="button" className="wm-add-button" disabled={photoBusy} onClick={closePhoto} aria-label="Schließen"><X size={19}/></button></div>
+                <div className="wm-section-heading"><h2 id="wm-photo-dialog-title">{photoMode === "edit" ? "Profilbild bearbeiten" : "Profilbild"}</h2><button type="button" className="wm-add-button" disabled={photoBusy} onClick={closePhoto} aria-label="Schließen"><X size={19}/></button></div>
                 {photoMode === "view" ? <img className="wm-photo-large" src={companyPhoto} alt="Profilbild in Großansicht" /> : source ? <>
+                  <p className="wm-photo-instruction">Verschiebe das Bild und passe den Ausschnitt mit den Reglern an.</p>
                   <div className="wm-photo-crop" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); dragStart.current = { x: event.clientX, y: event.clientY, ox: offsetX, oy: offsetY }; }} onPointerUp={() => { dragStart.current = null; }} onPointerCancel={() => { dragStart.current = null; }} onPointerMove={event => { const start = dragStart.current; if (!start) return; const size = event.currentTarget.clientWidth; const clamp = (n: number) => Math.max(-1, Math.min(1, n)); if (cropWidth > 1) setOffsetX(clamp(start.ox + 2*(event.clientX-start.x)/(size*(cropWidth-1)))); if (cropHeight > 1) setOffsetY(clamp(start.oy + 2*(event.clientY-start.y)/(size*(cropHeight-1)))); }}>
                     {source && <img draggable={false} src={source} alt="Bildausschnitt" onLoad={event => setPhotoSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} onError={() => setPhotoError("Diese Bilddatei konnte nicht gelesen werden.")} style={{width: `${cropWidth*100}%`, height: `${cropHeight*100}%`, left: `${(1-cropWidth)*50 + offsetX*(cropWidth-1)*50}%`, top: `${(1-cropHeight)*50 + offsetY*(cropHeight-1)*50}%`}} />}
                   </div>
@@ -327,7 +455,7 @@ export function ProfileView() {
                 </div>}
                 {photoError && <p className="wm-photo-feedback wm-dashboard-error" role="alert">{photoError}</p>}
                 <div className="wm-photo-actions wm-photo-modal-footer">
-                  {photoMode === "view" ? <button type="button" className="wm-photo-select" onClick={() => { resetCrop(); setPhotoMode("edit"); }}><Brush size={18}/> Bearbeiten</button> : <>
+                  {photoMode === "view" ? <button type="button" className="wm-button wm-button-primary" onClick={() => { resetCrop(); setPhotoMode("edit"); }}><Brush size={18}/> Bearbeiten</button> : <>
                     <button type="button" className="wm-button wm-button-secondary" disabled={photoBusy} onClick={closePhoto}>Abbrechen</button>
                     <button type="button" className="wm-button wm-button-primary" disabled={photoBusy || !source} onClick={() => void changeCompanyPhoto()}>{photoBusy ? "Speichert …" : "Bild speichern"}</button>
                   </>}
@@ -349,7 +477,7 @@ export function ProfileView() {
                     <label>Straße und Hausnummer<input value={company.street} onChange={(event) => updateCompany("street", event.target.value)} /></label>
                     <label>Postleitzahl<input value={company.postalCode} onChange={(event) => updateCompany("postalCode", event.target.value)} /></label>
                     <label>Ort<input value={company.city} onChange={(event) => updateCompany("city", event.target.value)} /></label>
-                    <label>Land<input value={company.country} onChange={(event) => updateCompany("country", event.target.value)} /></label>
+                    <label>Land<input value={company.country} onChange={(event) => updateCompany("country", event.target.value)} placeholder="z. B. Deutschland" /></label>
                   </div>
                 </section>
                 <div className="wm-profile-actions">
@@ -363,7 +491,7 @@ export function ProfileView() {
                   <div className="wm-section-heading">
                     <h2><BriefcaseBusiness size={17} aria-hidden="true" />Dein Unternehmen</h2>
                     <div className="wm-profile-heading-actions">
-                      <button className="wm-add-button" type="button" onClick={() => setEditingCompany(true)} aria-expanded={false} aria-label="Unternehmen bearbeiten"><Plus size={19} /></button>
+                      <button className="wm-add-button" type="button" onClick={() => setEditingCompany(true)} aria-expanded={false} aria-label="Unternehmen bearbeiten"><Pencil size={16} aria-hidden="true" /></button>
                     </div>
                   </div>
                   <dl className="wm-profile-data-grid">
@@ -385,15 +513,15 @@ export function ProfileView() {
               <form className="wm-profile-form" onSubmit={saveEmployees}>
                 <EmployeeEditor company={company} setCompany={setCompany} onClose={cancelEmployees} />
                 <div className="wm-profile-actions">
-                  <button className="wm-button wm-button-secondary" type="button" onClick={cancelEmployees}>Abbrechen</button>
-                  <button className="wm-button wm-button-primary" type="submit">Speichern</button>
+                  <button className="wm-button wm-button-secondary" type="button" onClick={cancelEmployees} disabled={savingEmployees}>Abbrechen</button>
+                  <button className="wm-button wm-button-primary" type="submit" disabled={savingEmployees}>{savingEmployees ? "Speichert …" : "Speichern"}</button>
                 </div>
               </form>
             ) : (
                 <section className="wm-profile-section">
                   <div className="wm-section-heading">
                     <h2><UsersRound size={17} aria-hidden="true" />Deine Mitarbeiter</h2>
-                    <div className="wm-profile-heading-actions"><button className="wm-add-button" type="button" onClick={() => setEditingEmployees(true)} aria-expanded={false} aria-label="Mitarbeiter bearbeiten"><Plus size={19} /></button></div>
+                    <div className="wm-profile-heading-actions"><button className="wm-add-button" type="button" onClick={startEditingEmployees} aria-expanded={false} aria-label="Mitarbeiter hinzufügen"><Plus size={19} /></button></div>
                   </div>
                   {company.employees.length ? (
                     <ul className="wm-employee-list">
@@ -419,8 +547,8 @@ export function ProfileView() {
                 <label>Umsatzsteuerliche Behandlung<ProfileSelect value={invoice.vatTreatment} onChange={value => updateInvoice("vatTreatment", value)} options={[["Regelbesteuerung", "Regelbesteuerung"], ["Kleinunternehmerregelung", "Kleinunternehmerregelung"]]} label="Umsatzsteuerliche Behandlung" /></label>
                 <label>Steuerliche Kennung<input value={invoice.taxId} onChange={(event) => updateInvoice("taxId", event.target.value)} /></label>
                 <label>Steuernummer<input value={invoice.taxNumber} onChange={(event) => updateInvoice("taxNumber", event.target.value)} /></label>
-                <label>Rechnungsnummer-Präfix<input value={invoice.invoicePrefix} onChange={(event) => updateInvoice("invoicePrefix", event.target.value)} /></label>
-                <label>Zahlungsziel<ProfileSelect value={invoice.paymentTerm} onChange={value => updateInvoice("paymentTerm", value)} options={[["14 Tage", "14 Tage"], ["7 Tage", "7 Tage"], ["30 Tage", "30 Tage"]]} label="Zahlungsziel" /></label>
+                <label>Rechnungsnummer-Präfix<input value={invoice.invoicePrefix} onChange={(event) => updateInvoice("invoicePrefix", event.target.value)} placeholder="z. B. RE-2026-" /></label>
+                <label>Zahlungsziel<ProfileSelect placeholder="z. B. 14 Tage" value={invoice.paymentTerm} onChange={value => updateInvoice("paymentTerm", value)} options={[["14 Tage", "14 Tage"], ["7 Tage", "7 Tage"], ["30 Tage", "30 Tage"]]} label="Zahlungsziel" /></label>
                 <label>Rechnungs-E-Mail<input type="email" value={invoice.invoiceEmail} onChange={(event) => updateInvoice("invoiceEmail", event.target.value)} /></label>
               </div>
               <p className="wm-profile-hint">Deine Angaben werden für die Erstellung von Rechnungsdokumenten verwendet.</p>
@@ -432,6 +560,15 @@ export function ProfileView() {
                 <label>IBAN<input value={invoice.iban} onChange={(event) => updateInvoice("iban", event.target.value)} autoComplete="off" /></label>
               </div>
             </section>
+            <div className="wm-profile-actions">
+              <button className="wm-button wm-button-secondary" type="button" onClick={cancelInvoiceEdit}>Abbrechen</button>
+              <button className="wm-button wm-button-primary" type="submit">Speichern</button>
+            </div>
+          </form>
+        )}
+
+        {tab === "produktkatalog" && (
+          <div className="wm-profile-content wm-catalog-content">
             <section className="wm-profile-section wm-catalog-upload" aria-labelledby="catalog-upload-heading" aria-busy={catalogUpload.busy}>
               <div className="wm-section-heading"><h2 id="catalog-upload-heading">Produktkatalog (CSV)</h2></div>
               <p className="wm-profile-hint">{catalogUpload.articleCount === null ? "Katalogstatus noch nicht verfügbar."
@@ -454,14 +591,14 @@ export function ProfileView() {
               </label>
               <label>
                 Preisbasis der CSV
-                <select value={catalogUpload.priceBasis} disabled={catalogUpload.busy} onChange={(event) => {
-                  const value = event.target.value;
-                  catalogUpload.setPriceBasis(value === "NET" || value === "GROSS" ? value : "");
-                }}>
-                  <option value="">Bitte auswählen</option>
-                  <option value="NET">Netto</option>
-                  <option value="GROSS">Brutto</option>
-                </select>
+                <ProfileSelect
+                  value={catalogUpload.priceBasis}
+                  onChange={value => catalogUpload.setPriceBasis(value === "NET" || value === "GROSS" ? value : "")}
+                  options={[["NET", "Netto"], ["GROSS", "Brutto"]]}
+                  label="Preisbasisauswahl"
+                  placeholder="Bitte auswählen"
+                  disabled={catalogUpload.busy}
+                />
               </label>
               {catalogUpload.priceBasis === "GROSS" && (
                 <label>
@@ -480,11 +617,7 @@ export function ProfileView() {
               {catalogUpload.notice && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{catalogUpload.notice}</p>}
               {catalogUpload.error && <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{catalogUpload.error}</p>}
             </section>
-            <div className="wm-profile-actions">
-              <button className="wm-button wm-button-secondary" type="button" onClick={cancelInvoiceEdit}>Abbrechen</button>
-              <button className="wm-button wm-button-primary" type="submit">Speichern</button>
-            </div>
-          </form>
+          </div>
         )}
 
         {tab === "abo" && (
@@ -529,26 +662,31 @@ function EmployeeEditor({
   onClose: () => void;
 }) {
   const updateEmployee = (index: number, update: Partial<Employee>) => {
-    setCompany((current) => ({
-      ...current,
-      employees: current.employees.map((employee, employeeIndex) =>
+    setCompany((current) => {
+      const employees = current.employees.map((employee, employeeIndex) =>
         employeeIndex === index ? { ...employee, ...update } : employee,
-      ),
-    }));
+      );
+      const changedEmployee = employees[index];
+      if (
+        index === employees.length - 1 &&
+        changedEmployee.group.trim() &&
+        changedEmployee.hourlyRate.trim()
+      ) {
+        employees.push({ group: "", hourlyRate: "" });
+      }
+      return { ...current, employees };
+    });
   };
 
   const removeEmployee = (index: number) => {
-    setCompany((current) => ({
-      ...current,
-      employees: current.employees.filter((_, employeeIndex) => employeeIndex !== index),
-    }));
-  };
-
-  const addEmployee = () => {
-    setCompany((current) => ({
-      ...current,
-      employees: [...current.employees, { group: "", hourlyRate: "" }],
-    }));
+    setCompany((current) => {
+      const employees = current.employees.filter((_, employeeIndex) => employeeIndex !== index);
+      const lastEmployee = employees[employees.length - 1];
+      if (!lastEmployee || lastEmployee.group.trim() || lastEmployee.hourlyRate.trim()) {
+        employees.push({ group: "", hourlyRate: "" });
+      }
+      return { ...current, employees };
+    });
   };
 
   return (
@@ -558,34 +696,37 @@ function EmployeeEditor({
         <button className="wm-add-button" type="button" onClick={onClose} aria-expanded={true} aria-label="Mitarbeiterbearbeitung schließen" title="Ungespeicherte Änderungen verwerfen und schließen"><Minus size={19} /></button>
       </div>
       <div className="wm-profile-data-grid">
-        {company.employees.map((employee, index) => (
-          <div className="wm-employee-edit-row" key={`employee-${index}`}>
-            <label>
-              Mitarbeitergruppe
-              <ProfileSelect required value={employee.group} onChange={value => updateEmployee(index, { group: value })} label="Mitarbeitergruppe" options={[["", "Gruppe auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Helfer", "Helfer"], ["Auszubildende", "Auszubildende"]]} />
-            </label>
-            <label>
-              Verrechnungssatz netto
-              <input
-                required
-                inputMode="decimal"
-                placeholder="z. B. 75,00"
-                value={employee.hourlyRate}
-                onChange={(event) => updateEmployee(index, { hourlyRate: event.target.value })}
-              />
-            </label>
-            <button
-              className="wm-employee-remove"
-              type="button"
-              onClick={() => removeEmployee(index)}
-              aria-label={`Mitarbeitergruppe ${employee.group || index + 1} entfernen`}
-            >
-              <Trash2 size={16} aria-hidden="true" />
-            </button>
-          </div>
-        ))}
+        {company.employees.map((employee, index) => {
+          const hasEmployeeData = Boolean(employee.group.trim() || employee.hourlyRate.trim());
+          return (
+            <div className="wm-employee-edit-row" key={`employee-${index}`}>
+              <label>
+                Mitarbeitergruppe
+                <ProfileSelect value={employee.group} onChange={value => updateEmployee(index, { group: value })} label="Mitarbeitergruppe" options={[["", "Gruppe auswählen"], ["Geselle", "Geselle"], ["Meister", "Meister"], ["Helfer", "Helfer"], ["Auszubildende", "Auszubildende"]]} />
+              </label>
+              <label>
+                Verrechnungssatz netto
+                <input
+                  inputMode="decimal"
+                  placeholder="z. B. 75,00"
+                  value={employee.hourlyRate}
+                  onChange={(event) => updateEmployee(index, { hourlyRate: event.target.value })}
+                />
+              </label>
+              {hasEmployeeData ? (
+                <button
+                  className="wm-employee-remove"
+                  type="button"
+                  onClick={() => removeEmployee(index)}
+                  aria-label={`Mitarbeitergruppe ${employee.group || index + 1} entfernen`}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              ) : <span aria-hidden="true" />}
+            </div>
+          );
+        })}
       </div>
-      <button className="wm-add-button" type="button" onClick={addEmployee} aria-label="Mitarbeiter hinzufügen" title="Mitarbeiter hinzufügen"><Plus size={19} /></button>
     </section>
   );
 }

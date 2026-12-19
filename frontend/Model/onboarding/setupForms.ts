@@ -44,6 +44,23 @@ export type InvoiceSetupForm = {
   iban: string;
 };
 
+export function formatStreetAddress(street?: string | null, houseNumber?: string | null): string {
+  const streetValue = street?.trim() ?? "";
+  const houseNumberValue = houseNumber?.trim() ?? "";
+  if (!streetValue || !houseNumberValue || streetValue.endsWith(houseNumberValue)) {
+    return streetValue || houseNumberValue;
+  }
+  return `${streetValue} ${houseNumberValue}`;
+}
+
+export function splitStreetAddress(value: string): { street: string; houseNumber: string } {
+  const normalized = value.trim();
+  const match = normalized.match(/^(.+?)\s+(\d+[a-zA-Z]?(?:[-/]\d+[a-zA-Z]?)?)$/);
+  return match
+    ? { street: match[1].trim(), houseNumber: match[2].trim() }
+    : { street: normalized, houseNumber: "" };
+}
+
 export const COMPANY_SETUP_STORAGE_KEY = "werkmundo-company-setup";
 export const INVOICE_SETUP_STORAGE_KEY = "werkmundo-invoice-setup";
 
@@ -57,19 +74,31 @@ export const initialCompanySetup: CompanySetupForm = {
   street: "",
   postalCode: "",
   city: "",
-  country: "Deutschland",
+  country: "",
+  // Leere Zeilen: Beispielwerte erscheinen nur als Platzhalter (siehe EMPLOYEE_PLACEHOLDERS),
+  // damit neue Konten nicht ungewollt mit Demo-Stundensaetzen gespeichert werden.
   employees: [
-    { group: "Geselle", hourlyRate: "75,00" },
-    { group: "Meister", hourlyRate: "115,00" },
+    { group: "", hourlyRate: "" },
+    { group: "", hourlyRate: "" },
   ],
 };
+
+/** Beispielwerte je Zeile, nur als Platzhalter angezeigt. */
+export const EMPLOYEE_PLACEHOLDERS: { group: string; hourlyRate: string }[] = [
+  { group: "z. B. Geselle", hourlyRate: "z. B. 75,00" },
+  { group: "z. B. Meister", hourlyRate: "z. B. 115,00" },
+];
+
+export function employeePlaceholder(index: number): { group: string; hourlyRate: string } {
+  return EMPLOYEE_PLACEHOLDERS[index] ?? { group: "Bitte auswählen", hourlyRate: "z. B. 75,00" };
+}
 
 export const initialInvoiceSetup: InvoiceSetupForm = {
   vatTreatment: "",
   taxNumber: "",
   taxId: "",
-  invoicePrefix: "RE-2026-",
-  paymentTerm: "14 Tage",
+  invoicePrefix: "",
+  paymentTerm: "",
   invoiceEmail: "",
   accountHolder: "",
   iban: "",

@@ -46,6 +46,10 @@ public final class UserMapper {
 
         response.taxNumber = user.taxNumber;
         response.legalForm = user.legalForm;
+        response.vatTreatment = user.vatTreatment;
+        response.taxIdType = user.taxIdType;
+        response.invoicePrefix = user.invoicePrefix;
+        response.invoiceEmail = user.invoiceEmail;
 
         response.employeeCount = user.employeeCount;
         response.customerCount = user.customerCount;
@@ -75,6 +79,7 @@ public final class UserMapper {
     public static CustomerResponse toCustomerResponse(UserEntity customer) {
         CustomerResponse response = new CustomerResponse();
         response.id = customer.id;
+        response.customerNumber = customer.customerNumber;
         response.email = customer.email;
         response.firstName = customer.firstName;
         response.lastName = customer.lastName;

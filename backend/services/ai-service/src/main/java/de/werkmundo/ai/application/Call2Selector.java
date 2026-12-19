@@ -7,6 +7,9 @@ import de.werkmundo.ai.domain.Position;
 import de.werkmundo.ai.domain.ProduktKandidat;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import org.eclipse.microprofile.context.ManagedExecutor;
 import org.jboss.logging.Logger;
@@ -15,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -40,17 +44,35 @@ public class Call2Selector {
     private final Call2PromptBuilder promptBuilder;
     private final Call2AnswerParser answerParser;
     private final ManagedExecutor executor;
+    /**
+     * Hoechstens so viele Positionen gleichzeitig. Ohne Grenze schickt ein Angebot mit 40 Positionen
+     * 40+ LLM-Anfragen auf einmal, MegaLLM antwortet dann mit 429 und Call 2 faellt fuer viele
+     * Positionen auf den Top-Kandidaten zurueck.
+     */
+    private final Semaphore parallel;
 
+    /** Fuer Tests: ohne Begrenzung. */
     public Call2Selector(LlmPort llm,
                          CatalogSearchPort catalogSearch,
                          Call2PromptBuilder promptBuilder,
                          Call2AnswerParser answerParser,
                          ManagedExecutor executor) {
+        this(llm, catalogSearch, promptBuilder, answerParser, executor, Integer.MAX_VALUE);
+    }
+
+    @Inject
+    public Call2Selector(LlmPort llm,
+                         CatalogSearchPort catalogSearch,
+                         Call2PromptBuilder promptBuilder,
+                         Call2AnswerParser answerParser,
+                         ManagedExecutor executor,
+                         @ConfigProperty(name = "ai.call2.max-parallel", defaultValue = "8") int maxParallel) {
         this.llm = llm;
         this.catalogSearch = catalogSearch;
         this.promptBuilder = promptBuilder;
         this.answerParser = answerParser;
         this.executor = executor;
+        this.parallel = new Semaphore(Math.max(1, maxParallel));
     }
 
     /**
@@ -78,7 +100,7 @@ public class Call2Selector {
 
         List<CompletableFuture<Position>> futures = new ArrayList<>(material.size());
         for (Position p : material) {
-            futures.add(executor.supplyAsync(() -> selectFor(p, handwerkerId)));
+            futures.add(executor.supplyAsync(() -> begrenzt(p, handwerkerId, deadlineNanos)));
         }
         List<Position> enriched = new ArrayList<>(material.size());
         for (int i = 0; i < futures.size(); i++) {
@@ -86,6 +108,25 @@ public class Call2Selector {
         }
 
         return ergebnis.withPositionen(ergebnis.strukturierteAngebotspositionen().withMaterial(enriched));
+    }
+
+    private Position begrenzt(Position p, String handwerkerId, long deadlineNanos) {
+        try {
+            if (deadlineNanos == Long.MAX_VALUE) {
+                parallel.acquire();
+            } else if (!parallel.tryAcquire(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS)) {
+                // Zeitbudget vorbei, bevor ein Platz frei wurde: Position bleibt ohne Katalogartikel.
+                return p;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return p;
+        }
+        try {
+            return selectFor(p, handwerkerId);
+        } finally {
+            parallel.release();
+        }
     }
 
     static Position ergebnisOderOriginal(CompletableFuture<Position> future, Position original,
@@ -195,15 +236,47 @@ public class Call2Selector {
             LOG.debugf("Call 2: LLM -> KEIN_TREFFER fuer '%s'.", position.bezeichnung());
             return null;
         }
-        ProduktKandidat chosen = candidates.stream()
-                .filter(c -> pick.equalsIgnoreCase(c.articleNumber()))
-                .findFirst()
-                .orElse(null);
+        ProduktKandidat chosen = findeKandidat(pick, raw, candidates);
         if (chosen == null) {
             LOG.warnf("Call 2: LLM-Auswahl '%s' ist nicht in der Kandidatenliste fuer '%s'.",
                     pick, position.bezeichnung());
         }
         return chosen;
+    }
+
+    /**
+     * Kandidat zur gewaehlten Nummer: zuerst exakt (ohne Gross/Klein), sonst die laengste
+     * Kandidatennummer, die als eigenes Wort in der Antwort steht. So zaehlt auch
+     * {@code "articleNumber": "Art.-Nr. MBN116"} oder eine Nummer, die der Parser nicht sauber
+     * herausloesen konnte.
+     */
+    static ProduktKandidat findeKandidat(String pick, String raw, List<ProduktKandidat> candidates) {
+        for (ProduktKandidat c : candidates) {
+            if (c.articleNumber() != null && pick.equalsIgnoreCase(c.articleNumber().trim())) {
+                return c;
+            }
+        }
+        ProduktKandidat imPick = laengsteNummerIn(pick, candidates);
+        return imPick != null ? imPick : laengsteNummerIn(raw, candidates);
+    }
+
+    private static ProduktKandidat laengsteNummerIn(String antwort, List<ProduktKandidat> candidates) {
+        if (antwort == null || antwort.isBlank()) {
+            return null;
+        }
+        String text = antwort.toUpperCase(java.util.Locale.ROOT);
+        ProduktKandidat best = null;
+        for (ProduktKandidat c : candidates) {
+            String nr = c.articleNumber() == null ? "" : c.articleNumber().trim().toUpperCase(java.util.Locale.ROOT);
+            if (nr.length() < 3 || (best != null && nr.length() <= best.articleNumber().trim().length())) {
+                continue;
+            }
+            if (java.util.regex.Pattern.compile("(?<![A-Z0-9])" + java.util.regex.Pattern.quote(nr) + "(?![A-Z0-9])")
+                    .matcher(text).find()) {
+                best = c;
+            }
+        }
+        return best;
     }
 
     /** Neue Kandidaten zu den Fachbegriffen, die das LLM fuer die Position vorschlaegt. */

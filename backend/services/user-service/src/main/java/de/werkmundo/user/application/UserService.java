@@ -8,8 +8,10 @@ import de.werkmundo.user.domain.UserEntity;
 import de.werkmundo.user.infrastructure.AuditLogEntity;
 import de.werkmundo.user.api.dto.CustomerCreateRequest;
 import de.werkmundo.user.api.dto.CustomerUpdateRequest;
+import de.werkmundo.user.application.CustomerNumberGenerator;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
@@ -21,6 +23,9 @@ public class UserService {
 
     @Inject
     CurrentUserService currentUserService;
+
+    @Inject
+    CustomerNumberGenerator customerNumberGenerator;
 
     @Transactional
     public UserEntity createCustomer(CustomerCreateRequest request) {
@@ -55,6 +60,7 @@ public class UserService {
         customer.roles.add(UserRole.CUSTOMER);
         customer.ownerId = owner.id;
         customer.persist();
+        customer.customerNumber = customerNumberGenerator.nextNumber();
 
         AuditLogEntity.log(
                 customer.id,
@@ -67,7 +73,7 @@ public class UserService {
 
     @Transactional
     public UserEntity updateCustomer(Long id, CustomerUpdateRequest data) {
-        UserEntity customer = UserEntity.findById(id);
+        UserEntity customer = UserEntity.findById(id, LockModeType.PESSIMISTIC_WRITE);
 
         if (customer == null || !customer.roles.contains(UserRole.CUSTOMER)) {
             throw new NotFoundException("Customer not found");
@@ -78,6 +84,7 @@ public class UserService {
         if (owner == null || !owner.id.equals(customer.ownerId)) {
             throw new NotFoundException("Customer not found");
         }
+        ensureCustomerNumber(customer);
 
         validateLegalForm(data.companyName != null ? data.companyName : customer.companyName,
                 data.legalForm != null ? data.legalForm : customer.legalForm);
@@ -153,21 +160,25 @@ public class UserService {
         );
     }
 
+    @Transactional
     public List<UserEntity> listCustomers() {
         UserEntity owner = currentUserService.syncUserWithDatabase();
         if (owner == null) {
             throw new BadRequestException("Could not determine current user");
         }
 
-        return UserEntity.list(
+        List<UserEntity> customers = UserEntity.find(
                 "select u from UserEntity u join u.roles r where r = ?1 and u.ownerId = ?2",
                 UserRole.CUSTOMER,
                 owner.id
-        );
+        ).withLock(LockModeType.PESSIMISTIC_WRITE).list();
+        customers.forEach(this::ensureCustomerNumber);
+        return customers;
     }
 
+    @Transactional
     public UserEntity getCustomerById(Long id) {
-        UserEntity customer = UserEntity.findById(id);
+        UserEntity customer = UserEntity.findById(id, LockModeType.PESSIMISTIC_WRITE);
 
         if (customer == null || !customer.roles.contains(UserRole.CUSTOMER)) {
             throw new NotFoundException("Customer not found");
@@ -179,7 +190,14 @@ public class UserService {
             throw new NotFoundException("Customer not found");
         }
 
+        ensureCustomerNumber(customer);
         return customer;
+    }
+
+    private void ensureCustomerNumber(UserEntity customer) {
+        if (customer.customerNumber == null || customer.customerNumber.isBlank()) {
+            customer.customerNumber = customerNumberGenerator.nextNumber();
+        }
     }
 
 }

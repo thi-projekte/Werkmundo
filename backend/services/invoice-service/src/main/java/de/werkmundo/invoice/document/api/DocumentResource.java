@@ -48,8 +48,15 @@ public class DocumentResource {
     private static final String APPLICATION_PDF = "application/pdf";
     private static final boolean EMPTY_OFFER_SEND_WORKAROUND_ENABLED = true;
 
+    /** Realm-Rolle des Keycloak-Clients process-api (Aufrufe aus BPMN). */
+    private static final String TECHNICAL_ROLE = "process-engine";
+    private static final String HANDWERKER_HEADER = "X-Handwerker-Id";
+
     @Inject
     SecurityIdentity identity;
+
+    @jakarta.ws.rs.core.Context
+    jakarta.ws.rs.core.HttpHeaders httpHeaders;
 
     @Inject
     Instance<InvoicePdfGenerator> invoicePdfGenerator;
@@ -414,6 +421,15 @@ public class DocumentResource {
     }
 
     private String ownerId() {
+        // Technischer Aufruf der Process Engine (process-api, Realm-Rolle process-engine):
+        // Eigentümer ist der Handwerker aus dem Header X-Handwerker-Id.
+        if (identity.hasRole(TECHNICAL_ROLE)) {
+            String handwerkerId = httpHeaders == null ? null : httpHeaders.getHeaderString(HANDWERKER_HEADER);
+            if (handwerkerId == null || handwerkerId.isBlank()) {
+                throw new BadRequestException("Header " + HANDWERKER_HEADER + " fehlt für den technischen Aufruf.");
+            }
+            return handwerkerId;
+        }
         return identity.getPrincipal().getName();
     }
 

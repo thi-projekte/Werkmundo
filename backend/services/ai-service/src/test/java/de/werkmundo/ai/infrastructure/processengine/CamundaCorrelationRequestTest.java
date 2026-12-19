@@ -50,4 +50,16 @@ class CamundaCorrelationRequestTest {
         assertEquals(1, variablen.size());
         assertFalse(variablen.get("positionsermittlungErfolgreich").get("value").asBoolean());
     }
+
+    @Test
+    void langesErgebnis_gehtAlsObjectStringAnDieEngine() throws Exception {
+        String lang = "{\"text\":\"" + "ä\"".repeat(2500) + "\"}";
+        JsonVariable v = JsonVariable.ofJsonString(lang);
+        org.junit.jupiter.api.Assertions.assertEquals("Object", v.type());
+        org.junit.jupiter.api.Assertions.assertEquals("java.lang.String", v.valueInfo().get("objectTypeName"));
+        org.junit.jupiter.api.Assertions.assertEquals(lang,
+                new com.fasterxml.jackson.databind.ObjectMapper().readValue((String) v.value(), String.class));
+        org.junit.jupiter.api.Assertions.assertEquals("String", JsonVariable.ofJsonString("{}").type());
+        org.junit.jupiter.api.Assertions.assertNull(JsonVariable.ofJsonString("{}").valueInfo());
+    }
 }

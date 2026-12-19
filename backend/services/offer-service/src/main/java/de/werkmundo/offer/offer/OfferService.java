@@ -2,13 +2,21 @@ package de.werkmundo.offer.offer;
 
 import de.werkmundo.offer.ai.AiAnalyzeResult;
 import de.werkmundo.offer.ai.AiDirectClient;
+import de.werkmundo.offer.processengine.EntwurfUebergabe;
 import de.werkmundo.offer.processengine.ProcessEngineClient;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import io.quarkus.panache.common.Sort;
 import io.quarkus.security.ForbiddenException;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import de.werkmundo.offer.offer.dto.CreateOfferRequest;
 import de.werkmundo.offer.offer.dto.SaveOfferDraftRequest;
+import de.werkmundo.offer.offer.dto.UpdateOfferTitleRequest;
 import de.werkmundo.offer.offer.dto.OfferChangesRequest;
 import de.werkmundo.offer.offer.dto.StructuredOfferPositionDTO;
 import de.werkmundo.offer.offer.dto.OfferAcceptanceRequest;
@@ -24,7 +32,6 @@ import de.werkmundo.offer.user.CustomerDTO;
 import de.werkmundo.offer.routing.OsrmClient;
 import de.werkmundo.offer.routing.RoutingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.WebApplicationException;
 import de.werkmundo.offer.offer.dto.OfferResponse;
@@ -45,13 +52,23 @@ import jakarta.persistence.LockModeType;
 /**
  * Service zur Erstellung und Verwaltung von Angeboten.
  *
- * Enth├ñlt die fachliche Logik zum Anlegen eines Angebots sowie
- * zur ├£bergabe der Angebotsdaten an die Process Engine.
+ * Enthält die fachliche Logik zum Anlegen eines Angebots sowie
+ * zur Übergabe der Angebotsdaten an die Process Engine.
  */
 @ApplicationScoped
 public class OfferService {
 
     private static final Logger LOG = Logger.getLogger(OfferService.class);
+
+    @Inject
+    EntwurfUebergabe entwurfUebergabe;
+
+    /**
+     * So lange wartet "Angebot erstellen" im Prozessmodus, bis die Process Engine den Entwurf
+     * anlegen lässt (KI über BPMN 03 → 02). 0 = nicht warten.
+     */
+    @ConfigProperty(name = "process-engine.entwurf-wartezeit-sekunden", defaultValue = "55")
+    int entwurfWartezeitSekunden;
 
     @Inject
     OfferNumberGenerator offerNumberGenerator;
@@ -90,7 +107,7 @@ public class OfferService {
      *
      * <p>Mit {@code AI_DIRECT_ENABLED=true} (Online-Betrieb ohne Process Engine) wird der
      * ai-service direkt aufgerufen und das Ergebnis als bearbeitbarer Entwurf gespeichert.
-     * Sonst wird wie bisher der PE-/KI-Flow ├╝ber die Process Engine gestartet.
+     * Sonst wird wie bisher der PE-/KI-Flow über die Process Engine gestartet.
      *
      * <p>Bewusst nicht {@code @Transactional}: der KI-Aufruf dauert mehrere Sekunden und soll
      * keine DB-Transaktion offen halten.
@@ -101,7 +118,7 @@ public class OfferService {
      */
     public OfferResponse createOffer(CreateOfferRequest request, String userId) {
         if (!aiDirectClient.isEnabled()) {
-            return createOfferViaProcessEngine(request, userId);
+            return createOfferUeberProcessEngine(request, userId);
         }
         String businessKey = "angebot-" + UUID.randomUUID();
         AiAnalyzeResult kiErgebnis = aiDirectClient
@@ -136,7 +153,7 @@ public class OfferService {
         history.offer = offer;
         history.notiz = kiErgebnis != null
                 ? "Positionen per KI vorgeschlagen"
-                : "KI nicht verf├╝gbar, Positionen manuell erfassen";
+                : "KI nicht verfügbar, Positionen manuell erfassen";
         offer.statusHistory.add(history);
 
         if (kiErgebnis != null) {
@@ -312,7 +329,80 @@ public class OfferService {
     }
 
     /**
-     * Bisheriger Weg: Angebot speichern und den PE-/KI-Flow ├╝ber die Process Engine starten.
+     * Prozessmodus: Angebot speichern (Transaktion ist danach committed), Angebotsabwicklung über
+     * die Nachricht {@code angebotPayload} starten und warten, bis die Engine über BPMN 02
+     * "Angebotsentwurf erstellen" das KI-Ergebnis liefert. Dann wird der Entwurf wie im Direktmodus
+     * angelegt (Status ENTWURF) und zurückgegeben. Läuft die Wartezeit ab, kommt das Angebot im
+     * Status IN_BEARBEITUNG zurück; den Entwurf legt dann der spätere Aufruf der Engine an.
+     */
+    public OfferResponse createOfferUeberProcessEngine(CreateOfferRequest request, String userId) {
+        OfferResponse angelegt = createOfferViaProcessEngine(request, userId);
+        String businessKey = angelegt.businessKey;
+        CompletableFuture<Optional<AiAnalyzeResult>> kiErgebnis = entwurfUebergabe.anmelden(businessKey);
+
+        // OS-5: PE-Benachrichtigung darf das bereits persistierte Angebot nicht zurückrollen.
+        try {
+            processEngineClient.sendAngebotPayload(businessKey, angelegt.customerId, userId,
+                    request.speechSnippet, null);
+        } catch (Exception e) {
+            entwurfUebergabe.abmelden(businessKey);
+            LOG.errorf(e, "Angebot %s wurde gespeichert, aber die PE-Nachricht 'angebotPayload' konnte nicht zugestellt werden.",
+                    businessKey);
+            return angelegt;
+        }
+        if (entwurfWartezeitSekunden <= 0) {
+            entwurfUebergabe.abmelden(businessKey);
+            return angelegt;
+        }
+        try {
+            Optional<AiAnalyzeResult> ergebnis = kiErgebnis.get(entwurfWartezeitSekunden, TimeUnit.SECONDS);
+            return entwurfAnlegen(businessKey, ergebnis.orElse(null));
+        } catch (TimeoutException e) {
+            LOG.warnf("Angebot %s: Process Engine hat nach %d s noch keinen Entwurf angelegt.",
+                    businessKey, entwurfWartezeitSekunden);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException e) {
+            LOG.errorf(e, "Angebot %s: Entwurf konnte nicht übernommen werden.", businessKey);
+        }
+        entwurfUebergabe.abmelden(businessKey);
+        return angelegt;
+    }
+
+    /**
+     * Legt den Angebotsentwurf aus dem KI-Ergebnis an (wie im Direktmodus): Status ENTWURF,
+     * KI-Positionen mit Katalogartikel und Arbeitszeit. Ohne KI-Ergebnis entsteht ein leerer Entwurf.
+     * Ist der Entwurf schon angelegt, bleibt er unverändert (idempotent).
+     */
+    @Transactional
+    public OfferResponse entwurfAnlegen(String businessKey, AiAnalyzeResult kiErgebnis) {
+        Offer offer = Offer.find("businessKey", businessKey)
+                .withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
+        if (offer == null) {
+            throw new WebApplicationException("Angebot mit BusinessKey " + businessKey + " nicht gefunden", 404);
+        }
+        if (!Offer.STATUS_IN_BEARBEITUNG.equals(offer.status)) {
+            return OfferResponse.fromEntity(offer);
+        }
+        offer.status = Offer.STATUS_ENTWURF;
+        OfferStatusHistory history = new OfferStatusHistory();
+        history.status = Offer.STATUS_ENTWURF;
+        history.offer = offer;
+        history.zeitpunkt = LocalDateTime.now();
+        history.notiz = kiErgebnis != null
+                ? "Positionen per KI vorgeschlagen (Process Engine)"
+                : "Keine Positionen erkannt, Positionen manuell erfassen";
+        offer.statusHistory.add(history);
+        if (kiErgebnis != null) {
+            uebernehmeKiPositionen(offer, kiErgebnis);
+        }
+        berechneGesamtpreis(offer);
+        offer.persist();
+        return OfferResponse.fromEntity(offer);
+    }
+
+    /**
+     * Bisheriger Weg: Angebot speichern und den PE-/KI-Flow über die Process Engine starten.
      */
     @Transactional
     public OfferResponse createOfferViaProcessEngine(CreateOfferRequest request, String jwtToken) {
@@ -333,16 +423,6 @@ public class OfferService {
         offer.statusHistory.add(history);
 
         offer.persist();
-
-        // OS-5: PE-Benachrichtigung darf das bereits persistierte Angebot nicht
-        // zur├╝ckrollen. Ein PE-Fehler wird geloggt, aber nicht weitergeworfen.
-        try {
-            processEngineClient.sendAngebotPayload(offer.businessKey, offer.customerId, offer.handwerkerId,
-                    request.speechSnippet, null);
-        } catch (Exception e) {
-            LOG.errorf(e, "Angebot %s wurde gespeichert, aber die PE-Nachricht 'angebotPayload' konnte nicht zugestellt werden.",
-                    offer.businessKey);
-        }
 
         return OfferResponse.fromEntity(offer);
     }
@@ -384,7 +464,8 @@ public class OfferService {
         for (OfferPosition originalPosition : original.positions) {
             OfferPosition position = new OfferPosition();
             position.offer = duplicate;
-            position.type = OfferPositionType.OTHER;
+            position.type = originalPosition.type;
+            position.katalogProduktId = originalPosition.katalogProduktId;
             position.hersteller = originalPosition.hersteller;
             position.bezeichnung = originalPosition.bezeichnung;
             position.beschreibung = originalPosition.beschreibung;
@@ -400,9 +481,11 @@ public class OfferService {
             }
             position.positionsPreis = originalPosition.positionsPreis;
             position.reihenfolge = originalPosition.reihenfolge;
+            position.discountRate = originalPosition.discountRate;
             duplicate.positions.add(position);
         }
 
+        duplicate.setDiscount(original.discount());
         berechneGesamtpreis(duplicate);
         OfferStatusHistory history = new OfferStatusHistory();
         history.offer = duplicate;
@@ -415,18 +498,18 @@ public class OfferService {
     }
 
     private String duplicateTitle(Offer original, String handwerkerId) {
-        String baseTitle = original.title == null || original.title.isBlank()
-                ? "Angebot"
-                : original.title.trim();
-        String copyTitle = baseTitle + " - Kopie";
-        if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, copyTitle).count() == 0) {
-            return copyTitle;
+        String baseTitle = original.title == null ? "" : original.title.trim();
+        baseTitle = baseTitle.replaceFirst(
+                "(?:\\s+-\\s+Kopie(?:\\s*\\(\\d+\\))?|\\s+\\(Variante \\d+\\))+$", "");
+
+        if (baseTitle.isBlank()) {
+            baseTitle = "Angebot";
         }
 
-        for (int copyNumber = 2; ; copyNumber++) {
-            copyTitle = baseTitle + " - Kopie (" + copyNumber + ")";
-            if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, copyTitle).count() == 0) {
-                return copyTitle;
+        for (int version = 2; ; version++) {
+            String title = baseTitle + " (Variante " + version + ")";
+            if (Offer.find("handwerkerId = ?1 and title = ?2", handwerkerId, title).count() == 0) {
+                return title;
             }
         }
     }
@@ -442,21 +525,13 @@ public class OfferService {
 
         if (!Offer.STATUS_ENTWURF.equals(offer.status)) {
             throw new jakarta.ws.rs.WebApplicationException(
-                    "Positionen k├Ânnen hier nur im Entwurfsstatus ge├ñndert werden",
+                    "Positionen können hier nur im Entwurfsstatus geändert werden",
                     409);
         }
 
-        boolean containsSpecialPositions = offer.positions.stream()
-                .anyMatch(position ->
-                        position.type != OfferPositionType.OTHER
-                        || position.katalogProduktId != null);
-
-        if (containsSpecialPositions) {
-            throw new jakarta.ws.rs.WebApplicationException(
-                    "Dieser Bearbeitungsweg unterst├╝tzt bisher "
-                            + "ausschlie├ƒlich manuelle Positionen",
-                    409);
-        }
+        var existing = new java.util.HashMap<Long, OfferPosition>();
+        for (var position : offer.positions) existing.put(position.id, position);
+        var usedIds = new java.util.HashSet<Long>();
 
         var updatedPositions = new java.util.ArrayList<OfferPosition>();
         BigDecimal total = new BigDecimal("0.00");
@@ -473,18 +548,28 @@ public class OfferService {
 
             if (positionPrice.precision() > 15) {
                 throw new jakarta.ws.rs.BadRequestException(
-                        "Der Betrag einer Position ist zu gro├ƒ");
+                        "Der Betrag einer Position ist zu groß");
             }
 
-            OfferPosition position = new OfferPosition();
-            position.offer = offer;
+            OfferPosition position;
+            if (input.id() == null) {
+                position = new OfferPosition();
+                position.offer = offer;
+            } else {
+                position = existing.get(input.id());
+                if (position == null || !usedIds.add(input.id())) {
+                    throw new jakarta.ws.rs.BadRequestException("Unbekannte oder doppelte Positions-ID.");
+                }
+            }
             position.bezeichnung = input.bezeichnung().strip();
             position.menge = input.menge();
             position.einheit = input.einheit().strip();
             position.einzelPreis = unitPrice;
             position.positionsPreis = positionPrice;
+            position.discountRate = input.discountRate();
             position.reihenfolge = index + 1;
-            position.type = OfferPositionType.OTHER;
+            position.type = input.type() != null ? input.type()
+                    : position.type != null ? position.type : OfferPositionType.OTHER;
 
             updatedPositions.add(position);
             total = total.add(positionPrice);
@@ -492,14 +577,41 @@ public class OfferService {
 
         if (total.precision() > 15) {
             throw new jakarta.ws.rs.BadRequestException(
-                    "Die Nettogesamtsumme ist zu gro├ƒ");
+                    "Die Nettogesamtsumme ist zu groß");
         }
 
         offer.positions.clear();
         offer.positions.addAll(updatedPositions);
-        offer.gesamtPreis = total;
+        if (request.discount() != null
+                && updatedPositions.stream().anyMatch(position -> position.discountRate != null)) {
+            throw new jakarta.ws.rs.BadRequestException(
+                    "Bitte entweder einen Kategorienrabatt oder Positionsrabatte verwenden.");
+        }
+        offer.setDiscount(request.discount());
+        if (offer.discount() != null && offer.positions.stream().noneMatch(p -> p.type == offer.discountTarget)) {
+            throw new jakarta.ws.rs.BadRequestException("Für die gewählte Rabattkategorie ist keine Position vorhanden.");
+        }
+        berechneGesamtpreis(offer);
 
         offer.snapshot = null;
+        return OfferResponse.fromEntity(offer);
+    }
+
+    @Transactional
+    public OfferResponse updateDraftTitle(
+            String businessKey,
+            String handwerkerId,
+            UpdateOfferTitleRequest request) {
+
+        Offer offer = findOwnOfferOrThrow(businessKey, handwerkerId, LockModeType.PESSIMISTIC_WRITE);
+        if (!Offer.STATUS_ENTWURF.equals(offer.status)) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    "Der Projektname kann nur im Entwurfsstatus geändert werden",
+                    409);
+        }
+
+        String title = request.title().trim();
+        offer.title = title.isEmpty() ? null : title;
         return OfferResponse.fromEntity(offer);
     }
 
@@ -512,14 +624,14 @@ public class OfferService {
 
         if (customerId == null || customerId <= 0) {
             throw new jakarta.ws.rs.BadRequestException(
-                    "Eine g├╝ltige Kunden-ID ist erforderlich");
+                    "Eine gültige Kunden-ID ist erforderlich");
         }
 
         Offer offer = findOwnOfferOrThrow(businessKey, handwerkerId, LockModeType.PESSIMISTIC_WRITE);
 
         if (!Offer.STATUS_ENTWURF.equals(offer.status)) {
             throw new jakarta.ws.rs.WebApplicationException(
-                    "Der Kunde kann nur bei einem Angebotsentwurf ge├ñndert werden",
+                    "Der Kunde kann nur bei einem Angebotsentwurf geändert werden",
                     409);
         }
 
@@ -541,7 +653,7 @@ public class OfferService {
 
     /**
      * Ruft alle Angebote sortiert nach Erstellungsdatum ab (neueste zuerst).
-     * Wird in einer Transaktion ausgef├╝hrt, um LazyInitializationExceptions zu
+     * Wird in einer Transaktion ausgeführt, um LazyInitializationExceptions zu
      * vermeiden.
      *
      * @return Liste aller Angebote als DTOs
@@ -560,7 +672,7 @@ public class OfferService {
 
     /**
      * Ruft ein bestimmtes Angebot anhand seines businessKeys ab.
-     * Wird in einer Transaktion ausgef├╝hrt, damit das Mapping auf das DTO
+     * Wird in einer Transaktion ausgeführt, damit das Mapping auf das DTO
      * (inkl. der Lazy-Collections positions, statusHistory, korrekturvorschlaege)
      * innerhalb einer aktiven Persistence-Session erfolgt und keine
      * LazyInitializationException auftritt.
@@ -576,24 +688,24 @@ public class OfferService {
 
     /**
      * Initialisiert oder aktualisiert ein Angebot auf Basis eines KI-Ergebnisses
-     * oder den ├änderungen des Handwerkers im Frontend:
-     * - Pr├╝ft, ob das Angebot existiert und sich in einem g├╝ltigen Status befindet
+     * oder den Änderungen des Handwerkers im Frontend:
+     * - Prüft, ob das Angebot existiert und sich in einem gültigen Status befindet
      * (IN_BEARBEITUNG oder KI_FERTIG).
      * - Entfernt bei bestehenden KI_FERTIG-Angeboten die bisherigen
      * Materialpositionen
      * und ersetzt sie durch die neuen KI-/Frontend-Positionen.
-     * - L├ñdt f├╝r jede Materialposition den Preis vom catalog-service (Stub).
+     * - Lädt für jede Materialposition den Preis vom catalog-service (Stub).
      * - Persistiert alle Angebotspositionen inklusive optionaler Anfahrtskosten.
      * - Setzt beim ersten KI-Durchlauf den Status auf KI_FERTIG und legt einen
      * OfferStatusHistory-Eintrag an.
      *
      * <p>
      * Die Process Engine wird hier NICHT mehr informiert. Das geschieht erst,
-     * wenn der Handwerker seine Arbeitsstunden eingetragen und best├ñtigt hat
+     * wenn der Handwerker seine Arbeitsstunden eingetragen und bestätigt hat
      * (via {@link #setArbeitsstunden(Long, SetArbeitsstundenRequest)}).
      *
      * @param id      ID des Angebots
-     * @param request AI- oder Frontend-Result-Daten f├╝r die Angebotspositionen
+     * @param request AI- oder Frontend-Result-Daten für die Angebotspositionen
      */
     @Transactional
     public void initializeOrUpdateOfferFromAiOrFrontend(String businessKey, OfferChangesRequest request) {
@@ -626,7 +738,7 @@ public class OfferService {
         // =========================
         // 2. MATERIAL NEU
         // =========================
-        // Nur die material-Liste der KI wird zu Angebotspositionen ÔÇö Leistungen
+        // Nur die material-Liste der KI wird zu Angebotspositionen — Leistungen
         // werden bewusst ignoriert (kein LEISTUNG-Typ im Angebot).
         List<StructuredOfferPositionDTO> materialPositionen =
                 request.strukturierteAngebotspositionen != null
@@ -638,13 +750,13 @@ public class OfferService {
             // Hersteller UND Beschreibung stammen aus dem Katalogprodukt. Der Hersteller faellt
             // mangels Alternative auf das (i.d.R. leere) DTO zurueck; die Beschreibung bewusst
             // NICHT: ohne Katalogtreffer bleibt sie leer, damit auf dem Angebot sichtbar ist,
-            // dass die Position keinen Treffer hat ÔÇö statt eine KI-Beschreibung vorzutaeuschen.
+            // dass die Position keinen Treffer hat — statt eine KI-Beschreibung vorzutaeuschen.
             String hersteller = posDto.hersteller;
             String beschreibung = null;
             if (posDto.katalogProduktId != null) {
                 try {
                     UUID materialId = UUID.fromString(posDto.katalogProduktId);
-                    // X-Handwerker-Id mitgeben: n├Âtig, wenn der Aufruf vom technischen Caller (PE)
+                    // X-Handwerker-Id mitgeben: nötig, wenn der Aufruf vom technischen Caller (PE)
                     // mit process-engine-Token kommt (catalog ermittelt den Owner dann aus dem Header).
                     // Im User-Flow ignoriert der catalog-service den Header.
                     MaterialResponse material = catalogServiceClient.getMaterial(materialId, offer.handwerkerId);
@@ -667,10 +779,10 @@ public class OfferService {
                     LOG.warnf("Material mit ID %s nicht im Catalog gefunden, Preis wird auf 0 gesetzt",
                             posDto.katalogProduktId);
                 } catch (IllegalArgumentException e) {
-                    LOG.warnf("Ung├╝ltige UUID f├╝r katalogProduktId '%s', Preis wird auf 0 gesetzt",
+                    LOG.warnf("Ungültige UUID für katalogProduktId '%s', Preis wird auf 0 gesetzt",
                             posDto.katalogProduktId);
                 } catch (Exception e) {
-                    LOG.warnf("Catalog-Service nicht erreichbar f├╝r ID %s, Preis wird auf 0 gesetzt: %s",
+                    LOG.warnf("Catalog-Service nicht erreichbar für ID %s, Preis wird auf 0 gesetzt: %s",
                             posDto.katalogProduktId, e.getMessage());
                 }
             }
@@ -704,20 +816,20 @@ public class OfferService {
             BigDecimal menge;
 
             if ("PAUSCHALE".equals(konfig.modell)) {
-                // OS-7: Pauschale ben├Âtigt keine Distanz/Kundenadresse ÔÇö Routing und
+                // OS-7: Pauschale benötigt keine Distanz/Kundenadresse — Routing und
                 // Adressermittlung werden NICHT aufgerufen.
                 anfahrtspreis = berechneAnfahrtskosten(konfig, null);
                 einheit = "pauschal";
                 menge = BigDecimal.ONE;
-                LOG.debugf("Anfahrtskosten-Position angelegt: Modell=PAUSCHALE, Preis=%s Ôé¼", anfahrtspreis);
+                LOG.debugf("Anfahrtskosten-Position angelegt: Modell=PAUSCHALE, Preis=%s €", anfahrtspreis);
             } else {
-                // NUR_KM und PAUSCHALE_PLUS_KM ben├Âtigen die Distanz und damit die Kundenadresse
+                // NUR_KM und PAUSCHALE_PLUS_KM benötigen die Distanz und damit die Kundenadresse
                 String kundenadresse = ermittleKundenadresse(offer.customerId);
                 BigDecimal distanzKm = osrmClient.getDistanzKm(konfig.adresse, kundenadresse);
                 anfahrtspreis = berechneAnfahrtskosten(konfig, distanzKm);
                 einheit = "km";
                 menge = distanzKm;
-                LOG.debugf("Anfahrtskosten-Position angelegt: Modell=%s, Distanz=%s km, Preis=%s Ôé¼",
+                LOG.debugf("Anfahrtskosten-Position angelegt: Modell=%s, Distanz=%s km, Preis=%s €",
                         konfig.modell, distanzKm, anfahrtspreis);
             }
 
@@ -739,13 +851,13 @@ public class OfferService {
             }
 
         } catch (RoutingException e) {
-            // Erwartbarer Fall (Adresse nicht geokodierbar, OSRM nicht erreichbar) ÔåÆ Warnung
-            LOG.warnf("Anfahrtskosten konnten nicht berechnet werden, Position wird ├╝bersprungen: %s",
+            // Erwartbarer Fall (Adresse nicht geokodierbar, OSRM nicht erreichbar) → Warnung
+            LOG.warnf("Anfahrtskosten konnten nicht berechnet werden, Position wird übersprungen: %s",
                     e.getMessage());
         } catch (Exception e) {
             // OS-6: Unerwartete Fehler (User-Service down, Konfig fehlerhaft, NPE) laut mit
             // Stacktrace loggen, damit sie im Test nicht stillschweigend untergehen.
-            LOG.errorf(e, "Unerwarteter Fehler bei Anfahrtskostenberechnung, Position wird ├╝bersprungen.");
+            LOG.errorf(e, "Unerwarteter Fehler bei Anfahrtskostenberechnung, Position wird übersprungen.");
         }
 
         berechneGesamtpreis(offer);
@@ -760,31 +872,31 @@ public class OfferService {
         history.status = Offer.STATUS_KI_FERTIG;
         offer.statusHistory.add(history);
 
-        // OS-11: Korrekturvorschl├ñge am Angebot persistieren, damit sie auch ├╝ber die
-        // GET-Endpunkte (und nicht nur im PE-Entwurf) verf├╝gbar sind.
+        // OS-11: Korrekturvorschläge am Angebot persistieren, damit sie auch über die
+        // GET-Endpunkte (und nicht nur im PE-Entwurf) verfügbar sind.
         offer.korrekturvorschlaege = request.korrekturvorschlaege != null
                 ? new java.util.ArrayList<>(request.korrekturvorschlaege)
                 : new java.util.ArrayList<>();
 
-        // Von der KI gesch├ñtzte Arbeitsdauer (nur gesetzt, wenn ausgesprochen) als
-        // Vorbelegung f├╝rs Frontend ├╝bernehmen. Bleibt null, wenn die KI nichts liefert.
+        // Von der KI geschätzte Arbeitsdauer (nur gesetzt, wenn ausgesprochen) als
+        // Vorbelegung fürs Frontend übernehmen. Bleibt null, wenn die KI nichts liefert.
         offer.geschaetzteArbeitsdauerStunden = request.geschaetzteArbeitsdauerStunden;
 
         offer.persist();
 
-        // Die PE-Korrelation "angebotsentwurf" wird hier NICHT ausgel├Âst.
+        // Die PE-Korrelation "angebotsentwurf" wird hier NICHT ausgelöst.
         // Grund: Diese Methode wird synchron aus dem Camunda-Service-Task /ki-ergebnis
-        // aufgerufen - der Service-Task hat noch kein 200 OK zur├╝ckgegeben, der Prozess
+        // aufgerufen - der Service-Task hat noch kein 200 OK zurückgegeben, der Prozess
         // steht also noch nicht am Catch Event. Der Versand erfolgt aus setArbeitsstunden(),
-        // weil der Endpunkt /arbeitsstunden vom Frontend ausgel├Âst wird.
+        // weil der Endpunkt /arbeitsstunden vom Frontend ausgelöst wird.
     }
 
     /**
      * Verarbeitet die manuell eingetragene Arbeitsdauer des Handwerkers:
      * - Angebot muss sich im Status KI_FERTIG befinden.
-     * - L├Âscht eine bereits vorhandene Arbeitszeit-Position (Idempotenz bei
+     * - Löscht eine bereits vorhandene Arbeitszeit-Position (Idempotenz bei
      * Korrekturen).
-     * - Legt ÔÇô sofern Stunden > 0 ÔÇô eine neue Arbeitszeit-Position an (Stunden ├ù
+     * - Legt – sofern Stunden > 0 – eine neue Arbeitszeit-Position an (Stunden ×
      * Stundensatz).
      *
      * @param id      ID des Angebots
@@ -801,7 +913,7 @@ public class OfferService {
         }
 
         // Idempotenz: bestehende Arbeitszeit-Position entfernen (z. B. bei Korrektur).
-        // OS-8: Identifikation ├╝ber den Positionstyp statt ├╝ber den Bezeichnungs-String.
+        // OS-8: Identifikation über den Positionstyp statt über den Bezeichnungs-String.
         offer.positions.removeIf(p -> p.type == OfferPositionType.ARBEITSZEIT);
 
         if (request.arbeitsdauerStunden.compareTo(BigDecimal.ZERO) > 0) {
@@ -828,10 +940,10 @@ public class OfferService {
                 arbeitszeitPosition.reihenfolge = naechsteReihenfolge;
 
                 offer.positions.add(arbeitszeitPosition);
-                LOG.debugf("Arbeitszeit-Position angelegt: %s h ├ù %s Ôé¼/h = %s Ôé¼",
+                LOG.debugf("Arbeitszeit-Position angelegt: %s h × %s €/h = %s €",
                         request.arbeitsdauerStunden, stundensatz, arbeitspreis);
             } catch (Exception e) {
-                LOG.warnf("Stundensatz konnte nicht abgerufen werden, Arbeitszeit-Position wird ├╝bersprungen: %s",
+                LOG.warnf("Stundensatz konnte nicht abgerufen werden, Arbeitszeit-Position wird übersprungen: %s",
                         e.getMessage());
             }
         } else {
@@ -843,33 +955,13 @@ public class OfferService {
         offer.persist();
         OfferResponse response = OfferResponse.fromEntity(offer);
 
-        // Die PE erwartet "angebotsentwurf" in jedem Fall - unabh├ñngig davon, ob
-        // der Handwerker anschlie├ƒend genehmigt, ├ñndert oder korrigiert. Erst nach
-        // dieser Korrelation l├ñuft der Prozess weiter zum Event-Gateway, an dem das
-        // Frontend den n├ñchsten Schritt (genehmigungAngebot / korrekturschnipsel)
-        // ausw├ñhlt.
-        String angebotsentwurfJson;
-        try {
-            angebotsentwurfJson = objectMapper.writeValueAsString(response);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Serialisierung des Angebotsentwurfs fehlgeschlagen", e);
-        }
-
-        // OS-5: PE-Fehler darf das persistierte Angebot nicht zur├╝ckrollen.
-        try {
-            processEngineClient.sendAngebotsentwurf(offer.businessKey, angebotsentwurfJson);
-        } catch (Exception e) {
-            LOG.errorf(e, "Angebot %s wurde gespeichert, aber die PE-Nachricht 'angebotsentwurf' konnte nicht zugestellt werden.",
-                    offer.businessKey);
-        }
-
         return response;
     }
 
     /**
      * Ermittelt die Kundenadresse anhand der customerId.
      * @param customerId ID des Kunden
-     * @return Adresse als String f├╝r die Geocodierung
+     * @return Adresse als String für die Geocodierung
      */
     private String ermittleKundenadresse(String customerId) {
         CustomerDTO customer = userServiceClient.getCustomer(Long.parseLong(customerId));
@@ -877,7 +969,7 @@ public class OfferService {
             throw new IllegalArgumentException("Kunde mit ID " + customerId + " wurde nicht gefunden.");
         }
         if (customer.street == null || customer.street.isBlank() || customer.city == null || customer.city.isBlank()) {
-            throw new IllegalArgumentException("Kunde mit ID " + customerId + " besitzt keine vollst├ñndige Adresse (Stra├ƒe/Ort fehlt).");
+            throw new IllegalArgumentException("Kunde mit ID " + customerId + " besitzt keine vollständige Adresse (Straße/Ort fehlt).");
         }
 
         String street = customer.street.trim();
@@ -902,9 +994,9 @@ public class OfferService {
      * Berechnet den Anfahrtskostenbetrag je nach konfiguriertem Modell.
      *
      * <p>
-     * F├╝r das Modell PAUSCHALE wird {@code distanzKm} nicht ben├Âtigt und
-     * darf {@code null} sein. Bei {@code *_KM}-Modellen muss ein g├╝ltiger
-     * Wert ├╝bergeben werden.
+     * Für das Modell PAUSCHALE wird {@code distanzKm} nicht benötigt und
+     * darf {@code null} sein. Bei {@code *_KM}-Modellen muss ein gültiger
+     * Wert übergeben werden.
      *
      * @param konfig    Anfahrtskostenkonfiguration vom user-service
      * @param distanzKm ermittelte Fahrdistanz in km (bei PAUSCHALE ignoriert)
@@ -924,7 +1016,7 @@ public class OfferService {
     }
 
     /**
-     * Nimmt ein Angebot ├╝ber den Annahme-Token an oder lehnt es ab.
+     * Nimmt ein Angebot über den Annahme-Token an oder lehnt es ab.
      *
      * @param token Der Annahme-Token des Angebots
      * @param request Die Entscheidung des Kunden ("angenommen" oder "abgelehnt")
@@ -990,7 +1082,7 @@ public class OfferService {
 
     /**
      * Methode, die den Status eines angenommenen Angebots durch den Handwerker nach
-     * KI-Durchlauf entsprechend ├ñndert und abspeichert
+     * KI-Durchlauf entsprechend ändert und abspeichert
      *
      * @param id Angebots-ID des angenommenen Angebots
      */
@@ -1012,7 +1104,7 @@ public class OfferService {
 
         offer.statusHistory.add(history);
 
-        // OS-3: Status├ñnderung explizit persistieren (Konsistenz zu den ├╝brigen Methoden).
+        // OS-3: Statusänderung explizit persistieren (Konsistenz zu den übrigen Methoden).
         // Die PE wird hier NICHT informiert: Laut BPMN "angebotskorrektur" sendet das
         // Frontend die Nachricht "genehmigungAngebot" (Message-Flow "Genehmigung" mit
         // Source = Frontend) direkt an die Process Engine. Der offer-service aktualisiert
@@ -1217,13 +1309,13 @@ public class OfferService {
         offer.gesamtPreis = offer.positions.stream()
                 .map(p -> p.positionsPreis)
                 .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, BigDecimal::add).subtract(offer.discountAmount());
     }
 
     /**
-     * Methode die ├╝berpr├╝ft, ob es das gew├╝nschte Angebot gibt und der Aufrufer hierf├╝r berechtigt ist
+     * Methode die überprüft, ob es das gewünschte Angebot gibt und der Aufrufer hierfür berechtigt ist
      * @param businessKey Attribut des Angebots zu Identifizierung eines Angebots
-     * @param userId ID des Users aus dem JWT Token zur ├£berpr├╝fung, ob der Nutzer das Angebot lesen darf
+     * @param userId ID des Users aus dem JWT Token zur Überprüfung, ob der Nutzer das Angebot lesen darf
      * @return Angebot
      */
 
@@ -1254,7 +1346,7 @@ public class OfferService {
 
 
     /**
-     * ├ändert den Status eines Angebots manuell durch den Handwerker.
+     * Ändert den Status eines Angebots manuell durch den Handwerker.
      * Erlaubt für Entwürfe und versendete Angebote.
      * Als Ziel-Status sind nur ANGENOMMEN und ABGELEHNT erlaubt.
      * Die Process Engine wird nur bei zuvor versendeten Angeboten benachrichtigt.
@@ -1309,7 +1401,9 @@ public class OfferService {
 
             offer.persist();
 
-            if (!sent) {
+            // Versendet (BPMN 05) oder noch Entwurf (BPMN 02): die Engine erfährt die Entscheidung.
+            // Ohne wartende Instanz (z. B. Kopie) sendet der ProcessEngineClient nichts.
+            if (!sent && !draft) {
                 return;
             }
 
@@ -1323,7 +1417,7 @@ public class OfferService {
         }
 
     /**
-     * Ruft die Daten f├╝r die ├Âffentliche Angebotsansicht ab.
+     * Ruft die Daten für die öffentliche Angebotsansicht ab.
      *
      * @param token Der sichere Annahme-Token
      * @return Das Angebot als DTO
@@ -1339,7 +1433,7 @@ public class OfferService {
             throw new WebApplicationException("Angebot mit Token nicht gefunden", 404);
         }
 
-        // Wir erlauben das Abrufen immer (z.B. auch f├╝r die Vorschau),
+        // Wir erlauben das Abrufen immer (z.B. auch für die Vorschau),
         // solange der Token stimmt.
 
         return OfferResponse.fromEntity(offer);

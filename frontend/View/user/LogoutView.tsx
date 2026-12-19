@@ -1,7 +1,10 @@
 import { Link } from "react-router-dom";
 import { AuthLayout } from "../shared/WerkmundoShell";
+import { useAuthViewModel } from "../../ViewModel/user/useAuthViewModel";
 
 export function LogoutView() {
+  const { error, isSubmitting, login } = useAuthViewModel();
+
   return (
     <AuthLayout title="Abmelden">
       <h1 className="wm-auth-title">
@@ -15,9 +18,17 @@ export function LogoutView() {
       <div className="wm-auth-actions">
         <p>Melde dich hier mit deinem Account an</p>
         <div className="wm-button-row">
-          <Link className="wm-button wm-button-primary" to="/login">SSO Login</Link>
+          <button
+            className="wm-button wm-button-primary"
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => void login()}
+          >
+            Anmelden
+          </button>
           <Link className="wm-button wm-button-secondary" to="/registrieren">Noch kein Konto?</Link>
         </div>
+        {error && <p className="wm-error" role="alert">{error}</p>}
       </div>
     </AuthLayout>
   );

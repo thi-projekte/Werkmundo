@@ -30,6 +30,7 @@ import org.jboss.logging.Logger;
  * unsere 202-Antwort verarbeitet hat. Ist das Ergebnis sehr schnell fertig (z.B. Stub ohne
  * API-Key), kann die Message zu frueh kommen. Deshalb wird HTTP 400 einige Male mit kurzer
  * Wartezeit wiederholt ({@code ai.processengine.correlation.max-attempts} / {@code .wait-ms}).
+ * Ebenso Netzwerkfehler und HTTP 502/503/504 (Engine startet neu); HTTP 500 dagegen nicht.
  */
 @ApplicationScoped
 public class CamundaWorkflowNotifier implements WorkflowNotifier {
@@ -92,21 +93,38 @@ public class CamundaWorkflowNotifier implements WorkflowNotifier {
     private void sende(CamundaCorrelationRequest request) {
         String businessKey = request.businessKey();
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            int status = correlate(request);
+            int status;
+            try {
+                status = correlate(request);
+            } catch (IllegalStateException nichtErreichbar) {
+                // Engine startet gerade neu o.ae.: das fertige KI-Ergebnis nicht sofort verwerfen.
+                if (attempt < maxAttempts) {
+                    LOG.warnf("%s (businessKey=%s, Versuch %d/%d) - neuer Versuch.",
+                            nichtErreichbar.getMessage(), businessKey, attempt, maxAttempts);
+                    pause();
+                    continue;
+                }
+                throw nichtErreichbar;
+            }
             if (status < 400) {
                 LOG.infof("%s an Process Engine korreliert (businessKey=%s, HTTP %d).",
                         request.messageName(), businessKey, status);
                 return;
             }
-            if (status == 400 && attempt < maxAttempts) {
-                LOG.infof("Process Engine wartet noch nicht auf %s (businessKey=%s, Versuch %d/%d).",
-                        request.messageName(), businessKey, attempt, maxAttempts);
+            if ((status == 400 || isGatewayFehler(status)) && attempt < maxAttempts) {
+                LOG.infof("Process Engine nimmt %s noch nicht an (HTTP %d, businessKey=%s, Versuch %d/%d).",
+                        request.messageName(), status, businessKey, attempt, maxAttempts);
                 pause();
                 continue;
             }
             throw new IllegalStateException("Process Engine hat " + request.messageName() + " abgelehnt: HTTP "
                     + status + " (businessKey=" + businessKey + ")");
         }
+    }
+
+    /** Proxy/Gateway meldet die Engine voruebergehend nicht erreichbar. */
+    private static boolean isGatewayFehler(int status) {
+        return status == 502 || status == 503 || status == 504;
     }
 
     private int correlate(CamundaCorrelationRequest request) {

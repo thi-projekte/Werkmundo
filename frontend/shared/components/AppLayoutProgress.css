@@ -13,6 +13,27 @@
   max-width: 100%;
 }
 
+.wm-app-page-frame > .wm-setup-progress > div strong {
+  font-size: 10px;
+}
+
+.wm-app-page-frame > .wm-setup-progress > div small {
+  font-size: 9px;
+}
+
+.wm-app-page-frame > .wm-setup-progress .wm-setup-progress-ring {
+  width: 36px;
+  height: 36px;
+}
+
+.wm-app-page-frame > .wm-setup-progress .wm-setup-progress-ring::after {
+  inset: 3px;
+}
+
+.wm-app-page-frame > .wm-setup-progress .wm-setup-progress-ring strong {
+  font-size: 10px;
+}
+
 @media (min-width: 1024px) {
   /* Dieselben Innenabstaende fuer alle geschuetzten App-Seiten. */
   .shell.wm-app-shell > .shell-content.wm-app-content {

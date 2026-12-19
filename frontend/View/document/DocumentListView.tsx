@@ -1,8 +1,10 @@
 /// <reference path="../../vite-env.d.ts" />
 import "../dashboard/components/dashboard.css";
+import ConfirmationDialog from "./ConfirmationDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Check, Copy, Search, X } from "lucide-react";
+import { Check, Copy, Search, Trash2, X } from "lucide-react";
+import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import {
   getDocumentOffers,
   getInvoices,
@@ -10,6 +12,7 @@ import {
 } from "../../infrastructure/api/documentApi";
 import { getCustomers, type CustomerProfile } from "../../infrastructure/api/userApi";
 import {
+  deleteOffer,
   duplicateOffer,
   getOffer,
   updateOfferDecision,
@@ -86,9 +89,15 @@ function statusLabel(status: string) {
     AENDERUNG_GEWUENSCHT: "Änderung gewünscht",
     ENTWURF: "Entwurf",
     IN_BEARBEITUNG: "In Bearbeitung",
+    NUMMERIERT: "Nummeriert",
   };
 
   return labels[status] ?? status.replace(/_/g, " ");
+}
+
+function invoiceStatus(invoice: InvoiceRecord) {
+  if (invoice.sentAt) return "VERSENDET";
+  return invoice.rechnungsnummer ? "NUMMERIERT" : "ENTWURF";
 }
 
 export function DocumentListView() {
@@ -98,6 +107,9 @@ export function DocumentListView() {
     searchParams.get("tab") === "rechnungen" ? "rechnungen" : "angebote";
 
   const [offers, setOffers] = useState<OfferRecord[]>([]);
+  const [offerToDelete, setOfferToDelete] = useState<OfferRecord | null>(null);
+  const [deletingOffer, setDeletingOffer] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [customers, setCustomers] = useState<CustomerProfile[]>([]);
   const [customersError, setCustomersError] = useState(false);
@@ -193,17 +205,19 @@ export function DocumentListView() {
   const filteredInvoices = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("de");
 
-    return invoices.filter((invoice) =>
-      !query || [
+    return invoices.filter((invoice) => {
+      const matchesQuery = !query || [
         invoice.rechnungsnummer,
         invoice.offerBusinessKey,
         offersByKey.get(invoice.offerBusinessKey)?.title,
         invoice.kundendaten?.vorname,
         invoice.kundendaten?.nachname,
         invoice.kundendaten?.email,
-      ].filter(Boolean).join(" ").toLocaleLowerCase("de").includes(query),
-    );
-  }, [invoices, offersByKey, search]);
+      ].filter(Boolean).join(" ").toLocaleLowerCase("de").includes(query);
+      const matchesStatus = statusFilter === "alle" || invoiceStatus(invoice) === statusFilter;
+      return matchesQuery && matchesStatus;
+    });
+  }, [invoices, offersByKey, search, statusFilter]);
 
   const decisionDialogRef = useRef<HTMLDialogElement>(null);
   const [decisionToConfirm, setDecisionToConfirm] = useState<{
@@ -253,6 +267,23 @@ export function DocumentListView() {
       );
     } finally {
       setPendingDecision(null);
+    }
+  }
+
+  async function removeOfferDraft(offer: OfferRecord) {
+    if (offer.status !== "ENTWURF" || deletingOffer) return;
+
+    setOfferToDelete(null);
+    setDeletingOffer(true);
+    setDeleteError("");
+
+    try {
+      await deleteOffer(offer.businessKey);
+      setOffers((current) => current.filter((item) => item.businessKey !== offer.businessKey));
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Angebot konnte nicht gelöscht werden.");
+    } finally {
+      setDeletingOffer(false);
     }
   }
 
@@ -328,20 +359,31 @@ export function DocumentListView() {
             />
           </label>
 
-          {tab === "angebote" && (
-            <label className="wm-filter-select">
-              <span className="wm-sr-only">Angebote filtern</span>
-              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                <option value="alle">Filter: Alle</option>
-                <option value="ENTWURF">Entwürfe</option>
-                <option value="VERSENDET">Versendet</option>
-                <option value="ERSETZT">Ersetzt</option>
-                <option value="ANGENOMMEN">Angenommen</option>
-                <option value="ABGELEHNT">Abgelehnt</option>
-                <option value="AENDERUNG_GEWUENSCHT">Änderung gewünscht</option>
-              </select>
-            </label>
-          )}
+          <div className="wm-filter-select">
+            <ProfileSelect
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={tab === "angebote"
+                ? [
+                    ["alle", "Alle Angebote"],
+                    ["ENTWURF", "Entwürfe"],
+                    ["VERSENDET", "Versendet"],
+                    ["ERSETZT", "Ersetzt"],
+                    ["ANGENOMMEN", "Angenommen"],
+                    ["ABGELEHNT", "Abgelehnt"],
+                    ["AENDERUNG_GEWUENSCHT", "Änderung gewünscht"],
+                  ]
+                : [
+                    ["alle", "Alle Rechnungen"],
+                    ["ENTWURF", "Entwürfe"],
+                    ["NUMMERIERT", "Nummeriert"],
+                    ["VERSENDET", "Versendet"],
+                  ]}
+              label={tab === "angebote" ? "Angebote filtern" : "Rechnungen filtern"}
+              triggerLabel="Filter"
+              typeahead
+            />
+          </div>
         </div>
 
         {tab === "angebote" && customersError && (
@@ -378,84 +420,84 @@ export function DocumentListView() {
                 : "Noch keine Rechnungen vorhanden."}
           </div>
         ) : tab === "angebote" ? (
-          <ul className="wm-document-items">
-            {filteredOffers.map((offer) => (
-              <li key={offer.businessKey}>
-                <div className="wm-offer-document-row">
-                  <Link
-                    className="wm-offer-document-name"
-                    to={`/angebote/${encodeURIComponent(offer.businessKey)}/bearbeiten`}
+          <div className="wm-doc-table">
+            <div className="wm-doc-head wm-doc-grid-offer" aria-hidden="true">
+              <span>Angebot</span>
+              <span>Kundennr.</span>
+              <span>Angebotsnr.</span>
+              <span>Erstellt</span>
+              <span>Status</span>
+              <span className="wm-doc-right">Betrag</span>
+              <span className="wm-doc-right">Aktionen</span>
+            </div>
+            <ul className="wm-doc-list">
+              {filteredOffers.map((offer) => {
+                const customer = customersById.get(String(offer.customerId));
+                const personName = [customer?.firstName?.trim(), customer?.lastName?.trim()]
+                  .filter(Boolean)
+                  .join(" ");
+                const subtitle = [personName, customer?.companyName?.trim()]
+                  .filter(Boolean)
+                  .join(" · ")
+                  || (offer.customerId ? "Kunde nicht verfügbar" : "Kein Kunde zugeordnet");
+                const rejectionComment = getRejectionComment(offer);
+
+                return (
+                  <li
+                    key={offer.businessKey}
+                    className={`wm-doc-row wm-doc-grid-offer${offer.status === "ABGELEHNT" ? " is-rejected" : ""}`}
                   >
-                    <strong>{offer.title || "Angebot"}</strong>
-                    <small>
-                      {customersById.get(String(offer.customerId))?.companyName?.trim()
-                        || (offer.customerId ? "Kein Unternehmen hinterlegt" : "Kein Kunde zugeordnet")}
-                    </small>
-                  </Link>
-
-                  <span className="wm-offer-document-contact">
-                    <span className="wm-offer-document-meta">
-                      <small>Vorname</small>
-                      <strong>
-                        {customersById.get(String(offer.customerId))?.firstName?.trim() || "–"}
-                      </strong>
-                    </span>
-
-                    <span className="wm-offer-document-meta">
-                      <small>Nachname</small>
-                      <strong>
-                        {customersById.get(String(offer.customerId))?.lastName?.trim() || "–"}
-                      </strong>
-                    </span>
-                  </span>
-
-                  <span className="wm-offer-document-meta">
-                    <small>Angebotsnr.</small>
-                    <strong>{offer.offerNumber || "–"}</strong>
-                  </span>
-
-                  <span className="wm-offer-document-meta">
-                    <small>Erstellt</small>
-                    <strong>{formatDate(offer.createdAt)}</strong>
-                  </span>
-
-                  <span className="wm-offer-document-meta">
-                    <small>Status</small>
-                    <span className={`wm-document-status wm-status-${offer.status.toLowerCase()}`}>
-                      {statusLabel(offer.status)}
-                    </span>
-                    {offer.replacedByOfferBusinessKey && (
+                    <div className="wm-doc-main">
                       <Link
-                        to={`/angebote/${encodeURIComponent(offer.replacedByOfferBusinessKey)}/bearbeiten`}
+                        className="wm-doc-title"
+                        to={`/angebote/${encodeURIComponent(offer.businessKey)}/bearbeiten`}
                       >
-                        Ersatzangebot öffnen
+                        {offer.title || "Angebot"}
                       </Link>
-                    )}
-                    {getRejectionComment(offer) && (
-                      <small className="wm-offer-customer-comment">
-                        Kundenkommentar: {getRejectionComment(offer)}
-                      </small>
-                    )}
-                  </span>
+                      <span className="wm-doc-sub">
+                        {subtitle}
+                        {offer.replacedByOfferBusinessKey && (
+                          <>
+                            {" · "}
+                            <Link
+                              className="wm-doc-sublink"
+                              to={`/angebote/${encodeURIComponent(offer.replacedByOfferBusinessKey)}/bearbeiten`}
+                            >
+                              Ersatzangebot öffnen
+                            </Link>
+                          </>
+                        )}
+                      </span>
+                    </div>
 
-                  <span className="wm-offer-document-summary">
-                    <span className="wm-offer-document-meta wm-offer-document-amount">
-                      <small>Betrag</small>
-                      <strong className="wm-document-amount">
-                        {formatGrossPrice(offer.gesamtPreis)}
-                      </strong>
+                    <span className="wm-doc-cell" data-label="Kundennr.">
+                      {customer?.customerNumber?.replace(/^KD-(\d+)-(\d+)$/, "$1$2") || "–"}
+                    </span>
+                    <span className="wm-doc-cell" data-label="Angebotsnr.">
+                      {offer.offerNumber || "–"}
+                    </span>
+                    <span className="wm-doc-cell" data-label="Erstellt">
+                      {formatDate(offer.createdAt)}
+                    </span>
+                    <span className="wm-doc-cell" data-label="Status">
+                      <span className={`wm-document-status wm-status-${offer.status.toLowerCase()}`}>
+                        {statusLabel(offer.status)}
+                      </span>
+                    </span>
+                    <span className="wm-doc-cell wm-doc-amount" data-label="Betrag">
+                      {formatGrossPrice(offer.gesamtPreis)}
                     </span>
 
-                    <span className="wm-offer-document-actions">
+                    <span className="wm-doc-actions">
                       <button
                         type="button"
-                        className="wm-offer-decision"
+                        className="wm-offer-decision wm-offer-decision-duplicate"
                         title="Angebot duplizieren"
                         aria-label={`${offer.title || "Angebot"} duplizieren`}
                         disabled={duplicatingOffer !== null}
                         onClick={() => void createOfferDuplicate(offer)}
                       >
-                        <Copy size={16} aria-hidden="true" />
+                        <Copy size={15} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -468,88 +510,114 @@ export function DocumentListView() {
                         }
                         onClick={() => openDecisionDialog(offer, "ANGENOMMEN")}
                       >
-                        <Check size={17} aria-hidden="true" />
+                        <Check size={16} aria-hidden="true" />
                       </button>
-
-                      {["ENTWURF", "VERSENDET", "ANGENOMMEN"].includes(offer.status) && (
-                        <button
-                          type="button"
-                          className="wm-offer-decision wm-offer-decision-reject"
-                          title="Als abgelehnt markieren"
-                          aria-label={`${offer.title || "Angebot"} als abgelehnt markieren`}
-                          disabled={pendingDecision !== null}
-                          onClick={() => openDecisionDialog(offer, "ABGELEHNT")}
-                        >
-                          <X size={17} aria-hidden="true" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="wm-offer-decision wm-offer-decision-reject"
+                        title="Als abgelehnt markieren"
+                        aria-label={`${offer.title || "Angebot"} als abgelehnt markieren`}
+                        disabled={
+                          pendingDecision !== null
+                          || !["ENTWURF", "VERSENDET", "ANGENOMMEN"].includes(offer.status)
+                        }
+                        onClick={() => openDecisionDialog(offer, "ABGELEHNT")}
+                      >
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="wm-offer-decision wm-offer-decision-reject wm-offer-decision-delete"
+                        title={offer.status === "ENTWURF" ? "Entwurf löschen" : "Nur Entwürfe können gelöscht werden"}
+                        aria-label={`${offer.title || "Angebot"} löschen`}
+                        disabled={deletingOffer || offer.status !== "ENTWURF"}
+                        onClick={() => {
+                          setDeleteError("");
+                          setOfferToDelete(offer);
+                        }}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
                     </span>
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
+
+                    {rejectionComment && (
+                      <p className="wm-doc-comment">Kundenkommentar: {rejectionComment}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         ) : (
-          <ul className="wm-document-items">
-            {filteredInvoices.map((invoice) => {
-              const offer = offersByKey.get(invoice.offerBusinessKey);
-              const customer = offer
-                ? customersById.get(String(offer.customerId))
-                : undefined;
+          <div className="wm-doc-table">
+            <div className="wm-doc-head wm-doc-grid-invoice" aria-hidden="true">
+              <span>Rechnung</span>
+              <span>Kundennr.</span>
+              <span>Rechnungsnr.</span>
+              <span>Erstellt</span>
+              <span>Status</span>
+              <span className="wm-doc-right">Betrag</span>
+            </div>
+            <ul className="wm-doc-list">
+              {filteredInvoices.map((invoice) => {
+                const offer = offersByKey.get(invoice.offerBusinessKey);
+                const status = invoiceStatus(invoice);
+                const customer = offer
+                  ? customersById.get(String(offer.customerId))
+                  : undefined;
+                const subtitle = [invoiceCustomerLabel(invoice), customer?.companyName?.trim()]
+                  .filter(Boolean)
+                  .join(" · ");
 
-              return (
-                <li key={invoice.id}>
-                  <div className="wm-offer-document-row">
-                    <Link
-                      className="wm-offer-document-name"
-                      to={`/rechnungen/${invoice.id}/bearbeiten`}
-                    >
-                      <strong>{offer?.title || `Rechnung ${invoice.rechnungsnummer}`}</strong>
-                      <small>{customer?.companyName?.trim() || invoiceCustomerLabel(invoice)}</small>
-                    </Link>
+                return (
+                  <li key={invoice.id} className="wm-doc-row wm-doc-grid-invoice">
+                    <div className="wm-doc-main">
+                      <Link className="wm-doc-title" to={`/rechnungen/${invoice.id}/bearbeiten`}>
+                        {offer?.title || `Rechnung ${invoice.rechnungsnummer ?? ""}`.trim()}
+                      </Link>
+                      <span className="wm-doc-sub">{subtitle}</span>
+                    </div>
 
-                    <span className="wm-offer-document-contact">
-                      <span className="wm-offer-document-meta">
-                        <small>Vorname</small>
-                        <strong>{invoice.kundendaten?.vorname || customer?.firstName || "–"}</strong>
-                      </span>
-
-                      <span className="wm-offer-document-meta">
-                        <small>Nachname</small>
-                        <strong>{invoice.kundendaten?.nachname || customer?.lastName || "–"}</strong>
-                      </span>
+                    <span className="wm-doc-cell" data-label="Kundennr.">
+                      {customer?.customerNumber?.replace(/^KD-(\d+)-(\d+)$/, "$1$2") || "–"}
                     </span>
-
-                    <span className="wm-offer-document-meta">
-                      <small>Rechnungsnr.</small>
-                      <strong>{invoice.rechnungsnummer || "–"}</strong>
+                    <span className="wm-doc-cell" data-label="Rechnungsnr.">
+                      {invoice.rechnungsnummer || "–"}
                     </span>
-
-                    <span className="wm-offer-document-meta">
-                      <small>Erstellt</small>
-                      <strong>{formatDate(invoice.createdAt)}</strong>
+                    <span className="wm-doc-cell" data-label="Erstellt">
+                      {formatDate(invoice.createdAt)}
                     </span>
-
-                    <span className="wm-offer-document-meta">
-                      <small>Status</small>
-                      <span className="wm-document-status">
-                        {invoice.sentAt ? "Versendet" : invoice.rechnungsnummer ? "Nummeriert" : "Entwurf"}
+                    <span className="wm-doc-cell" data-label="Status">
+                      <span className={`wm-document-status wm-status-${status.toLowerCase()}`}>
+                        {statusLabel(status)}
                       </span>
                     </span>
-
-                    <span className="wm-offer-document-meta" style={{ textAlign: "right" }}>
-                      <small>Betrag</small>
-                      <strong className="wm-document-amount">
-                        {formatGrossPrice(invoice.gesamtPreis)}
-                      </strong>
+                    <span className="wm-doc-cell wm-doc-amount" data-label="Betrag">
+                      {formatGrossPrice(invoice.gesamtPreis)}
                     </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </section>
+
+      {deleteError && (
+        <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">
+          {deleteError}
+        </p>
+      )}
+
+      {offerToDelete && (
+        <ConfirmationDialog
+          title="Angebotsentwurf löschen?"
+          description={`„${offerToDelete.title || "Angebot"}“ wird endgültig gelöscht.`}
+          confirmLabel="Löschen"
+          onCancel={() => setOfferToDelete(null)}
+          onConfirm={() => void removeOfferDraft(offerToDelete)}
+        />
+      )}
 
       <dialog
         ref={decisionDialogRef}

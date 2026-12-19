@@ -1,4 +1,4 @@
-import { authorizedFetch, authorizedJson } from "../http/apiClient";
+import { ApiError, authorizedFetch, authorizedJson } from "../http/apiClient";
 import {
   formatHourlyRate,
   parseHourlyRate,
@@ -7,6 +7,7 @@ import {
 
 export type CustomerProfile = {
   id: number;
+  customerNumber?: string;
   email: string;
   firstName?: string;
   lastName?: string;
@@ -23,16 +24,23 @@ export type CustomerProfile = {
   country?: string;
 };
 
-export type CustomerInput = Omit<CustomerProfile, "id">;
+export type CustomerInput = Omit<CustomerProfile, "id" | "customerNumber">;
 
 export type UserProfile = {
   taxNumber?: string;
   vatId?: string;
+  vatTreatment?: string;
+  taxIdType?: string;
+  invoicePrefix?: string;
+  invoiceEmail?: string;
+  paymentTerms?: string;
   id: number;
   email: string;
   firstName?: string;
   lastName?: string;
   companyName?: string;
+  legalForm?: string;
+  industry?: string;
   street?: string;
   houseNumber?: string;
   zipCode?: string;
@@ -40,9 +48,33 @@ export type UserProfile = {
   country?: string;
   companyEmail?: string;
   companyPhoneNumber?: string;
+  accountHolder?: string;
+  iban?: string;
   roles?: string[];
   profilePictureUrl?: string;
 };
+
+export type CompanyDataUpdate = Partial<Pick<UserProfile,
+  | "companyName"
+  | "legalForm"
+  | "industry"
+  | "companyEmail"
+  | "companyPhoneNumber"
+  | "street"
+  | "houseNumber"
+  | "zipCode"
+  | "city"
+  | "country"
+  | "vatId"
+  | "taxNumber"
+  | "vatTreatment"
+  | "taxIdType"
+  | "invoicePrefix"
+  | "invoiceEmail"
+  | "paymentTerms"
+  | "accountHolder"
+  | "iban"
+>>;
 
 // Basis inkl. /api/users (siehe .env.example und Dockerfile.frontend)
 const userServiceUrl =
@@ -51,6 +83,37 @@ const customersUrl = `${userServiceUrl}/customers`;
 
 export function getCurrentUser(): Promise<UserProfile> {
   return authorizedJson<UserProfile>(`${userServiceUrl}/me`);
+}
+
+async function throwApiResponseError(response: Response): Promise<never> {
+  const body = (await response.text()).trim();
+  let message = `HTTP ${response.status}`;
+  if (body && !/<(?:!doctype|html|head|body|center)\b/i.test(body)) {
+    try {
+      const payload: unknown = JSON.parse(body);
+      if (typeof payload === "string") {
+        message = payload.slice(0, 180);
+      } else if (payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string") {
+        message = payload.message.slice(0, 180);
+      } else if (!body.startsWith("{") && !body.startsWith("[")) {
+        message = body.slice(0, 180);
+      }
+    } catch {
+      message = body.slice(0, 180);
+    }
+  }
+  throw new ApiError(message, response.status);
+}
+
+export async function saveCompanyData(data: CompanyDataUpdate): Promise<void> {
+  const response = await authorizedFetch(`${userServiceUrl}/company`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    throw new ApiError(`HTTP ${response.status}`, response.status);
+  }
 }
 
 export async function uploadProfilePicture(file: File): Promise<string> {
@@ -110,7 +173,9 @@ export async function saveContactName(contact: string): Promise<void> {
 }
 
 export async function getLaborRates(): Promise<Employee[]> {
-  const data = await authorizedJson<LaborRatesResponse>(`${userServiceUrl}/profile/labor-rates`);
+  const response = await authorizedFetch(`${userServiceUrl}/profile/labor-rates`);
+  if (!response.ok) await throwApiResponseError(response);
+  const data = (await response.json()) as LaborRatesResponse;
   return (data.verrechnungssaetze ?? []).map((satz) => ({
     group: satz.gruppe,
     hourlyRate: formatHourlyRate(satz.stundensatz),
@@ -127,11 +192,12 @@ export async function saveLaborRates(employees: Employee[]): Promise<void> {
       }
       return { gruppe: employee.group.trim(), stundensatz };
     });
-  await authorizedJson<LaborRatesResponse>(`${userServiceUrl}/profile/labor-rates`, {
+  const response = await authorizedFetch(`${userServiceUrl}/profile/labor-rates`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ verrechnungssaetze }),
   });
+  if (!response.ok) await throwApiResponseError(response);
 }
 
 export function getCustomers(): Promise<CustomerProfile[]> {

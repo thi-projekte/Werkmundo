@@ -157,4 +157,50 @@ class MegaLlmAdapterTest {
         assertThrows(LlmException.class, () -> adapter(client, "primaer", "fallback").complete("sys", "user"));
         Mockito.verify(client, Mockito.times(1)).complete(Mockito.anyString(), Mockito.any(ChatRequest.class));
     }
+
+    @Test
+    void haengendesPrimaermodell_fallbackLaeuftParallelUndGewinnt() {
+        java.util.concurrent.CountDownLatch freigabe = new java.util.concurrent.CountDownLatch(1);
+        MegaLlmClient client = Mockito.mock(MegaLlmClient.class);
+        Mockito.when(client.complete(Mockito.anyString(), Mockito.any(ChatRequest.class))).thenAnswer(inv -> {
+            ChatRequest req = inv.getArgument(1);
+            if ("primaer".equals(req.model())) {
+                freigabe.await(5, java.util.concurrent.TimeUnit.SECONDS);   // haengt
+                return ok("zu spaet");
+            }
+            return ok("OK vom Fallback");
+        });
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newCachedThreadPool();
+        try {
+            MegaLlmAdapter a = new MegaLlmAdapter(client, Optional.of("k"), "primaer", Optional.of("fallback"), 1, pool, 100);
+            long start = System.nanoTime();
+            assertEquals("OK vom Fallback", a.complete("sys", "user"));
+            org.junit.jupiter.api.Assertions.assertTrue((System.nanoTime() - start) / 1_000_000 < 3000);
+            // Das haengende Modell kommt beim naechsten Aufruf zuletzt dran.
+            assertEquals(List.of("fallback", "primaer"), a.modelsInTryOrder());
+        } finally {
+            freigabe.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void langsamesAberGueltigesPrimaermodell_gewinntWennFallbackScheitert() {
+        MegaLlmClient client = Mockito.mock(MegaLlmClient.class);
+        Mockito.when(client.complete(Mockito.anyString(), Mockito.any(ChatRequest.class))).thenAnswer(inv -> {
+            ChatRequest req = inv.getArgument(1);
+            if ("primaer".equals(req.model())) {
+                Thread.sleep(400);
+                return ok("OK vom Primaermodell");
+            }
+            return status(503);
+        });
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newCachedThreadPool();
+        try {
+            MegaLlmAdapter a = new MegaLlmAdapter(client, Optional.of("k"), "primaer", Optional.of("fallback"), 1, pool, 100);
+            assertEquals("OK vom Primaermodell", a.complete("sys", "user"));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }
