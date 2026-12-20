@@ -54,11 +54,15 @@ export const CustomerPicker = ({ id, customers, loading, value, invalid, onChang
 
   useEffect(() => {
     if (!open) return;
-    const close = (event: MouseEvent) => {
+    const close = (event: Event) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("pointerdown", close, true);
+    document.addEventListener("focusin", close);
+    return () => {
+      document.removeEventListener("pointerdown", close, true);
+      document.removeEventListener("focusin", close);
+    };
   }, [open]);
 
   const openList = () => {
@@ -80,6 +84,7 @@ export const CustomerPicker = ({ id, customers, loading, value, invalid, onChang
       return;
     }
     if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") event.preventDefault();
       setOpen(false);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -127,7 +132,7 @@ export const CustomerPicker = ({ id, customers, loading, value, invalid, onChang
         aria-controls={listId}
         aria-invalid={invalid}
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
-        onClick={() => (open ? setOpen(false) : openList())}
+        onClick={(event) => { event.currentTarget.focus(); open ? setOpen(false) : openList(); }}
         onKeyDown={onKeyDown}
       >
         {selected ? (
@@ -160,7 +165,6 @@ export const CustomerPicker = ({ id, customers, loading, value, invalid, onChang
                     isSelected ? " is-selected" : ""
                   }`}
                   onMouseEnter={() => setActive(index)}
-                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(o)}
                 >
                   {renderContent(o)}

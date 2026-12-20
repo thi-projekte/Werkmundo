@@ -10,6 +10,7 @@ export function ProfileSelect({ value, onChange, options, label, required = fals
   const [open, setOpen] = useState(false);
   const pendingFocus = useRef<string | null>(null);
   const id = useId();
+  const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const choose = (next: string) => { onChange(next); setOpen(false); trigger.current?.focus(); };
@@ -20,7 +21,32 @@ export function ProfileSelect({ value, onChange, options, label, required = fals
     pendingFocus.current = null;
     (buttons.find(button => pending !== null && button.dataset.value === pending) ?? buttons.find(button => button.getAttribute("aria-selected") === "true") ?? buttons[0])?.focus();
   }, [open]);
-  return <span className="wm-custom-select" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }} onKeyDown={event => {
+  // Do not close on blur: Safari may blur a focused option before delivering
+  // the click on another button, with relatedTarget === null.
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeOutside, true);
+    document.addEventListener("focusin", closeOutside);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside, true);
+      document.removeEventListener("focusin", closeOutside);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  return <span ref={root} className={`wm-custom-select${open ? " is-open" : ""}`} onKeyDown={event => {
+    if (disabled) return;
+    // Return focus to the trigger before native Tab navigation so the
+    // removed option does not leave keyboard focus stranded in the document.
+    if (event.key === "Tab" && open) { trigger.current?.focus(); setOpen(false); return; }
     if (event.key === "Escape") { event.preventDefault(); setOpen(false); trigger.current?.focus(); }
     if (typeahead && /^\p{L}$/u.test(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey && !event.nativeEvent.isComposing) {
       const prefix = event.key.normalize("NFC").toLocaleLowerCase("de");
@@ -35,7 +61,7 @@ export function ProfileSelect({ value, onChange, options, label, required = fals
     if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); if (!open) { setOpen(true); return; } const buttons = Array.from(menu.current?.querySelectorAll("button") ?? []); const i = buttons.indexOf(document.activeElement as HTMLButtonElement); if (buttons.length) buttons[i < 0 ? (event.key === "ArrowDown" ? 0 : buttons.length - 1) : (i + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus(); }
   }}>
     {required && <select className="wm-select-validation" tabIndex={-1} aria-hidden="true" required value={value} onChange={() => {}} onInvalid={() => trigger.current?.focus()}>{placeholder !== undefined && !options.some(([v]) => v === "") && <option value="">{placeholder}</option>}{options.map(([v, text]) => <option key={v} value={v} disabled={onboarding && v === ""}>{text}</option>)}</select>}
-    <button ref={trigger} className="wm-select-trigger" type="button" aria-label={label + ": " + displayLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={id} disabled={disabled} onClick={() => setOpen(v => !v)}><span className={isPlaceholder ? "wm-select-value wm-select-placeholder" : "wm-select-value"}>{triggerText}</span><ChevronDown size={16} aria-hidden="true"/></button>
+    <button ref={trigger} className="wm-select-trigger" type="button" aria-label={label + ": " + displayLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled} onClick={() => { trigger.current?.focus(); setOpen(v => !v); }}><span className={isPlaceholder ? "wm-select-value wm-select-placeholder" : "wm-select-value"}>{triggerText}</span><ChevronDown size={16} aria-hidden="true"/></button>
     {open && <div ref={menu} id={id} className="wm-select-menu" role="listbox" aria-label={label}>{visibleOptions.map(([v, text]) => <button key={v} data-value={v} type="button" role="option" aria-selected={v === value} onClick={() => choose(v)}><span>{text}</span>{v === value && <Check size={15} aria-hidden="true"/>}</button>)}</div>}
   </span>;
 }

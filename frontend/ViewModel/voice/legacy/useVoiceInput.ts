@@ -10,6 +10,9 @@ export const MAX_RECORDING_MS = 20 * 60 * 1000;
 
 export const useVoiceInput = () => {
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingError, setRecordingError] = useState("");
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
   const [volume, setVolume] = useState(0);
   const [transcript, setTranscript] = useState("");
   // Es gibt genau EINE Tonspur – neue Abschnitte werden hinten angehängt.
@@ -40,7 +43,7 @@ export const useVoiceInput = () => {
 
   const buildBlob = () =>
     new Blob(chunksRef.current, {
-      type: mediaRecorderRef.current?.mimeType || "audio/webm",
+      type: mediaRecorderRef.current?.mimeType || chunksRef.current.find(chunk => chunk.type)?.type || "audio/webm",
     });
 
   const updateAudioUrl = () => {
@@ -89,38 +92,68 @@ export const useVoiceInput = () => {
   };
 
   const start = async () => {
-    setState("recording");
-    const stream = await startMicrophone();
-    streamRef.current = stream;
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    setRecordingError("");
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        throw new Error("Die Audioaufnahme benötigt einen unterstützten Browser und eine sichere Verbindung (HTTPS oder localhost).");
+      }
+      // Create/resume the audio context in the user's click handler (Safari activation).
+      const audioContext = new AudioContext();
+      audioContextRef.current = audioContext;
+      const resumeContext = audioContext.resume().catch(() => undefined);
+      const stream = await startMicrophone();
+      streamRef.current = stream;
+      void resumeContext;
 
-    // Audio-Visualisierung (bleibt über Pausen hinweg bestehen)
-    const audioContext = new AudioContext();
-    const analyser = audioContext.createAnalyser();
-    audioContext.createMediaStreamSource(stream).connect(analyser);
-    analyser.fftSize = 256;
-    audioContextRef.current = audioContext;
-    analyserRef.current = analyser;
-    startVisualisation();
+      const analyser = audioContext.createAnalyser();
+      audioContext.createMediaStreamSource(stream).connect(analyser);
+      analyser.fftSize = 256;
+      analyserRef.current = analyser;
 
-    // EIN MediaRecorder für die gesamte Aufnahme. 48 kbit/s Opus: deutlich
-    // verständlicher als 32 kbit/s, 20 Minuten bleiben bei ~7 MB.
-    const mediaRecorder = new MediaRecorder(stream, {
-      audioBitsPerSecond: 48000,
-    });
-    mediaRecorderRef.current = mediaRecorder;
-    chunksRef.current = [];
-    recordedMsRef.current = 0;
-    setElapsedMs(0);
+      // Choose a supported recording format, including MP4/AAC for Safari.
+      const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"]
+        .find(type => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(type));
+      let mediaRecorder: MediaRecorder;
+      try {
+        mediaRecorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 48000 });
+      } catch {
+        mediaRecorder = new MediaRecorder(stream);
+      }
+      mediaRecorderRef.current = mediaRecorder;
+      chunksRef.current = [];
+      recordedMsRef.current = 0;
+      setElapsedMs(0);
 
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) chunksRef.current.push(e.data);
-      // Im Pausenzustand den einen Player mit der bisherigen Tonspur aktualisieren
-      if (mediaRecorder.state === "paused") updateAudioUrl();
-    };
-
-    mediaRecorder.start();
-    startTimer();
-    setIsRecording(true);
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+        if (mediaRecorder.state === "paused") updateAudioUrl();
+      };
+      mediaRecorder.start();
+      startVisualisation();
+      startTimer();
+      setIsRecording(true);
+      setState("recording");
+    } catch (error) {
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      mediaRecorderRef.current = null;
+      const context = audioContextRef.current;
+      if (context && context.state !== "closed") void context.close().catch(() => undefined);
+      audioContextRef.current = null;
+      analyserRef.current = null;
+      stopVisualisation();
+      setState("idle");
+      setIsRecording(false);
+      setRecordingError(error instanceof Error ? error.message : "Mikrofon konnte nicht gestartet werden.");
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
+    }
   };
 
   // Aufnahme pausieren: Recorder läuft weiter, es entsteht KEINE neue Tonspur
@@ -203,7 +236,9 @@ export const useVoiceInput = () => {
     }
 
     const data = await response.json();
-    return data.transkript as string;
+    const text = typeof data.transkript === "string" ? data.transkript.trim() : "";
+    if (!text) throw new Error("Keine Sprache erkannt. Bitte prüfe die Aufnahme oder verwende die Texteingabe.");
+    return text;
   };
 
   const toggle = () => {
@@ -233,6 +268,7 @@ export const useVoiceInput = () => {
 
     setState("idle");
     setIsRecording(false);
+    setRecordingError("");
     setTranscript("");
     setElapsedMs(0);
     setAudioUrl((prev) => {
@@ -250,6 +286,8 @@ export const useVoiceInput = () => {
 
   return {
     isRecording,
+    starting,
+    recordingError,
     volume,
     toggle,
     transcript,

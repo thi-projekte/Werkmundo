@@ -64,6 +64,8 @@ export const HomeView = () => {
 
   const {
     volume,
+    starting,
+    recordingError,
     toggle,
     audioUrl,
     elapsedMs,
@@ -150,6 +152,7 @@ export const HomeView = () => {
 
     try {
       const speechSnippet = await transcribeAudio();
+      setTranscript(speechSnippet);
       if (saveAsDraft) {
         await speichereEntwurf(speechSnippet);
       } else if (selectedCustomer !== null) {
@@ -302,6 +305,7 @@ export const HomeView = () => {
               className="wm-mic-trigger"
               type="button"
               onClick={toggle}
+              disabled={starting}
               aria-label={state === "recording" ? "Aufnahme pausieren" : "Aufnahme starten"}
               style={{ transform: `scale(${1 + volume / 500})` }}
             >
@@ -316,6 +320,7 @@ export const HomeView = () => {
                 ? "Ich höre zu … Tippe auf || um die Aufnahme zu pausieren."
                 : "Tippe auf das Mikrofon, um deine Aufnahme zu starten."}
             </p>
+            {recordingError && <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{recordingError}</p>}
             {state === "recording" && (
               <p className="wm-recording-timer" aria-live="off">
                 {formatTime(elapsedMs)} / {formatTime(MAX_RECORDING_MS)}

@@ -22,6 +22,7 @@ body:has(.werkmundo) {
 #root:has(.werkmundo) {
   width: 100%;
   max-width: none;
+  min-height: 100vh;
   min-height: 100svh;
   margin: 0;
   border: 0;
@@ -36,6 +37,7 @@ body:has(.werkmundo) {
 }
 
 .werkmundo {
+  min-height: 100vh;
   min-height: 100svh;
   display: flex;
   flex-direction: column;
@@ -427,6 +429,7 @@ body:has(.werkmundo) {
 
 .wm-setup-layout {
   flex: 1;
+  min-height: calc(100vh - 74px);
   min-height: calc(100svh - 74px);
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
@@ -435,6 +438,7 @@ body:has(.werkmundo) {
 }
 
 .wm-setup-sidebar {
+  min-height: calc(100vh - 74px);
   min-height: calc(100svh - 74px);
   padding: 48px 28px 28px;
   border-radius: 0 25px 0 0;
@@ -1207,6 +1211,7 @@ body:has(.werkmundo) {
 
 /* Ergänzungen für die Kundenfilter; das bisherige Dashboard-CSS bleibt bestehen. */
 .wm-customer-filter-trigger {
+  -webkit-appearance: none;
   appearance: none;
   cursor: pointer;
   font: inherit;
@@ -1288,6 +1293,7 @@ body:has(.werkmundo) {
 /* Einheitliche Dropdown-Farben in allen drei Einrichtungsschritten. */
 .wm-setup-card .wm-form-grid select,
 .wm-setup-card .wm-employee-row select {
+  -webkit-appearance: none;
   appearance: none;
   background-color: #f8f8f8;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23291741' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");

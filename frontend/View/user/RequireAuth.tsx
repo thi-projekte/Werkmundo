@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import keycloak, { initKeycloak, isKeycloakConfigured } from "../../infrastructure/auth/keycloakClient";
 
+import { ensureApplicationRoles } from "../../infrastructure/auth/applicationSession";
+
 type RequireAuthProps = {
   children: ReactNode;
 };
@@ -18,12 +20,13 @@ export function RequireAuth({ children }: RequireAuthProps) {
     let active = true;
 
     void initKeycloak()
-      .then((authenticated) => {
+      .then(async (authenticated) => {
         if (!active) return;
         if (!authenticated) {
           return keycloak.login({ redirectUri: window.location.href });
         }
-        setReady(true);
+        await ensureApplicationRoles();
+        if (active) setReady(true);
       })
       .catch((authError: unknown) => {
         if (!active) return;

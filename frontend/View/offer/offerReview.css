@@ -264,6 +264,7 @@
 .wm-offer-send-dialog {
   box-sizing: border-box;
   width: min(100% - 2rem, 36rem);
+  max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
   padding: clamp(1rem, 3vw, 2rem);
   border: 1px solid #e4ddec;

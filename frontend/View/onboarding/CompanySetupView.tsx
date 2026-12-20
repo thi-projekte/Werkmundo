@@ -1,5 +1,6 @@
 import { BriefcaseBusiness } from "lucide-react";
 import type { FormEvent } from "react";
+import { companyLegalForms, companyTrades, withExistingCompanyOption } from "../../Model/onboarding/setupForms";
 import { ProfileSelect } from "../dashboard/components/ProfileSelect";
 import "../dashboard/components/dashboard.css";
 import { SetupLayout } from "../shared/WerkmundoShell";
@@ -29,8 +30,8 @@ export function CompanySetupView() {
           <h2><BriefcaseBusiness aria-hidden="true" />Dein Unternehmen</h2>
           <div className="wm-form-grid wm-form-grid-three">
             <label>Firmenname*<input required value={form.companyName} onChange={(event) => updateField("companyName", event.target.value)} placeholder="z. B. Max Mustermann GmbH" /></label>
-            <label>Rechtsform*<ProfileSelect onboarding required value={form.legalForm} onChange={(value) => updateField("legalForm", value)} label="Rechtsform" options={[["", "Bitte auswählen"], ["Einzelunternehmen", "Einzelunternehmen"], ["GbR", "GbR"], ["GmbH", "GmbH"], ["UG", "UG"], ["Sonstige", "Sonstige"]]} /></label>
-            <label>Branche/Gewerk*<ProfileSelect onboarding required value={form.trade} onChange={(value) => updateField("trade", value)} label="Branche/Gewerk" options={[["", "Bitte auswählen"], ["Elektro", "Elektro"], ["Sanitär & Heizung", "Sanitär & Heizung"], ["Schreinerei", "Schreinerei"], ["Maler", "Maler"], ["Sonstiges", "Sonstiges"]]} /></label>
+            <label>Rechtsform*<ProfileSelect onboarding required value={form.legalForm} onChange={(value) => updateField("legalForm", value)} label="Rechtsform" options={withExistingCompanyOption(companyLegalForms, form.legalForm)} /></label>
+            <label>Branche/Gewerk*<ProfileSelect onboarding required value={form.trade} onChange={(value) => updateField("trade", value)} label="Branche/Gewerk" options={withExistingCompanyOption(companyTrades, form.trade)} /></label>
             <label>Geschäftliche E-Mail*<input type="email" required value={form.email} onChange={(event) => updateField("email", event.target.value)} placeholder="kontakt@deinefirma.de" /></label>
             <label>Ansprechpartner*<input required value={form.contact} onChange={(event) => updateField("contact", event.target.value)} placeholder="Vorname Nachname" /></label>
             <label>Geschäftliche Telefonnummer (optional)<input type="tel" value={form.phone} onChange={(event) => updateField("phone", event.target.value)} placeholder="+49 89 123456" /></label>

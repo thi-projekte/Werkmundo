@@ -7,6 +7,7 @@ import { getCurrentUser, getLaborRates, getProfilePicturePreview, saveCompanyDat
 import { ApiError } from "../../infrastructure/http/apiClient";
 import {
   COMPANY_SETUP_STORAGE_KEY,
+  companyLegalForms, companyTrades, withExistingCompanyOption,
   INVOICE_SETUP_STORAGE_KEY,
   initialCompanySetup,
   initialInvoiceSetup,
@@ -469,8 +470,8 @@ export function ProfileView() {
                   <div className="wm-section-heading"><h2><BriefcaseBusiness size={17} aria-hidden="true" />Dein Unternehmen</h2><button className="wm-add-button" type="button" onClick={cancelCompanyEdit} aria-expanded={true} aria-label="Unternehmensbearbeitung schließen" title="Ungespeicherte Änderungen verwerfen und schließen"><Minus size={19} /></button></div>
                   <div className="wm-profile-data-grid">
                     <label>Firmenname<input value={company.companyName} onChange={(event) => updateCompany("companyName", event.target.value)} /></label>
-                    <label>Rechtsform<input value={company.legalForm} onChange={(event) => updateCompany("legalForm", event.target.value)} /></label>
-                    <label>Branche/Gewerk<input value={company.trade} onChange={(event) => updateCompany("trade", event.target.value)} /></label>
+                    <label>Rechtsform<ProfileSelect label="Rechtsform" value={company.legalForm} onChange={(value) => updateCompany("legalForm", value)} options={withExistingCompanyOption(companyLegalForms, company.legalForm)} /></label>
+                    <label>Branche/Gewerk<ProfileSelect label="Branche/Gewerk" value={company.trade} onChange={(value) => updateCompany("trade", value)} options={withExistingCompanyOption(companyTrades, company.trade)} /></label>
                     <label>Geschäftliche E-Mail<input type="email" value={company.email} onChange={(event) => updateCompany("email", event.target.value)} /></label>
                     <label>Ansprechpartner<input value={company.contact} onChange={(event) => updateCompany("contact", event.target.value)} /></label>
                     <label>Telefonnummer<input type="tel" value={company.phone} onChange={(event) => updateCompany("phone", event.target.value)} /></label>
