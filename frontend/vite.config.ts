@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+
   server: {
     proxy: {
       "/svc/offer": {
@@ -15,6 +16,10 @@ export default defineConfig({
       },
     },
   },
-  // Keep the production bundle compatible with Safari 15.4+ (including iOS).
-  build: { target: ["es2020", "chrome87", "edge88", "firefox78", "safari15.4"], cssTarget: "safari15.4" },
+
+  // Safari compatibility (including iOS).
+  build: {
+    target: ["es2020", "chrome87", "edge88", "firefox78", "safari15.4"],
+    cssTarget: "safari15.4",
+  },
 });
