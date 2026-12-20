@@ -83,7 +83,7 @@ const POSITION_UNITS: [string, string][] = [
 ];
 
 function positionUnitValue(unit: string): string {
-  return !unit || unit === "Stück" ? "Stk." : unit;
+  return !unit || unit === "Stück" || unit === "Stk" ? "Stk." : unit;
 }
 
 function positionUnitOptions(unit: string): [string, string][] {
