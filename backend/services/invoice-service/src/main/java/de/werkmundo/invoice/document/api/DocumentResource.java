@@ -269,6 +269,25 @@ public class DocumentResource {
                 attemptId, request.resend())).build();
     }
 
+    @POST
+    @Path("/offers/{documentId}/pdf-access")
+    public java.util.Map<String, UUID> grantStoredOfferPdfAccess(@PathParam("documentId") String documentId) {
+        requireReference(documentId);
+        if (!postgresDocuments.isResolvable()) {
+            throw new ServiceUnavailableException("Offer PDF sharing is not configured");
+        }
+        PostgresDocumentRepository documents = postgresDocuments.get();
+        documents.findByIdAndOwner(documentId, ownerId())
+                .filter(document -> document.type() == DocumentType.OFFER)
+                .orElseThrow(() -> new NotFoundException("Offer PDF was not found"));
+        UUID accessKey = documents.findOfferPdfAccessKey(documentId).orElseGet(() -> {
+            UUID newKey = UUID.randomUUID();
+            documents.grantOfferPdfAccess(documentId, newKey);
+            return newKey;
+        });
+        return java.util.Map.of("accessKey", accessKey);
+    }
+
     @GET
     @Path("/offer-pdfs/{accessKey}")
     @PermitAll

@@ -328,6 +328,70 @@
   box-shadow: 0 16px 48px #29174126;
 }
 
+.wm-send-copy-check {
+  color: #207d48;
+  margin-left: 6px;
+  flex-shrink: 0;
+}
+
+.wm-offer-mail-actions.wm-send-pdf-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.wm-send-pdf-actions .wm-button {
+  min-width: 0;
+  padding-inline: 8px;
+  text-align: center;
+  white-space: normal;
+}
+
+.wm-send-channel-options {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wm-send-channel-options .wm-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 8px;
+}
+
+.wm-send-whatsapp-icon {
+  display: grid;
+  place-items: center;
+  color: #207d48;
+}
+
+.wm-send-whatsapp-icon svg {
+  grid-area: 1 / 1;
+}
+
+.wm-send-message {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.wm-send-message textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid #d5d4d8;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.wm-offer-mail-actions {
+  flex-wrap: wrap;
+}
+
 .wm-offer-mail-dialog::backdrop {
   background: #29174166;
 }
