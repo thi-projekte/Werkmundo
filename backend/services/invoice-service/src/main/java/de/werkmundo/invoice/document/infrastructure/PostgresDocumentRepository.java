@@ -337,6 +337,11 @@ public class PostgresDocumentRepository implements DocumentRepository {
         }
     }
 
+    public Optional<UUID> findOfferPdfAccessKey(String documentId) {
+        return query("SELECT access_key FROM offer_pdf_access WHERE document_id = ? LIMIT 1",
+                row -> row.getObject("access_key", UUID.class), documentId).stream().findFirst();
+    }
+
     public Optional<Document> findSharedOfferPdf(UUID accessKey) {
         String sql = """
                 SELECT d.document_type, d.reference_id, d.owner_id, d.customer_id,

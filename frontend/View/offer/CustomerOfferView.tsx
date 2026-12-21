@@ -257,7 +257,7 @@ export function CustomerOfferView({ contact = false }: { contact?: boolean }) {
                   </a>
                 </>
               ) : (
-                <p>Für diesen Link ist keine Online-Vorschau hinterlegt. Das Angebot finden Sie im Anhang Ihrer E-Mail.</p>
+                <p>Für diesen Link ist keine Online-Vorschau hinterlegt. Bitte verwenden Sie die PDF-Datei, die Ihnen zusammen mit dem Link zugesendet wurde.</p>
               )}
             </section>
           )}

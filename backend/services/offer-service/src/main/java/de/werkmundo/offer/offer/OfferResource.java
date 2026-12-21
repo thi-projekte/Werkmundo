@@ -376,7 +376,8 @@ public class OfferResource {
                 contact == null ? null : contact.companyEmail(),
                 contact == null ? null : contact.companyPhoneNumber(),
                 contact == null ? null : contact.snapshotReference(),
-                contact != null && contact.replaceOriginal());
+                contact != null && contact.replaceOriginal(),
+                contact != null && contact.externalShare());
 
         // BPMN 02 "Angebotsentwurf prüfen": Angebot ist versendet. Gesendet wird nur, wenn eine
         // Instanz darauf wartet (nicht bei Kopien oder erneutem Versand).
@@ -402,7 +403,8 @@ public class OfferResource {
             @jakarta.validation.constraints.Size(max = 40)
             @jakarta.validation.constraints.Pattern(regexp = "[+0-9 ()/\\-.]+") String companyPhoneNumber,
             String snapshotReference,
-            boolean replaceOriginal) {
+            boolean replaceOriginal,
+            boolean externalShare) {
     }
 
 

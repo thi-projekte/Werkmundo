@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, FileText, Plus, Trash2, UserRound } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import ConfirmationDialog from "./ConfirmationDialog";
+import DocumentSendChannelDialog from "./DocumentSendChannelDialog";
 import {
   getCatalogItem,
   searchCatalogItems,
@@ -78,6 +79,7 @@ export function InvoiceView() {
   const [legacyIssuer, setLegacyIssuer] = useState({ name: "", address: "", email: "" });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
+  const [sendChannelOpen, setSendChannelOpen] = useState(false);
   const [sendHistoryError, setSendHistoryError] = useState("");
   const attemptIdRef = useRef<string | null>(null);
   const persistedProjectNameRef = useRef<string | null>(null);
@@ -440,6 +442,24 @@ export function InvoiceView() {
     }
   }
 
+  async function prepareInvoiceSharePdf(): Promise<File | null> {
+    if (!invoice || busy || sendInProgress) return null;
+    let prepared = invoice;
+    if (!prepared.rechnungsnummer) {
+      prepared = await prepareInvoiceSending(invoice.id, {
+        ...invoice,
+        projectName: title.trim() || null,
+      });
+      setInvoice(prepared);
+      setTitle(prepared.projectName ?? "");
+      persistedProjectNameRef.current = prepared.projectName ?? null;
+      setDirty(false);
+    }
+    const pdf = await previewInvoiceDocument(prepared, issuerFor(prepared));
+    const number = prepared.rechnungsnummer?.replace(/[^A-Za-z0-9_-]/g, "_") || "Entwurf";
+    return new File([pdf], `Rechnung-${number}.pdf`, { type: "application/pdf" });
+  }
+
   function requestInvoiceSend() {
     if (!invoice || busy || sendInProgress) return;
     if (latestSendAttempt?.result === "UNKNOWN") {
@@ -524,6 +544,18 @@ export function InvoiceView() {
 
   return (
     <div className="dashboard-page wm-dashboard wm-offer-edit-page">
+      {sendChannelOpen && (
+        <DocumentSendChannelDialog
+          documentLabel="Rechnung"
+          preparePdf={prepareInvoiceSharePdf}
+          senderName={invoice ? issuerFor(invoice).name : undefined}
+          onEmail={() => {
+            setSendChannelOpen(false);
+            requestInvoiceSend();
+          }}
+          onClose={() => setSendChannelOpen(false)}
+        />
+      )}
       {confirmation && (
         <ConfirmationDialog
           title={confirmation.title}
@@ -892,7 +924,7 @@ export function InvoiceView() {
               type="button"
               className="wm-button wm-button-primary"
               disabled={busy || sendInProgress}
-              onClick={requestInvoiceSend}
+              onClick={() => setSendChannelOpen(true)}
             >
               {busy
                 ? "Versand läuft …"

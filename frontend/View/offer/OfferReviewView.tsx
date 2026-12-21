@@ -7,6 +7,7 @@ import {
 import "../dashboard/components/dashboard.css";
 import "./offerReview.css";
 import  OfferSendDialog from "./OfferSendDialog";
+import DocumentSendChannelDialog from "../document/DocumentSendChannelDialog";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import ConfirmationDialog from "../document/ConfirmationDialog";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -36,6 +37,7 @@ import {
   fetchDocumentPdf,
   getInvoices,
   getOfferDocumentMetadata,
+  grantOfferPdfAccess,
   generateOfferDocument,
   previewOfferDocument,
   shareOffer,
@@ -292,6 +294,7 @@ export function OfferReviewView() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
+  const [sendChannelOpen, setSendChannelOpen] = useState(false);
   const [mailError, setMailError] = useState("");
   const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
   const [sendHistoryError, setSendHistoryError] = useState("");
@@ -735,6 +738,82 @@ export function OfferReviewView() {
         ? "Für dieses Angebot fehlt der Kundenlink."
         : undefined);
 
+  async function prepareOfferDispatch(
+    titledOffer: OfferRecord,
+    documentParties: OfferDocumentParties,
+    replaceOriginal: boolean,
+  ) {
+    const prepared = await reserveOfferMailDispatchNumber(businessKey, replaceOriginal);
+    const snapshotReference = prepared.snapshot.reference;
+
+    const numberedOffer = {
+      ...titledOffer,
+      offerNumber: prepared.offerNumber,
+      annahmeToken: prepared.annahmeToken,
+      customerId: prepared.snapshot.customerId,
+      discount: prepared.snapshot.discount,
+    };
+
+    const preparedPositions = prepared.snapshot.positions.map(toEditablePosition);
+    const customer = prepared.snapshot.kundendaten;
+    const preparedParties = {
+      ...documentParties,
+      customer: {
+        name: [customer.vorname, customer.nachname].filter(Boolean).join(" "),
+        address: [customer.strasse, customer.hausnummer, customer.plz, customer.ort]
+          .filter(Boolean)
+          .join(", "),
+        email: customer.email || "",
+        customerNumber: customer.kundennummer,
+      },
+      recipientEmail: customer.email || "",
+    };
+
+    setOffer(numberedOffer);
+    setDiscount(prepared.snapshot.discount ?? null);
+    setPositions(preparedPositions);
+    setOriginalPositions(preparedPositions);
+    setDocumentParties(preparedParties);
+
+    const document = await generateOfferDocument(
+      businessKey,
+      createOfferSnapshot(numberedOffer, preparedPositions, preparedParties),
+      prepared.snapshot.customerId,
+      preparedParties.recipientEmail,
+    );
+    return { numberedOffer, snapshotReference, documentId: document.documentId };
+  }
+
+  async function customerLinkWithPdf(record: OfferRecord, documentId: string): Promise<string> {
+    if (!record.annahmeToken) throw new Error("Für dieses Angebot fehlt der Kundenlink.");
+    const token = record.snapshotReference
+      ? `${record.annahmeToken}~${record.snapshotReference}`
+      : record.annahmeToken;
+    const link = new URL(`/angebote/annahme/${encodeURIComponent(token)}`, window.location.origin);
+    link.searchParams.set("pdf", await grantOfferPdfAccess(documentId));
+    return link.toString();
+  }
+
+  async function releaseOfferForExternalSharing() {
+    if (!offer || !documentParties || !initialSendAllowed || busy || hasUnsavedChanges || !positions.length) {
+      throw new Error("Speichern Sie zuerst das Angebot und prüfen Sie die Kundendaten.");
+    }
+    const titledOffer = await persistProjectName();
+    if (!titledOffer) throw new Error("Der Angebotsbetreff konnte nicht gespeichert werden.");
+    const { numberedOffer, snapshotReference, documentId } =
+      await prepareOfferDispatch(titledOffer, documentParties, false);
+    const releasedOffer = { ...numberedOffer, snapshotReference, status: "VERSENDET" as const };
+    const customerLink = await customerLinkWithPdf(releasedOffer, documentId);
+    await confirmOfferMailDispatch(businessKey, {
+      snapshotReference,
+      companyEmail: documentParties.companyEmail,
+      companyPhoneNumber: documentParties.companyPhoneNumber,
+      externalShare: true,
+    });
+    setOffer(releasedOffer);
+    return customerLink;
+  }
+
   const send = async (replaceOriginal: boolean) => {
     if (
       busy || !offer || mailBlockedReason
@@ -791,45 +870,8 @@ export function OfferReviewView() {
         if (!documentParties) {
           throw new Error("Kunden- oder Absenderdaten sind noch nicht geladen.");
         }
-        const prepared = await reserveOfferMailDispatchNumber(businessKey, replaceOriginal);
-        snapshotReference = prepared.snapshot.reference;
-
-        numberedOffer = {
-          ...titledOffer,
-          offerNumber: prepared.offerNumber,
-          annahmeToken: prepared.annahmeToken,
-          customerId: prepared.snapshot.customerId,
-          discount: prepared.snapshot.discount,
-        };
-
-        const preparedPositions = prepared.snapshot.positions.map(toEditablePosition);
-        const customer = prepared.snapshot.kundendaten;
-        const preparedParties = {
-          ...documentParties,
-          customer: {
-            name: [customer.vorname, customer.nachname].filter(Boolean).join(" "),
-            address: [customer.strasse, customer.hausnummer, customer.plz, customer.ort]
-              .filter(Boolean)
-              .join(", "),
-            email: customer.email || "",
-            customerNumber: customer.kundennummer,
-          },
-          recipientEmail: customer.email || "",
-        };
-
-        setOffer(numberedOffer);
-        setDiscount(prepared.snapshot.discount ?? null);
-        setPositions(preparedPositions);
-        setOriginalPositions(preparedPositions);
-        setDocumentParties(preparedParties);
-
-        const document = await generateOfferDocument(
-          businessKey,
-          createOfferSnapshot(numberedOffer, preparedPositions, preparedParties),
-          prepared.snapshot.customerId,
-          preparedParties.recipientEmail,
-        );
-        documentId = document.documentId;
+        ({ numberedOffer, snapshotReference, documentId } =
+          await prepareOfferDispatch(titledOffer, documentParties, replaceOriginal));
       }
 
       const accessToken = numberedOffer.annahmeToken;
@@ -1378,7 +1420,7 @@ const downloadPdf = async () => {
 
                   setError("");
                   setMailError("");
-                  setSendDialogOpen(true);
+                  setSendChannelOpen(true);
                 }}
               >
                 <Send size={15} aria-hidden="true" />
@@ -1432,6 +1474,22 @@ const downloadPdf = async () => {
           )}
           {sendHistoryError && <p className="wm-dashboard-error" role="alert">{sendHistoryError}</p>}
 
+          {sendChannelOpen && !sendBlockedReason && (
+            <DocumentSendChannelDialog
+              documentLabel="Angebot"
+              preparePdf={prepareOfferPdf}
+              onRelease={initialSendAllowed ? releaseOfferForExternalSharing : undefined}
+              senderName={documentParties?.issuer.name}
+              loadCustomerLink={offer.status === "VERSENDET"
+                ? async () => customerLinkWithPdf(offer, await getStoredOfferDocumentId(businessKey, sendAttempts))
+                : undefined}
+              onEmail={() => {
+                setSendChannelOpen(false);
+                setSendDialogOpen(true);
+              }}
+              onClose={() => setSendChannelOpen(false)}
+            />
+          )}
           {sendDialogOpen && !sendBlockedReason && (
             <OfferSendDialog
               customerName={documentParties?.customer.name}

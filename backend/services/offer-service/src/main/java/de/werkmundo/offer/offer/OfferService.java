@@ -1180,7 +1180,8 @@ public class OfferService {
             String companyEmail,
             String companyPhoneNumber,
             String snapshotReference,
-            boolean replaceOriginal) {
+            boolean replaceOriginal,
+            boolean externalShare) {
         Offer offer = findOwnOfferOrThrow(
                 businessKey, userId, LockModeType.PESSIMISTIC_WRITE);
 
@@ -1209,7 +1210,7 @@ public class OfferService {
         history.offer = offer;
         history.status = Offer.STATUS_VERSENDET;
         history.zeitpunkt = LocalDateTime.now();
-        history.notiz = "E-Mail-Versand bestätigt";
+        history.notiz = externalShare ? OfferResponse.EXTERNAL_RELEASE_NOTE : "E-Mail-Versand bestätigt";
         offer.statusHistory.add(history);
 
         offer.persist();

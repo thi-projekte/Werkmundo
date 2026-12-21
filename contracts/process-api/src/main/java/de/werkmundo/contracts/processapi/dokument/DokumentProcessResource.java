@@ -87,10 +87,16 @@ public class DokumentProcessResource {
             LOG.infof("Dokument %s %s ist schon versendet, nichts zu tun.", documentType, businessKey);
             return Response.noContent().build();
         }
-        Map<String, Object> body = documentType == DocumentType.OFFER
-                ? Map.of("accessLink", frontendUrl.replaceAll("/+$", "") + "/angebote/annahme/"
-                        + annahmeToken(businessKey, header))
-                : Map.of();
+        Map<String, Object> body = Map.of();
+        if (documentType == DocumentType.OFFER) {
+            JsonNode offer = ladeAngebot(businessKey, header);
+            if (offer.path("releasedForExternalSharing").asBoolean(false)) {
+                LOG.infof("Angebot %s ist für externen Versand freigegeben.", businessKey);
+                return Response.noContent().build();
+            }
+            body = Map.of("accessLink", frontendUrl.replaceAll("/+$", "") + "/angebote/annahme/"
+                    + Pflichtfeld.text(offer.path("annahmeToken").asText(null), "annahmeToken (offer-service)"));
+        }
         backend.post(Backend.INVOICE_SERVICE, pfad + "/share", body, header).pruefen(VERSAND_ABGELEHNT);
         return Response.noContent().build();
     }
@@ -127,7 +133,7 @@ public class DokumentProcessResource {
         }
     }
 
-    private String annahmeToken(String businessKey, Map<String, String> header) {
+    private JsonNode ladeAngebot(String businessKey, Map<String, String> header) {
         if (backend.istStub(Backend.OFFER_SERVICE)) {
             throw ProcessApiException.ungueltig(
                     "Angebotsversand braucht den annahmeToken vom offer-service, OFFER_SERVICE_STUB ist aber an.");
@@ -135,8 +141,7 @@ public class DokumentProcessResource {
         BackendAntwort antwort = backend.get(Backend.OFFER_SERVICE, "/offers/" + BackendClient.segment(businessKey),
                 header).pruefen(VERSAND_ABGELEHNT);
         try {
-            JsonNode offer = objectMapper.readTree(antwort.body());
-            return Pflichtfeld.text(offer.path("annahmeToken").asText(null), "annahmeToken (offer-service)");
+            return objectMapper.readTree(antwort.body());
         } catch (IOException e) {
             throw ProcessApiException.backendFehler(Backend.OFFER_SERVICE, antwort.status(), antwort.body());
         }
