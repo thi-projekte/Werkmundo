@@ -226,6 +226,7 @@ export async function confirmOfferMailDispatch(
     companyPhoneNumber?: string;
     snapshotReference: string;
     replaceOriginal?: boolean;
+    externalShare?: boolean;
   },
 ): Promise<void> {
   const response = await authorizedFetch(

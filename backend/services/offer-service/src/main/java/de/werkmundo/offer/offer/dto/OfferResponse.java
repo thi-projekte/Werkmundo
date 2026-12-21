@@ -12,6 +12,7 @@ import java.util.List;
  * Response-DTO representing an Offer sent to the frontend.
  */
 public class OfferResponse {
+    public static final String EXTERNAL_RELEASE_NOTE = "Für externen Versand freigegeben";
     public de.werkmundo.offer.common.Discount discount;
     public BigDecimal discountAmount;
     public Long id;
@@ -35,6 +36,7 @@ public class OfferResponse {
     public BigDecimal geschaetzteArbeitsdauerStunden;
     public String annahmeToken;
     public String snapshotReference;
+    public boolean releasedForExternalSharing;
     public String dispatchCompanyEmail;
     public String dispatchCompanyPhone;
 
@@ -62,6 +64,8 @@ public class OfferResponse {
             response.positions = offer.snapshot.toPositions();
         }
         response.statusHistory = offer.statusHistory != null ? new java.util.ArrayList<>(offer.statusHistory) : null;
+        response.releasedForExternalSharing = response.statusHistory != null
+                && response.statusHistory.stream().anyMatch(history -> EXTERNAL_RELEASE_NOTE.equals(history.notiz));
         response.korrekturvorschlaege = offer.korrekturvorschlaege != null ? new java.util.ArrayList<>(offer.korrekturvorschlaege) : null;
         response.createdAt = offer.createdAt;
         response.updatedAt = offer.updatedAt;
