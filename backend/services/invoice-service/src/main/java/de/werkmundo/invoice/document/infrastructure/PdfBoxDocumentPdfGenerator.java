@@ -1,4 +1,4 @@
-package de.werkmundo.invoice.infrastructure;
+package de.werkmundo.invoice.document.infrastructure;
 
 import de.werkmundo.invoice.document.application.port.DocumentPdfGenerator;
 import de.werkmundo.invoice.document.domain.DocumentSnapshot;
@@ -209,18 +209,15 @@ public class PdfBoxDocumentPdfGenerator implements DocumentPdfGenerator {
             String documentName = type == DocumentType.OFFER ? "Angebot" : "Rechnung";
             String documentNumber = valueOrDash(
                     type == DocumentType.OFFER ? snapshot.referenceNumber() : snapshot.invoiceNumber());
-            String documentHeading = documentName + " # " + documentNumber
-                    + (type == DocumentType.INVOICE ? " (Platzhalter)" : "");
+            String documentHeading = documentName + " # " + documentNumber;
             String customerNumber = snapshot.customer().customerNumber();
             if (firstPage) {
                 float logoWidth = 180;
                 float logoHeight = logoWidth * logo.getHeight() / logo.getWidth();
                 content.drawImage(logo, OFFER_MARGIN, 750, logoWidth, logoHeight);
                 if (customerNumber != null && !customerNumber.isBlank()) {
-                    String documentValue = documentNumber
-                            + (type == DocumentType.INVOICE ? " (Platzhalter)" : "");
                     drawText(content, documentName + ":", bold, 9, BRAND_PURPLE, 320, 770);
-                    drawText(content, "# " + documentValue, bold, 9, BRAND_PURPLE, 407, 770);
+                    drawText(content, "# " + documentNumber, bold, 9, BRAND_PURPLE, 407, 770);
                     drawText(content, "Kundennummer:", bold, 9, BRAND_PURPLE, 320, 756);
                     drawText(content, customerNumber.replaceFirst("^KD-(\\d+)-(\\d+)$", "$1$2"),
                             bold, 9, BRAND_PURPLE, 407, 756);

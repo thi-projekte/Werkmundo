@@ -1,4 +1,4 @@
-package de.werkmundo.invoice.infrastructure;
+package de.werkmundo.invoice.document.infrastructure;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,13 +14,16 @@ import java.util.List;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class PdfBoxDocumentPdfGeneratorTest {
-    @Test
-    void generatesInvoicePdfFromDocumentSnapshot() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"R-123", "ENTWURF"})
+    void generatesInvoicePdfFromDocumentSnapshot(String invoiceNumber) throws Exception {
         var snapshot = new DocumentSnapshot(
                 LocalDate.of(2026, 11, 23),
-                "R-123",
+                invoiceNumber,
                 new Party("Werkmundo GmbH", "Werkstraße 1, 12345 Berlin", "firma@example.com"),
                 new Party("Ada Lovelace", "Berlin", "ada@example.com"),
                 List.of(new LineItem(
@@ -40,7 +43,8 @@ class PdfBoxDocumentPdfGeneratorTest {
 
         try (var document = Loader.loadPDF(pdf)) {
             String text = new PDFTextStripper().getText(document);
-            assertTrue(text.contains("Rechnung # R-123 (Platzhalter)"));
+            assertTrue(text.contains("Rechnung # " + invoiceNumber));
+            assertFalse(text.contains("Platzhalter"));
             assertTrue(text.contains("ABSENDER"));
             assertTrue(text.contains("Werkmundo GmbH"));
             assertTrue(text.contains("Ada Lovelace"));

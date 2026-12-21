@@ -80,6 +80,8 @@ export function InvoiceView() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [sendAttempts, setSendAttempts] = useState<DocumentSendAttempt[]>([]);
   const [sendChannelOpen, setSendChannelOpen] = useState(false);
+  const [showMissingInvoiceDetails, setShowMissingInvoiceDetails] = useState(false);
+  const invoiceDetailsRef = useRef<HTMLDetailsElement>(null);
   const [sendHistoryError, setSendHistoryError] = useState("");
   const attemptIdRef = useRef<string | null>(null);
   const persistedProjectNameRef = useRef<string | null>(null);
@@ -347,6 +349,20 @@ export function InvoiceView() {
     }
   }
 
+  function showInvoiceValidation(failure: InvoiceValidationError, sending: boolean) {
+    setFieldErrors(failure.fieldErrors);
+    if (failure.invoice) {
+      setInvoice(failure.invoice);
+      setTitle(failure.invoice.projectName ?? "");
+      persistedProjectNameRef.current = failure.invoice.projectName ?? null;
+      setDirty(false);
+    }
+    if (sending && Object.keys(failure.fieldErrors).length > 0) {
+      setSendChannelOpen(false);
+      setShowMissingInvoiceDetails(true);
+    }
+  }
+
   async function submitInvoice(send: boolean) {
     if (!invoice || busy) return;
     if (
@@ -426,13 +442,7 @@ export function InvoiceView() {
       }
     } catch (failure) {
       if (failure instanceof InvoiceValidationError) {
-        setFieldErrors(failure.fieldErrors);
-        if (failure.invoice) {
-          setInvoice(failure.invoice);
-          setTitle(failure.invoice.projectName ?? "");
-          persistedProjectNameRef.current = failure.invoice.projectName ?? null;
-          setDirty(false);
-        }
+        showInvoiceValidation(failure, send);
       }
       setActionError(
         failure instanceof Error ? failure.message : "Die Aktion ist fehlgeschlagen.",
@@ -446,10 +456,18 @@ export function InvoiceView() {
     if (!invoice || busy || sendInProgress) return null;
     let prepared = invoice;
     if (!prepared.rechnungsnummer) {
-      prepared = await prepareInvoiceSending(invoice.id, {
-        ...invoice,
-        projectName: title.trim() || null,
-      });
+      try {
+        prepared = await prepareInvoiceSending(invoice.id, {
+          ...invoice,
+          projectName: title.trim() || null,
+        });
+      } catch (failure) {
+        if (failure instanceof InvoiceValidationError && Object.keys(failure.fieldErrors).length > 0) {
+          showInvoiceValidation(failure, true);
+          return null;
+        }
+        throw failure;
+      }
       setInvoice(prepared);
       setTitle(prepared.projectName ?? "");
       persistedProjectNameRef.current = prepared.projectName ?? null;
@@ -556,6 +574,17 @@ export function InvoiceView() {
           onClose={() => setSendChannelOpen(false)}
         />
       )}
+      {showMissingInvoiceDetails && (
+        <ConfirmationDialog
+          title="Rechnungsangaben prüfen"
+          description="Einige Pflichtangaben fehlen oder sind ungültig. Bitte korrigieren Sie die markierten Felder, bevor Sie die Rechnung versenden oder teilen."
+          confirmLabel="Angaben prüfen"
+          onConfirm={() => {
+            setShowMissingInvoiceDetails(false);
+            if (invoiceDetailsRef.current) invoiceDetailsRef.current.open = true;
+          }}
+        />
+      )}
       {confirmation && (
         <ConfirmationDialog
           title={confirmation.title}
@@ -622,7 +651,7 @@ export function InvoiceView() {
             </span>
           </section>
 
-          {(editable || invoice.details) && <details className="wm-invoice-details-toggle">
+          {(editable || invoice.details) && <details ref={invoiceDetailsRef} className="wm-invoice-details-toggle">
             <summary>
               <span>Rechnungsangaben</span>
               <ChevronDown size={16} aria-hidden="true" />

@@ -9,11 +9,13 @@ und liegt im Branch `archive/vorsemester`.
 
 ## Aktueller Stand
 
-Dieses Repository enthält derzeit das Strukturgrundgerüst.
-Die meisten Dateien sind Platzhalter. Build-Konfigurationen,
-Implementierungen und eine neue Startanleitung werden ergänzt.
+Werkmundo unterstützt Angebotsentwürfe, Kundenentscheidungen, Rechnungen und Katalogimporte. Das integrierte lokale Setup startet über `scripts/Start-Local.ps1`. Für den lokalen Mailtest steht Mailpit unter `http://localhost:8025` bereit.
 
-Die Anwendung ist mit diesem Grundgerüst noch nicht startbar.
+### Auftraggeber-Services
+
+- [Offer-Service](backend/services/offer-service/README.md) für Angebotsdaten, Positionen, Kundenentscheidungen und Prozessanbindung.
+- [Invoice-Service](backend/services/invoice-service/README.md) für Rechnungsentwürfe, PDF-Dokumente und Versand.
+- [Catalog-Service](backend/services/catalog-service/README.md) für Standardkatalog, Kundenimporte und Artikelsuche.
 
 ## Projektstruktur
 
@@ -52,9 +54,6 @@ in den gemeinsamen Arbeitsregeln festgehalten.
 
 ## Tests und Bereitstellung
 
-CI-Prüfungen werden passend zu den ausführbaren Modulen eingerichtet.
-Eine erfolgreiche Strukturprüfung bestätigt keine Funktionsfähigkeit.
+Die Backend-Prüfungen für Angebot und Rechnung laufen über `scripts/Test-Auftraggeber.ps1`. Das Frontend lässt sich mit `npm --prefix frontend run build` prüfen.
 
-Die automatische Bereitstellung wird mit dem Serverbetrieb abgestimmt.
-Vor der Übernahme dieses Umbaus nach main muss die bestehende
-Portainer-Anbindung geprüft werden.
+Die Schritte für Images, Portainer und Online-Abnahme stehen in der [Deployment-Anleitung](deploy/README.md).

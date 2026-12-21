@@ -11,6 +11,17 @@ Die bisherigen Verträge unter `/offers`, `/angebote`, `/dashboard`,
 `/rechnungen` und `/speech-capture` bleiben als Kompatibilitätsschnittstellen
 erhalten. Ihre Datenformate und Prozessstatus werden nicht pauschal umbenannt.
 
+### Aufrufer der Angebotsrouten
+
+| Route | Aufrufer und Zweck |
+|---|---|
+| `/offers` | Das Frontend legt Angebote an, lädt sie und bearbeitet Entwürfe. Der Invoice-Service lädt über `GET /offers/{businessKey}` die Angebotsdaten. Die Process API liest diese Route für den Dokumentversand. |
+| `/angebote` | Die Process API legt hier Entwürfe an. Der bestehende öffentliche Kundenlink nutzt `/angebote/annahme/{token}`. |
+| `DELETE /api/offers/{businessKey}` | Das Frontend löscht Angebotsentwürfe; die Process API nutzt dieselbe Route für die BPMN-gesteuerte Löschung. |
+| `/api/offers/{businessKey}/customer` | Strukturierte Kunden-API mit eigenen Gateway-Regeln für Abruf und Entscheidungen. |
+
+### Strukturierte Auftraggeber-API
+
 Die strukturierte Auftraggeber-API liegt unter `/api/offers`:
 
 | Methode | Pfad relativ zu `/api/offers` | Zweck |
@@ -68,24 +79,14 @@ verwenden ein isoliertes H2-Profil; die Persistenztests verwenden ausdrücklich
 `OfferPostgresTestProfile` und PostgreSQL. Fehlende oder übersprungene
 Datenbanktests führen im Gesamtskript zu einem Fehler.
 
-Lokal am 11.11.2026 nachgewiesen: 169 Offer-Tests und 11 Document-Tests,
-jeweils ohne Fehler oder übersprungene Tests; beide Builds erfolgreich.
-Die Tests prüfen unter anderem den gemeinsamen Angebotsbestand und den Erhalt
-von Prozessstatus und Historiennotizen. Das ist kein vollständiger Nachweis
-eines Ablaufs mit Browser, echten Keycloak-Tokens und Process Engine.
+Die Tests prüfen unter anderem den gemeinsamen Angebotsbestand und den Erhalt von Prozessstatus und Historiennotizen. Browser, Keycloak und Process Engine werden zusätzlich im integrierten Ablauf geprüft.
 
-## Verbleibende Arbeit
+## Zuständigkeiten und Ablage
 
-- Gemeinsames lokales Startsetup mit Java 25 und passenden Datenbankvariablen.
-- Echte OIDC-, Browser- und Prozessintegration sowie technische Caller-Rechte.
-- Absicherung paralleler Angebotsänderungen gegen verlorene Aktualisierungen.
-- Angebotsnummern und fachliche Dokumentversionen.
-- Auftragsbestätigung und vollständiger bearbeitbarer Rechnungsablauf.
-- Produktive PDF-Erzeugung und Versand im Invoice-Service.
-
-Der In-Memory-Adapter ist nur eine Entwicklungs-/Testalternative und kein
-Nachweis für gemeinsame persistente Speicherung mit den bisherigen Funktionen.
-
+- `api`, `application` und `domain` enthalten die strukturierte Angebots-API, Anwendungsfälle und das Fachmodell.
+- `offer` und `invoice` enthalten weiterhin bestehende Schnittstellen und Abläufe. Änderungen an diesen Paketen müssen ihre Aufrufer im Frontend und in der Process API berücksichtigen.
+- Technische Adapter liegen in `infrastructure` oder im Paket der jeweiligen Integration. Tests liegen unter `src/test/java`, versionierte Flyway-Migrationen unter `src/main/resources/db/migration`.
+- PDF-Erzeugung und SMTP-Versand liegen im [Invoice-Service](../invoice-service/README.md). Die Verlagerung der Rechnungsnummernvergabe wird in #206 behandelt.
 
 ## Angenommener Angebotsstand (#202)
 
