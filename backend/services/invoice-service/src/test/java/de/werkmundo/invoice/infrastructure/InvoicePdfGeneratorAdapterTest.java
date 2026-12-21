@@ -1,5 +1,7 @@
 package de.werkmundo.invoice.infrastructure;
 
+import de.werkmundo.invoice.document.infrastructure.PdfBoxDocumentPdfGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;

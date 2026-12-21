@@ -24,8 +24,12 @@ Eigene Uploads übergeben `priceBasis` als `NET` oder `GROSS`. Bei `GROSS`
 ist zusätzlich `taxRate` als Prozentsatz für die gesamte Datei erforderlich.
 Der Service speichert den Originalpreis und die Preisbasis. Bei Altimporten
 fehlt die Preisbasis. Beim Hager-Standard ist Brutto hinterlegt, der Steuersatz
-ist noch nicht bestätigt. Die Übernahme als Nettoeinzelpreis ins Angebot
-wird in #144 umgesetzt.
+ist im Katalog nicht bestätigt. Der Offer-Service übernimmt Nettopreise direkt
+und rechnet Bruttopreise mit dem hinterlegten Steuersatz in Nettopreise um.
+Bei einem Bruttopreis ohne hinterlegten Steuersatz verwendet er 19 %.
+Bei Positionen aus dem Katalog ohne Preisbasis oder ohne verwertbaren EUR-Preis
+verwendet der Offer-Service 0 € als Vorschlag. Der Einzelpreis kann im
+Angebotsentwurf bearbeitet werden.
 
 Die Testdatei [Hager_Artikelstamm_2026-11.csv](../../../documents/Hager_Artikelstamm_2026-11.csv)
 basiert auf dem [Hager-Artikelstamm vom November 2026](https://hager.com/de/support/downloads/artikelstamm-und-preise).
@@ -125,3 +129,9 @@ des Importstatus erfolgen separat vom Speichern der Rechnungsangaben. Der Hinwei
 auf den vollständigen Ersatz steht vor dem Upload.
 
 Die Oberfläche nutzt die vorhandene Gateway-Route `/svc/catalog`.
+
+## Zuständigkeiten und Ablage
+
+`api` enthält die REST-Schnittstelle, `application` die Anwendungsfälle, `domain` das Fachmodell und `infrastructure` die PostgreSQL-Anbindung. Tests liegen unter `src/test/java`, Migrationen unter `src/main/resources/db/migration`.
+
+Der Upload liegt im Profil unter **Produktkatalog**. Der Offer-Service kann Artikel suchen und übernimmt die benötigten Angaben in seine Positionen. Einen Import lokal mit der Beispiel-CSV testen und den übernommenen Artikel anschließend in einem Angebotsentwurf suchen.

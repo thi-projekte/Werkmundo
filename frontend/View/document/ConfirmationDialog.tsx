@@ -4,7 +4,7 @@ type ConfirmationDialogProps = {
   title: string;
   description: string;
   confirmLabel: string;
-  onCancel: () => void;
+  onCancel?: () => void;
   onConfirm: () => void;
 };
 
@@ -32,7 +32,7 @@ export default function ConfirmationDialog({
       aria-describedby={descriptionId}
       onCancel={(event) => {
         event.preventDefault();
-        onCancel();
+        (onCancel ?? onConfirm)();
       }}
       style={{
         margin: "auto",
@@ -46,10 +46,10 @@ export default function ConfirmationDialog({
       <h2 id={titleId}>{title}</h2>
       <p id={descriptionId}>{description}</p>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "1rem" }}>
-        <button type="button" className="wm-button wm-button-secondary" onClick={onCancel} autoFocus>
+        {onCancel && <button type="button" className="wm-button wm-button-secondary" onClick={onCancel} autoFocus>
           Abbrechen
-        </button>
-        <button type="button" className="wm-button wm-button-primary" onClick={onConfirm}>
+        </button>}
+        <button type="button" className="wm-button wm-button-primary" onClick={onConfirm} autoFocus={!onCancel}>
           {confirmLabel}
         </button>
       </div>
