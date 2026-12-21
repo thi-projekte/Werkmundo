@@ -821,12 +821,6 @@ export function OfferReviewView() {
     ) return;
     if (!resendAllowed && (!offer.customerId || !documentParties)) return;
 
-    // Dieser Ablauf ist für den lokalen Test mit Mailpit vorgesehen.
-    if (!["localhost", "127.0.0.1"].includes(window.location.hostname)) {
-      setMailError("Der E-Mail-Versand ist derzeit nur lokal zum Testen eingerichtet.");
-      return;
-    }
-
     if (
       latestSendAttempt?.result === "UNKNOWN" &&
       !window.confirm(
