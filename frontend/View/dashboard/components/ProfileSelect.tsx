@@ -60,7 +60,25 @@ export function ProfileSelect({ value, onChange, options, label, required = fals
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); if (!open) { setOpen(true); return; } const buttons = Array.from(menu.current?.querySelectorAll("button") ?? []); const i = buttons.indexOf(document.activeElement as HTMLButtonElement); if (buttons.length) buttons[i < 0 ? (event.key === "ArrowDown" ? 0 : buttons.length - 1) : (i + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus(); }
   }}>
-    {required && <select className="wm-select-validation" tabIndex={-1} aria-hidden="true" required value={value} onChange={() => {}} onInvalid={() => trigger.current?.focus()}>{placeholder !== undefined && !options.some(([v]) => v === "") && <option value="">{placeholder}</option>}{options.map(([v, text]) => <option key={v} value={v} disabled={onboarding && v === ""}>{text}</option>)}</select>}
+    {required && (
+  <input
+    type="checkbox"
+    className="wm-select-validation"
+    tabIndex={-1}
+    aria-hidden="true"
+    required
+    disabled={disabled}
+    checked={Boolean(value)}
+    onChange={() => {}}
+    onClick={(event) => event.preventDefault()}
+    onInvalid={() => trigger.current?.focus()}
+    ref={(element) => {
+      element?.setCustomValidity(
+        value ? "" : "Bitte wähle eine Option aus."
+      );
+    }}
+  />
+)}
     <button ref={trigger} className="wm-select-trigger" type="button" aria-label={label + ": " + displayLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled} onClick={() => { trigger.current?.focus(); setOpen(v => !v); }}><span className={isPlaceholder ? "wm-select-value wm-select-placeholder" : "wm-select-value"}>{triggerText}</span><ChevronDown size={16} aria-hidden="true"/></button>
     {open && <div ref={menu} id={id} className="wm-select-menu" role="listbox" aria-label={label}>{visibleOptions.map(([v, text]) => <button key={v} data-value={v} type="button" role="option" aria-selected={v === value} onClick={() => choose(v)}><span>{text}</span>{v === value && <Check size={15} aria-hidden="true"/>}</button>)}</div>}
   </span>;
