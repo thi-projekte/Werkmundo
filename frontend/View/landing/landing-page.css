@@ -117,7 +117,24 @@ html:has(.wm-landing)::-webkit-scrollbar-thumb:hover { background: #a4e85d; }
 .wml-nav a.is-active::after { transform: scaleX(1); }
 
 .wml-header-actions { gap: 22px; }
-.wml-login { min-width: 150px; padding: 9px 18px; border: 1px solid #c9c7cb; border-radius: 6px; text-align: center; }
+.wml-login {
+  min-width: 150px;
+  padding: 9px 18px;
+  border: 1px solid #c9c7cb;
+  border-radius: 6px;
+  text-align: center;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+.wml-login:disabled { cursor: wait; opacity: 0.7; }
+.wml-header .wm-error {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: max(28px, calc((100vw - 1280px) / 2));
+  margin: 0;
+  max-width: min(360px, calc(100vw - 36px));
+}
 
 .wml-button {
   min-height: 43px;

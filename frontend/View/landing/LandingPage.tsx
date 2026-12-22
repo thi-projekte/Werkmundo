@@ -7,6 +7,7 @@ import linkedin from "../../shared/assets/werkmundo-linkedin.svg";
 import tiktok from "../../shared/assets/werkmundo-tiktok.svg";
 import microphone from "../../shared/assets/werkmundo-microphone.svg";
 import ribbon from "../../shared/assets/werkmundo-ribbon.svg";
+import keycloak, { initKeycloak, isKeycloakConfigured } from "../../infrastructure/auth/keycloakClient";
 import "./landing-page.css";
 
 const steps = [
@@ -74,6 +75,29 @@ function scrollToSection(event: MouseEvent<HTMLAnchorElement | HTMLButtonElement
 export function LandingPage() {
   const [activeSection, setActiveSection] = useState("");
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState("");
+
+  const startLogin = async () => {
+    if (!isKeycloakConfigured()) {
+      setLoginError("SSO ist derzeit nicht konfiguriert. Bitte wende dich an den Support.");
+      return;
+    }
+
+    setLoginError("");
+    setIsLoggingIn(true);
+    try {
+      await initKeycloak();
+      await keycloak.login({
+        redirectUri: `${window.location.origin}/dashboard`,
+      });
+    } catch (authError) {
+      console.error("Keycloak-Anmeldung konnte nicht gestartet werden:", authError);
+      const message = authError instanceof Error ? authError.message : "Ein unbekannter Fehler ist aufgetreten.";
+      setLoginError(`Anmeldung fehlgeschlagen: ${message}`);
+      setIsLoggingIn(false);
+    }
+  };
 
   useEffect(() => {
     document.title = "Werkmundo | Dein Handwerk. Deine Stimme. Dein Angebot.";
@@ -116,9 +140,17 @@ export function LandingPage() {
           <a className={activeSection === "preise" ? "is-active" : ""} aria-current={activeSection === "preise" ? "location" : undefined} href="#preise" onClick={(event) => scrollToSection(event, "preise")}>Unsere Abo-Modelle</a>
         </nav>
         <div className="wml-header-actions">
-          <Link className="wml-login" to="/login">Anmelden</Link>
+          <button
+            className="wml-login"
+            type="button"
+            disabled={isLoggingIn}
+            onClick={() => void startLogin()}
+          >
+            Anmelden
+          </button>
           <Link className="wml-button wml-button-header" to="/registrieren">Registrieren <ArrowUpRight size={15} /></Link>
         </div>
+        {loginError && <p className="wm-error" role="alert">{loginError}</p>}
       </header>
 
       <main>
