@@ -6,6 +6,10 @@ Dokumentmetadaten, PDF-Inhalte und protokollierte Versandversuche.
 Rechnungs-PDFs werden mit PDFBox erzeugt; E-Mails werden über Mailpit
 (lokal) oder den konfigurierten SMTP-Server versendet.
 
+## Zuständigkeiten und Ablage
+
+Rechnungsentwürfe liegen in den Paketen `api`, `application` und `domain`. Das Paket `document` bündelt die gemeinsame Dokumentlogik für Angebote und Rechnungen. Technische Adapter übernehmen PDF-Erzeugung, Speicherung und Versand. Tests liegen unter `src/test/java`, Migrationen unter `src/main/resources/db/migration`.
+
 ## Datenbank
 
 Die Migration `V1__create_documents.sql` legt `documents` mit Besitzer,
@@ -69,7 +73,9 @@ mit HTTP 422 abgewiesen. Bereits gespeicherte Rechnungen bleiben abrufbar und
 werden bei Wiederholung weiterverwendet. Die Angebotsansicht verwendet weiterhin
 den vorhandenen Rechnungsweg im Offer-Service.
 
-Alle Endpunkte erfordern eine authentifizierte Identität.
+Die Rechnungs- und Dokumentendpunkte erfordern eine Anmeldung. Für die
+Kundenansicht gibt es einen öffentlichen PDF-Abruf. Der vollständige
+Kundenlink enthält dafür den Freigabeschlüssel im Parameter `pdf`.
 
 | Methode | Pfad | Zweck |
 |---|---|---|
@@ -80,6 +86,8 @@ Alle Endpunkte erfordern eine authentifizierte Identität.
 | GET | `/documents/invoices/{businessKey}/send-attempts` | Versandhistorie der Rechnung |
 | GET | `/documents/{documentId}/pdf` | PDF als Download |
 | GET | `/documents/{documentId}/pdf?inline=true` | PDF für die Browser-Vorschau |
+| GET | `/documents/offer-pdfs/{accessKey}` | Freigegebenes Angebots-PDF ohne Anmeldung abrufen |
+| POST | `/documents/offers/{documentId}/pdf-access` | Freigabeschlüssel für ein eigenes Angebots-PDF abrufen |
 | POST | `/documents/invoices/{businessKey}/generate` | Rechnungsdokument aus `rechnungsentwurf` erzeugen |
 | POST | `/documents/offers/{businessKey}/generate` | Angebotsdokument aus `snapshot` erzeugen |
 | POST | `/documents/offers/{businessKey}/preview` | Nicht gespeicherte Angebots-PDF-Vorschau erzeugen |
@@ -95,26 +103,34 @@ gültige, nicht stornierte Angebote erneut versendet.
 
 Der Rechnungsentwurf enthält unter `rechnungsentwurf` die Felder
 `rechnungsnummer`, `createdAt`, `gesamtPreis`, `kundendaten` und `positions`.
-Die Nummer wird im PDF als Platzhalter gekennzeichnet. `issuer` kann optionale
+`issuer` kann optionale
 Absenderdaten enthalten. Für den ersten Entwurf wird `gesamtPreis` als Netto-
 und Gesamtbetrag verwendet; die Währung ist EUR.
 
 Angebots- und Rechnungs-PDFs verwenden dasselbe Layout mit Werkmundo-Logo und
-Markenfarben. Im Rechnungs-PDF wird die Nummer weiterhin als Platzhalter markiert.
+Markenfarben. Das Rechnungs-PDF zeigt entweder `ENTWURF` oder die vergebene
+Rechnungsnummer.
 Angezeigt werden die Absenderfelder, die im Profil vorhanden sind.
 
 Die Angebotsvorschau speichert das PDF nicht. Sie kann auch ohne Positionen
 erstellt werden; ein leeres PDF wird nicht als versendbares Dokument gespeichert.
 
-## Noch fehlende Bausteine
+## Betrieb
 
-- Die produktive OIDC-Konfiguration ist vorbereitet: `KEYCLOAK_AUTH_SERVER_URL`
-  und bei Bedarf `KEYCLOAK_CLIENT_ID` setzen. Der Besitzer wird aus dem JWT-Claim
-  `sub` abgeleitet. Der gemeinsame Test mit echten Keycloak-Tokens steht aus.
-- Maven Wrapper und ein Java-25-Runtime-Dockerfile unter `src/main/docker/`
-  sind vorhanden. Das Runtime-Image wird nach `./mvnw package` gebaut:
-  `docker build -f src/main/docker/Dockerfile.jvm -t werkmundo/invoice-service:local .`.
-  Die Integration in den gemeinsamen Startstack steht noch aus.
+Der Invoice-Service ist in `local-setup/docker-compose.integrated.yml`
+und `deploy/docker-compose.yml` eingebunden. Für authentifizierte Aufrufe
+prüft der Service die Identität über Keycloak und ermittelt den Besitzer
+aus dem JWT-Claim `sub`.
+
+Lokal fängt Mailpit die Testmails ab. Im Deployment verwendet der Service
+den SMTP-Server aus der Stack-Konfiguration. Eine SMTP-Sandbox erlaubt
+Online-Tests von Nachrichten, PDF-Anhängen und Kundenlinks. Für die
+Zustellung an Kunden ist ein Live-SMTP-Dienst erforderlich.
+
+Zur Online-Abnahme je ein Testangebot und eine Testrechnung versenden.
+Die PDF-Anhänge im Testpostfach prüfen und den vollständigen Angebotslink
+in einem Inkognito-Fenster öffnen. Die Angebotsvorschau soll ohne
+Anmeldung angezeigt werden.
 
 ## Tests
 
@@ -146,5 +162,5 @@ $env:QUARKUS_DATASOURCE_PASSWORD = $env:DOCUMENT_DB_PASSWORD
 Die Tests verwenden eindeutig erzeugte Testbesitzer und entfernen nur ihre
 eigenen Testdokumente. Ein automatischer Gesamtlauf beider Services steht im
 Repository-Root unter `scripts/Test-Auftraggeber.ps1`. Die GitHub Action
-`auftraggeber-tests.yml` führt beide Services gegen PostgreSQL aus und weist
+`ci-tests.yml` führt die Tests beider Services gegen PostgreSQL aus und weist
 übersprungene Datenbanktests zurück.

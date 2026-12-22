@@ -118,6 +118,14 @@ export function listDocuments(): Promise<DocumentMetadata[]> {
   return authorizedJson<DocumentMetadata[]>(`${documentServiceUrl}/documents`);
 }
 
+export async function grantOfferPdfAccess(documentId: string): Promise<string> {
+  const { accessKey } = await authorizedJson<{ accessKey: string }>(
+    `${documentServiceUrl}/documents/offers/${encodeURIComponent(documentId)}/pdf-access`,
+    { method: "POST" },
+  );
+  return accessKey;
+}
+
 export function getOfferDocumentMetadata(businessKey: string): Promise<DocumentMetadata> {
   return authorizedJson<DocumentMetadata>(
     `${documentServiceUrl}/documents/offers/${encodeURIComponent(businessKey)}`,

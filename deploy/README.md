@@ -58,6 +58,15 @@ Push nach `main` → **warten, bis der Workflow *Deploy-Images* grün ist** → 
 *Pull and redeploy* (bzw. *Update the stack* mit *Re-pull image*). Wer vorher redeployt, bekommt
 noch die alten Images. Für einen festen Stand `IMAGE_TAG=sha-<commit>` setzen.
 
+## Versand und Online-Abnahme
+
+Der Invoice-Service verwendet die SMTP-Einstellungen aus den Portainer-Stackvariablen. Für eine Sandbox werden `QUARKUS_MAILER_HOST`, `QUARKUS_MAILER_PORT`, `QUARKUS_MAILER_USERNAME`, `QUARKUS_MAILER_PASSWORD`, `QUARKUS_MAILER_LOGIN`, `QUARKUS_MAILER_START_TLS`, `QUARKUS_MAILER_TLS` und `DOCUMENT_MAIL_FROM` entsprechend dem Anbieter gesetzt. Zugangsdaten bleiben in Portainer. Eine Sandbox fängt Nachrichten des gesamten Stacks ab. Für echte Kundenzustellung ist ein Live-SMTP-Dienst erforderlich.
+
+1. Nach dem Redeploy mit einem Testkonto anmelden und ein Testangebot sowie eine Testrechnung per E-Mail versenden.
+2. Eingang und PDF-Anhänge im Testpostfach prüfen.
+3. Den vollständigen Angebotslink im Inkognito-Fenster öffnen und PDF-Vorschau sowie eine Testentscheidung prüfen.
+4. Den Kundenlink beim externen PDF-Teilen prüfen. Online soll er die öffentliche HTTPS-Adresse und den PDF-Freigabeschlüssel enthalten.
+
 ## KI (ai-service)
 
 Mit `AI_DIRECT_ENABLED=true` läuft "Angebot erstellen" **ohne Process Engine** (Rückfall; Standard ist jetzt
