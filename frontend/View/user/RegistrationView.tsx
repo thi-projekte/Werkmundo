@@ -5,7 +5,7 @@ import { useAuthViewModel } from "../../ViewModel/user/useAuthViewModel";
 
 export function RegistrationView() {
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
-  const { error, isLoading, isSubmitting, register } = useAuthViewModel();
+  const { error, isLoading, isSubmitting, login, register } = useAuthViewModel();
 
   return (
     <AuthLayout title="Registrieren" backTo="/">
@@ -38,9 +38,14 @@ export function RegistrationView() {
             <button className="wm-button wm-button-primary" type="submit" disabled={isSubmitting}>
               Registrieren
             </button>
-            <Link className="wm-button wm-button-secondary" to="/login">
+            <button
+              className="wm-button wm-button-secondary"
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => void login()}
+            >
               Schon ein Konto?
-            </Link>
+            </button>
           </div>
         </form>
       )}
