@@ -428,14 +428,29 @@ html:has(.wm-landing)::-webkit-scrollbar-thumb:hover { background: #a4e85d; }
 
 @media (max-width: 620px) {
   .wml-header,.wm-landing main,.wml-footer { width: 100%; }
-  .wml-header { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "nav"; gap: 10px; padding: 12px 18px; min-height: 60px; }
+  .wml-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand actions" "nav nav"; gap: 10px; padding: 12px 18px; min-height: 60px; }
   .wml-brand { grid-area: brand; }
-  .wml-header-actions { position: absolute; top: 12px; right: 18px; width: max-content; max-width: 150px; margin-left: 0; }
-  .wml-header-actions .wml-button { min-width: 0; max-width: 150px; padding: 0 10px; white-space: nowrap; }
-  .wml-brand img { width: 119px; height: auto; }
+  .wml-header-actions {
+    grid-area: actions;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-left: 0;
+  }
+  .wml-header-actions .wml-login,
+  .wml-header-actions .wml-button {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+  .wml-brand img { width: min(119px, 100%); height: auto; }
   .wml-nav { grid-area: nav; width: 100%; justify-content: space-between; gap: 12px; padding-top: 9px; border-top: 1px solid #c8c8c8; }
   .wml-nav a { font-size: 10px; }
-  .wml-login { display: none; }
   .wml-hero,.wml-benefits { grid-template-columns: 1fr; }
   .wml-hero { padding: 52px 22px 58px; }
   .wml-hero h1 { font-size: clamp(34px, 10.5vw, 50px); letter-spacing: -1.7px; }
