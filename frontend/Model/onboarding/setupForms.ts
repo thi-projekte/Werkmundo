@@ -1,3 +1,11 @@
+export const companyLegalForms: [string, string][] = [["", "Bitte auswählen"], ["Einzelunternehmen", "Einzelunternehmen"], ["GbR", "GbR"], ["GmbH", "GmbH"], ["UG", "UG"], ["Sonstige", "Sonstige"]];
+export const companyTrades: [string, string][] = [["", "Bitte auswählen"], ["Elektro", "Elektro"], ["Sanitär & Heizung", "Sanitär & Heizung"], ["Schreinerei", "Schreinerei"], ["Maler", "Maler"], ["Sonstiges", "Sonstiges"]];
+
+// Retain existing profile values even if they precede the current list of choices.
+export function withExistingCompanyOption(options: [string, string][], value: string): [string, string][] {
+  return value && !options.some(([key]) => key === value) ? [...options, [value, value]] : options;
+}
+
 export type Employee = {
   group: string;
   hourlyRate: string;

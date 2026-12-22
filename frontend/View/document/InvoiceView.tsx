@@ -40,6 +40,10 @@ const euro = new Intl.NumberFormat("de-DE", {
 });
 
 
+function localDateString(date = new Date()): string {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
 function invoicePositionDiscount(position: InvoicePositionRecord): number {
   return roundMoney(Number(position.positionsPreis ?? 0) * (position.discountRate ?? 0) / 100);
 }
@@ -119,7 +123,7 @@ export function InvoiceView() {
         if (!record.details && !record.rechnungsnummer) {
           const profile = await getCurrentUser().catch(() => null);
           record.details = {
-            invoiceDate: new Date().toLocaleDateString("sv-SE"), serviceDate: "",
+            invoiceDate: localDateString(), serviceDate: "",
             name: profile?.companyName || [profile?.firstName, profile?.lastName].filter(Boolean).join(" "),
             street: profile?.street || "", houseNumber: profile?.houseNumber || "",
             zipCode: profile?.zipCode || "", city: profile?.city || "", email: profile?.companyEmail || profile?.email || "",

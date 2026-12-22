@@ -1,3 +1,4 @@
+import { invoicePreviewPayload } from "../../Model/document/invoicePreview";
 import type {CashDiscount} from "../../Model/document/cashDiscount";
 import type { Discount } from "../../Model/document/discount";
 import { authorizedFetch, authorizedJson, ApiError } from "../http/apiClient";
@@ -254,13 +255,7 @@ export async function previewInvoiceDocument(
         "Content-Type": "application/json",
         Accept: "application/pdf",
       },
-      body: JSON.stringify({
-        rechnungsentwurf: {
-          ...invoice,
-          rechnungsnummer: invoice.rechnungsnummer || "ENTWURF",
-          issuer,
-        },
-      }),
+      body: JSON.stringify(invoicePreviewPayload(invoice, issuer)),
     },
   );
 

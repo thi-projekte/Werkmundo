@@ -383,6 +383,34 @@ export function OfferReviewView() {
     };
   }, [businessKey]);
 
+  // The process engine may return IN_BEARBEITUNG before the KI callback arrives.
+  // Refresh only while that status is read-only, never overwrite edits in an ENTWURF.
+  useEffect(() => {
+    if (offer?.status !== "IN_BEARBEITUNG" || offer.businessKey !== businessKey) return;
+    let active = true;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const updated = await getOffer(businessKey);
+        if (!active) return;
+        if (updated.status !== "IN_BEARBEITUNG") {
+          const loaded = (updated.positions ?? []).map(toEditablePosition);
+          setOffer(updated);
+          setPositions(loaded);
+          setOriginalPositions(loaded);
+          setDiscount(updated.discount ?? null);
+          setProjectName(updated.title ?? "");
+          return;
+        }
+      } catch {
+        // Temporary backend/network failures can be retried while the page is open.
+      }
+      if (active) timer = window.setTimeout(() => void poll(), 3000);
+    };
+    timer = window.setTimeout(() => void poll(), 3000);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [businessKey, offer?.status, offer?.businessKey]);
+
   useEffect(() => {
     if (!pendingNewPositionFocusRef.current) return;
     pendingNewPositionFocusRef.current = false;
@@ -1080,7 +1108,7 @@ const downloadPdf = async () => {
         </div>
       </header>
 
-      {notice && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{notice}</p>}
+      {notice && notice !== "Der Angebotsentwurf wurde gespeichert." && <p className="wm-dashboard-feedback wm-dashboard-success" role="status">{notice}</p>}
       {error && <p className="wm-dashboard-feedback wm-dashboard-error" role="alert">{error}</p>}
 
       {loading ? (
@@ -1230,7 +1258,10 @@ const downloadPdf = async () => {
                         </tr>
                       );
                     })}
-                    {!positions.length && <tr><td className="wm-empty-cell" colSpan={7}>Noch keine Positionen vorhanden. Füge eine Position hinzu.</td></tr>}
+                    {!positions.length && <tr><td className="wm-empty-cell" colSpan={7}>{offer.status === "IN_BEARBEITUNG"
+                      ? "Die Angebotspositionen werden ermittelt. Die Ansicht aktualisiert sich automatisch."
+                      : offer.speechSnippet?.trim() ? "Keine Positionen erkannt. Die Spracheingabe ist gespeichert. Füge Positionen manuell hinzu."
+                      : "Noch keine Positionen vorhanden. Füge eine Position hinzu."}</td></tr>}
                   </tbody>
                 </table>
               </div>
@@ -1374,6 +1405,7 @@ const downloadPdf = async () => {
             </aside>
           </section>
 
+          {notice === "Der Angebotsentwurf wurde gespeichert." && <p className="wm-dashboard-feedback wm-dashboard-success" role="status" aria-live="polite">{notice}</p>}
           <div className="wm-offer-edit-actions">
             {offer.sourceOfferBusinessKey && (
               <Link
@@ -1386,7 +1418,7 @@ const downloadPdf = async () => {
             )}
             <Link className="wm-button wm-button-secondary" to="/dokumente?tab=angebote" onClick={(event) => requestNavigation(event, "/dokumente?tab=angebote")}>Abbrechen</Link>
             <button className="wm-button wm-button-secondary" type="button" onClick={() => void saveDraft()} disabled={!editable}>
-              {saving ? "Wird gespeichert …" : "Entwurf speichern"}
+              {saving ? "Wird gespeichert …" : notice === "Der Angebotsentwurf wurde gespeichert." && !hasUnsavedChanges ? "Entwurf gespeichert" : "Entwurf speichern"}
             </button>
 
             <span

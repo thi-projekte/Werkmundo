@@ -106,6 +106,7 @@
   display: flex;
   flex-direction: column;
   /* Nicht hoeher als das Fenster erzwingen: auf niedrigen Bildschirmen sonst abgeschnitten. */
+  min-height: min(570px, calc(100vh - 200px));
   min-height: min(570px, calc(100dvh - 200px));
 }
 
